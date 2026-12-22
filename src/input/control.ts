@@ -18,7 +18,34 @@ export class Control {
   pitch = 0.19;
   held = false;
   down = new Set<string>();
-  queue: Action[] = [];
+  queue: { action: Action; time: number }[] = [];
+  press(action: Action) {
+    const time = performance.now();
+    this.queue = this.queue.filter(
+      (x) => time - x.time < 150 && x.action !== action,
+    );
+    if (action === "B" || action === "D") this.queue.unshift({ action, time });
+    else this.queue.push({ action, time });
+    this.queue = this.queue.slice(0, 4);
+    const node = document.querySelector<HTMLElement>("[data-k=" + action + "]");
+    const key = document.getElementById("key" + action);
+    for (const b of [node, key])
+      b?.animate(
+        [
+          { filter: "brightness(2)", scale: ".91" },
+          { filter: "brightness(1)", scale: "1" },
+        ],
+        { duration: 135 },
+      );
+  }
+  consume() {
+    const now = performance.now();
+    while (this.queue.length) {
+      const e = this.queue.shift()!;
+      if (now - e.time < 150) return e.action;
+    }
+    return this.held ? ("A" as const) : undefined;
+  }
   buy?: number;
   stick = { x: 0, z: 0 };
   range = 8;
@@ -49,7 +76,7 @@ export class Control {
         toggle(e.code, true);
       if (!this.active) return;
       this.down.add(e.code);
-      if (keys[e.code]) this.queue.push(keys[e.code]);
+      if (keys[e.code]) this.press(keys[e.code]);
     });
     window.addEventListener("keyup", (e) => {
       this.down.delete(e.code);
@@ -65,10 +92,12 @@ export class Control {
       if (!this.active || e.pointerType === "touch") return;
       if (!document.pointerLockElement) {
         canvas.requestPointerLock?.()?.catch(() => {});
-        return;
       }
-      if (e.button === 0) this.held = true;
-      if (e.button === 2) this.queue.push("B");
+      if (e.button === 0) {
+        this.held = true;
+        this.press("A");
+      }
+      if (e.button === 2) this.press("B");
     };
     window.addEventListener("pointerup", (e) => {
       if (e.button === 0 && e.pointerType !== "touch") this.held = false;
@@ -90,8 +119,10 @@ export class Control {
       if (k === "walk") {
         nub.style.cssText =
           "display:block;left:" + e.clientX + "px;top:" + e.clientY + "px";
-      } else if (k === "A") this.held = true;
-      else if (["B", "D", "F"].includes(k)) this.queue.push(k as Action);
+      } else if (k === "A") {
+        this.held = true;
+        this.press("A");
+      } else if (["B", "D", "F"].includes(k)) this.press(k as Action);
       else if (k.length === 1) this.aim = k;
     };
     game.onpointermove = (e) => {
@@ -128,7 +159,7 @@ export class Control {
       if (f.k === "A") this.held = false;
       if (["Q", "E", "R"].includes(f.k)) {
         if (e.type === "pointerup" && this.aim !== "取消")
-          this.queue.push(f.k as Action);
+          this.press(f.k as Action);
         else this.yaw = f.start;
         this.aim = "";
       }
@@ -161,9 +192,7 @@ export class Control {
       yaw: this.yaw,
       x: c * x - s * z,
       z: s * x + c * z,
-      act: this.active
-        ? this.queue.shift() || (this.held ? "A" : undefined)
-        : undefined,
+      act: this.active ? this.consume() : undefined,
       range: touch
         ? this.range
         : Math.max(1, Math.min(12, 1.5 / Math.max(0.1, Math.tan(this.pitch)))),

@@ -56,7 +56,7 @@ export class Game {
     this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0;
     return this.seed / 4294967296;
   }
-  emit(kind: string, p: P, target = p, n = 0) {
+  emit(kind: string, p: P, target = p, n = 0, source = "") {
     this.events.push({
       kind,
       id: p.id,
@@ -64,6 +64,8 @@ export class Game {
       x: target.x,
       z: target.z,
       n,
+      tick: this.tick,
+      source,
       seq: ++this.seq,
     });
     if (this.events.length > 36) this.events.shift();
@@ -109,6 +111,7 @@ export class Game {
       deaths: reset ? 0 : deaths,
     });
     if (!reset) p.cd.R = charge;
+    if (this.r.quick) p.t.safe = this.r.protection;
     p.x = (Math.floor(id / 2) - (this.r.size - 1) / 2) * 5;
     p.hp = p.max = Math.round(agents[a].hp * mods(p, this.attack).hp);
   }
@@ -125,6 +128,21 @@ export class Game {
       p.bar = p.bag = 0;
     }
   }
+  collect(p: P, range: number) {
+    const l = near(
+      p,
+      this.loot.filter(
+        (l) => p.team === this.attack || (this.r.recoverDrops && l.drop),
+      ),
+    );
+    if (l && dist(l, p) < range && sight(p, l, this.fx)) {
+      this.loot.splice(this.loot.indexOf(l), 1);
+      p.t.safe = 0;
+      if (p.team === this.attack) p.bag += l.value;
+      else p.gold += this.r.salvage;
+      this.emit(l.value >= 350 ? "rare" : "loot", p, p, l.value);
+    }
+  }
   action(p: P, i: Input, dt: number) {
     const t = p.t;
     if (i.act && (!p.ttl || i.act !== "A")) {
@@ -133,21 +151,19 @@ export class Game {
     }
     const a = p.ttl > 0 ? p.buffer : "";
     p.ttl = Math.max(0, p.ttl - dt);
+    if (
+      (a === "D" || a === "B") &&
+      !p.cd[a] &&
+      t.lock <= 0.09 &&
+      !this.fx.some((f) => f.owner === p.id && f.kind.startsWith("cast"))
+    )
+      t.lock = 0;
     if (!a || t.lock || t.mute || t.air || t.dodge || t.block) return;
     if (a === "F") {
-      const l = near(
-        p,
-        this.loot.filter(
-          (l) => p.team === this.attack || (this.r.recoverDrops && l.drop),
-        ),
-      );
-      if (l && dist(l, p) < this.r.pickup && sight(p, l, this.fx)) {
-        this.loot.splice(this.loot.indexOf(l), 1);
-        if (p.team === this.attack) p.bag += l.value;
-        this.emit(l.value >= 350 ? "rare" : "loot", p, p, l.value);
-      }
+      this.collect(p, this.r.pickup);
     } else if (p.cd[a] > 0) return;
     else if (a === "D") {
+      this.emit("dash", p);
       t.dodge = this.r.dodge;
       p.cd.D = this.r.dodgeCD * mods(p, this.attack).dodge;
       const v = offset(
@@ -200,7 +216,7 @@ export class Game {
     for (const m of this.packs) m.cd = Math.max(0, m.cd - dt);
     for (const p of this.ps) {
       if (p.dead) {
-        if (p.team !== this.attack) {
+        if (p.dead > 0) {
           p.cd.R = Math.max(0, p.cd.R - dt);
           if ((p.dead -= dt) <= 0) this.respawn(p);
         }
@@ -215,6 +231,8 @@ export class Game {
       if (!t.bleed) p.bleed = 0;
       const i = p.bot ? decide(this, p) : inputs[p.id] || empty(p.yaw);
       move(p, i, this.fx, this.attack, dt);
+      if (this.r.quick && !p.bot && !p.t.mute && !p.t.air && !p.t.dodge)
+        this.collect(p, 1.18);
       this.action(p, i, dt);
       for (const q of this.ps)
         if (p !== q && !q.dead && dist(p, q) < 0.87) {
@@ -232,7 +250,7 @@ export class Game {
     if (
       this.time <= 0 ||
       (this.ps.some((p) => p.team === this.attack) &&
-        !this.ps.some((p) => p.team === this.attack && !p.dead)) ||
+        !this.ps.some((p) => p.team === this.attack && p.dead >= 0)) ||
       (this.r.goal > 0 && this.scores[this.attack] >= this.r.goal)
     ) {
       this.phase = this.leg + 1 >= this.r.rounds * 2 ? "end" : "break";

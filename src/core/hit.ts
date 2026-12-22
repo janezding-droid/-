@@ -34,7 +34,8 @@ export function push(g: Game, p: P, v: V, d: number) {
   for (let j = 0; j < n; j++) shift(p, x, z, g.fx);
 }
 export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string) {
-  if (q.dead || q.team === p.team || (q.t.dodge && k !== "spike")) return false;
+  if (q.t.safe || q.dead || q.team === p.team || (q.t.dodge && k !== "spike"))
+    return false;
   const t = q.t,
     m = mods(q, g.attack),
     a = k === "basic",
@@ -114,13 +115,21 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string) {
   q.assist[p.id] = g.tick;
   p.cd.R = Math.max(0, p.cd.R - n * g.r.chargePerDamage);
   if (k === "moon") heal(g, p, n * 0.2);
-  g.emit(tag, p, q, Math.round(n));
+  g.emit(tag, p, q, Math.round(n), k);
+  q.history = q.history.filter((x) => g.tick - x.tick <= g.r.hz * 3).slice(-23);
+  q.history.push({ from: p.id, key: k, n: Math.round(n), tick: g.tick });
   if (q.hp <= 0) {
     q.deaths++;
-    q.dead = q.team === g.attack ? -1 : reviveTime(q.deaths, g.r);
+    q.dead =
+      q.team === g.attack
+        ? g.r.quick && g.time > g.r.suddenDeath
+          ? g.r.attackRevive
+          : -1
+        : reviveTime(q.deaths, g.r);
     if (!q.dead) q.dead = 0.001;
     p.kills++;
-    g.emit("kill", p, q);
+    p.gold += g.r.bounty;
+    g.emit("kill", p, q, Math.round(n), k);
     if (q.bag) g.loot.push({ x: q.x, z: q.z, value: q.bag, drop: true });
     q.bag = q.bar = 0;
     for (const ally of g.ps)

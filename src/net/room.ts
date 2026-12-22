@@ -160,8 +160,8 @@ export class Room {
     if (this.target && this.target.leg === next.leg)
       this.game.ps = next.ps.map((p, i) => ({
         ...p,
-        x: old[i].x,
-        z: old[i].z,
+        x: old[i].dead && !p.dead ? p.x : old[i].x,
+        z: old[i].dead && !p.dead ? p.z : old[i].z,
       }));
     this.target = next;
   }
@@ -183,7 +183,12 @@ export class Room {
       )
         this.send(JSON.stringify(g));
     } else {
-      if (i.act || i.buy != null || this.ticks % 3 === 0)
+      if (
+        (i.act && i.act !== "A") ||
+        i.buy != null ||
+        this.ticks % 3 === 0 ||
+        (i.act === "A" && !g.ps[this.id].cd.A && this.ticks % 2 === 0)
+      )
         this.send(JSON.parse(JSON.stringify({ ...i, range: i.range ?? 8 })));
       g.ps.forEach((p, j) => {
         if (j === this.id && !p.dead && g.phase === "play")

@@ -30,7 +30,7 @@ for (const t of [true, false]) {
   await page.click("#store");
   await page.click("#buy0");
   await page.waitForFunction(() =>
-    document.querySelector("#status").innerText.includes("輪替"),
+    document.querySelector("#status").innerText.includes("換點"),
   );
   console.log(
     await page.locator("#health").innerText(),
@@ -44,7 +44,7 @@ for (const t of [true, false]) {
       button.y + button.height / 2,
     );
     await page.waitForFunction(
-      () => parseFloat(document.querySelector("[data-k=Q]").textContent) > 0,
+      () => parseFloat(document.querySelector("[data-k=Q] em").textContent) > 0,
     );
     console.log("Touch Q OK");
   } else {

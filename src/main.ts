@@ -1,12 +1,13 @@
 import "./ui/style.css";
 import { agents } from "./config/agents";
-import { rules, Rules } from "./config/rules";
+import { rules, sprint, Rules } from "./config/rules";
 import { shop, prices } from "./config/shop";
 import { Game } from "./core/game";
 import { View } from "./render/view";
 import { Control, touch } from "./input/control";
 import { el, hud, board } from "./ui/hud";
-import { unlock } from "./audio/sfx";
+import "./ui/arena.css";
+import { unlock, play, ambience, mute } from "./audio/sfx";
 import type { Room } from "./net/room";
 const world = el("world") as HTMLCanvasElement,
   panel = el("panel") as HTMLDialogElement;
@@ -22,6 +23,49 @@ const r = { ...rules },
   view = new View(world, el("overlay") as HTMLCanvasElement);
 if (touch) document.body.classList.add("touch");
 const ctl = new Control(world, toggle);
+let count = 0,
+  failed = 0;
+for (const k of ["solo", "net", "preview"])
+  (el(k) as HTMLButtonElement).disabled = true;
+Promise.all(
+  [
+    "maps/urban_arena",
+    ...Array.from({ length: 6 }, (_, i) => "agents/" + i),
+  ].map(async (key) => {
+    try {
+      await view.manager.get(key);
+    } catch {
+      failed++;
+    }
+    document.querySelector("progress")!.value = ++count;
+    el("loading").textContent = "準備競技場　" + count + " / 7";
+  }),
+).then(() => {
+  for (const k of ["solo", "net", "preview"])
+    (el(k) as HTMLButtonElement).disabled = false;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      el("boot").hidden = true;
+      if (failed) el("hint").textContent = "部分資產未載入，已啟用簡化模型。";
+    }),
+  );
+});
+window.addEventListener(
+  "pointerdown",
+  () => {
+    try {
+      unlock();
+    } catch {}
+  },
+  { once: true },
+);
+document.addEventListener("click", (e) => {
+  if ((e.target as Element)?.closest("button")) play("ui", 0.55);
+});
+el("go").onclick = () => {
+  if (!room && g.phase === "prep") g.time = 0;
+};
+
 el("preview").onclick = async () => {
   const chosen = hero;
   try {
@@ -81,6 +125,21 @@ size.onchange = () => {
   r.size = +size.value;
   r.bots = r.size * 2 - 1;
 };
+const mode = el("mode") as HTMLSelectElement;
+mode.onchange = () => {
+  const quick = mode.value !== "classic";
+  Object.assign(
+    r,
+    quick ? { ...sprint, rookie: mode.value === "easy" } : { ...rules },
+  );
+  size.value = quick ? "2" : "3";
+  r.size = +size.value;
+  r.bots = r.size * 2 - 1;
+  el("hint").textContent = quick
+    ? "6 局 · 靠近 ◆ 自動拾取，青圈內交付 3 秒。末 15 秒攻方停復活。"
+    : "10 局 · 攻方單命，按 F 或拾取鍵拿寶。守方死亡後等待遞增。";
+};
+mode.dispatchEvent(new Event("change"));
 function close() {
   panel.close();
   modal = "";
@@ -104,6 +163,21 @@ function show(k: string, title: string, body: string, can = true) {
     (can ? '<button id="close">關閉</button>' : "");
   if (can) el("close").onclick = close;
   if (!panel.open) panel.showModal();
+}
+function awards(g: Game) {
+  const champ = (f: (p: Game["ps"][number]) => number) => {
+    const p = [...g.ps].sort((a, b) => f(b) - f(a))[0];
+    return f(p) ? agents[p.a].name + " #" + (p.id + 1) : "—";
+  };
+  return (
+    "<p>MVP　" +
+    champ((p) => p.score + 50 * p.kills) +
+    "　·　交付王　" +
+    champ((p) => p.score) +
+    "　·　擊殺王　" +
+    champ((p) => p.kills) +
+    "</p>"
+  );
 }
 const home = '<button onclick="location.reload()">返回大廳</button>';
 function toggle(k: string, on = true) {
@@ -176,15 +250,29 @@ function toggle(k: string, on = true) {
       };
   } else if (!lobby) {
     if (k === "Tab") show(k, "即時戰況", board(g, id));
-    if (k === "Escape")
+    if (k === "Escape") {
       show(
         k,
         "對戰選單",
         "<p>" +
           (room ? "連線對戰持續進行" : "單機暫停") +
           "</p><p>WASD 移動 · 左鍵普攻 · 右鍵格擋 · 空白閃避 · Q E R 技能 · F 拾取 · B 商店 · Tab 戰況</p>" +
+          '<button id="quality">切換畫質</button><button id="fpsToggle">幀率</button><button id="mute">音效開關</button>' +
           home,
       );
+      el("mute").onclick = mute;
+      el("fpsToggle").onclick = () => {
+        showFPS = !showFPS;
+        el("perf").textContent = "";
+        el("fpsToggle").textContent = showFPS ? "隱藏幀率" : "顯示幀率";
+      };
+      el("quality").onclick = () => {
+        const q = (Number(localStorage.yhQuality ?? 1) + 1) % 3;
+        localStorage.yhQuality = q;
+        window.dispatchEvent(new Event("resize"));
+        el("quality").textContent = "畫質 " + ["低", "中", "高"][q];
+      };
+    }
     if (k === "KeyB" && p.team === g.attack && g.phase === "prep") {
       show(
         k,
@@ -202,7 +290,12 @@ function toggle(k: string, on = true) {
                 "　" +
                 (prices[p.items[j]] ? prices[p.items[j]] + " G" : "已滿") +
                 "</button>" +
-                ["提升傷害", "提高生命", "加速與閃避", "冷卻與彈反"][j] +
+                [
+                  "傷害 +5% → 10%",
+                  "生命 +6% → 12%",
+                  "移速 +4% → 8%，閃避冷卻 −8% → 15%",
+                  "冷卻 −6% → 12%，滿階彈反回 20 HP",
+                ][j] +
                 "<br>",
             )
             .join(""),
@@ -228,6 +321,11 @@ function begin(game: Game, net?: Room) {
   view.preview = 0;
   g = game;
   room = net;
+  phase = "";
+  ended = false;
+  acc = 0;
+  view.feedback.seq = 0;
+  el("go").dataset.solo = net ? "" : "yes";
   id = net?.id ?? 0;
   lobby = false;
   el("lobby").hidden = true;
@@ -261,7 +359,7 @@ el("net").onclick = async () => {
         config,
         code,
         hero,
-        r,
+        { ...r, rookie: false },
         (msg, host, start) => {
           show(
             "waiting",
@@ -288,13 +386,33 @@ el("net").onclick = async () => {
     }
   };
 };
+let showFPS = false,
+  frames = 0,
+  windowStart = performance.now();
 let last = performance.now(),
   acc = 0;
 function frame(now: number) {
   const dt = Math.min(0.2, (now - last) / 1000);
   last = now;
+  frames++;
+  if (now - windowStart > 700) {
+    if (showFPS)
+      el("perf").textContent =
+        Math.round((1000 * frames) / (now - windowStart)) + " FPS";
+    frames = 0;
+    windowStart = now;
+  }
+  const local = g.ps[id];
+  ambience(
+    dt,
+    lobby,
+    g.phase === "play" && (!!local.bag || g.time < 10),
+    g.phase === "play" && !local.dead && Math.hypot(local.vx, local.vz) > 1,
+  );
+
   if (!lobby && !ended) {
-    if (room || modal !== "Escape") acc += dt;
+    if (room || (modal !== "Escape" && !(touch && innerHeight > innerWidth)))
+      acc += dt;
     while (acc >= 1 / g.r.hz && g.phase !== "end") {
       const i = ctl.read(g, id);
       if (room) room.step(i);
@@ -323,9 +441,17 @@ function frame(now: number) {
             g.scores[team] +
             " : " +
             g.scores[1 - team],
-          board(g, id) + home,
+          board(g, id) +
+            awards(g) +
+            (!room
+              ? '<button class="primary" id="again">再來一場</button>'
+              : "") +
+            home,
           false,
         );
+        if (!room)
+          el("again").onclick = () =>
+            begin(new Game({ ...r, seed: ++r.seed }, [hero]));
       }
     }
     hud(g, id, ctl);

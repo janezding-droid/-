@@ -37,11 +37,24 @@ export class AssetManager {
   actor(a: number) {
     const root = new T.Group(),
       temp = new T.Mesh(
-        new T.CapsuleGeometry(0.41, 1),
+        new T.OctahedronGeometry(0.49),
         new T.MeshStandardMaterial({ color: agents[a].color }),
       );
     temp.position.y = 0.95;
-    root.add(temp);
+    const fallback = new T.Group();
+    fallback.add(temp);
+    for (const [x, y, w, h] of [
+      [0, 1.66, 0.38, 0.42],
+      [-0.41, 1.19, 0.21, 0.67],
+      [0.41, 1.19, 0.21, 0.67],
+      [-0.17, 0.44, 0.21, 0.84],
+      [0.17, 0.44, 0.21, 0.84],
+    ]) {
+      const part = new T.Mesh(new T.BoxGeometry(w, h, 0.32), temp.material);
+      part.position.set(x, y, 0);
+      fallback.add(part);
+    }
+    root.add(fallback);
     const mixer = new T.AnimationMixer(root),
       clips: Record<string, T.AnimationAction> = {},
       mats: T.MeshStandardMaterial[] = [];
@@ -57,19 +70,39 @@ export class AssetManager {
             mats.push(o.material);
           }
         });
-        for (const c of m.animations) clips[c.name] = mixer.clipAction(c);
+        for (const c of m.animations) {
+          clips[c.name] = mixer.clipAction(c);
+          if (
+            ["Attack", "Block", "Skill_Q", "Skill_E", "Hit"].includes(c.name)
+          ) {
+            const legs = /^(Shin|Thigh|Foot)/;
+            const run = m.animations.find((a) => a.name === "Run")!;
+            const stride = run.tracks
+              .filter((t) => legs.test(t.name))
+              .map((t) => t.clone().scale(c.duration / run.duration));
+            clips[c.name + "Move"] = mixer.clipAction(
+              new T.AnimationClip(c.name + "Move", c.duration, [
+                ...c.tracks.filter((t) => !legs.test(t.name)),
+                ...stride,
+              ]),
+            );
+          }
+        }
       })
       .catch(console.warn);
     let active: T.AnimationAction | undefined,
       prev = "";
     return {
       root,
-      update(n: string, dt: number, flash: boolean, period = 1) {
-        const action = clips[n];
+      update(n: string, dt: number, flash: boolean, period = 1, speed = 0) {
+        const action = (speed > 1 ? clips[n + "Move"] : null) ?? clips[n];
         if (action && action !== active) {
-          active?.fadeOut(0.09);
+          active?.fadeOut(0.065);
           active = action;
-          active.reset().fadeIn(0.07).play();
+          active
+            .reset()
+            .fadeIn(n === "Attack" || n === "Hit" ? 0.022 : 0.054)
+            .play();
           prev = n;
         }
         if (active) {
@@ -81,7 +114,8 @@ export class AssetManager {
         }
         mixer.update(dt);
         for (const m of mats)
-          if (flash) m.emissive.setRGB(2, 2, 2);
+          if (flash && m.userData.base.r < 0.1 && m.userData.base.g < 0.1)
+            m.emissive.setRGB(0.57, 0.28, 0.17);
           else m.emissive.copy(m.userData.base);
       },
     };

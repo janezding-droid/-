@@ -44,9 +44,10 @@ export function cast(g: Game, p: P, k: "A" | "Q" | "E" | "R") {
     s = k === "A" ? a.basicAttack : a.skills[k],
     m = mods(p, g.attack);
   p.cd[k] = s.cd * (k === "R" ? 1 : k === "A" ? (p.t.buff ? 0.78 : 1) : m.cd);
+  p.t.safe = 0;
   p.t.lock = s.wind + 0.09;
   p.anim = { A: "Attack", Q: "Skill_Q", E: "Skill_E", R: "Ult_Cast" }[k];
-  g.emit(k === "A" ? "swing" : k === "R" ? "ult" : "warn", p);
+  g.emit(k === "A" ? "swing" : k === "R" ? "ult" : "warn", p, p, 0, k);
   const target = ["2E", "3R", "4Q", "4R", "5E", "5R"].includes(p.a + k);
   const v = offset(p, p.yaw, target ? p.range : 0);
   const f = add(

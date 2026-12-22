@@ -27,6 +27,7 @@ export function player(id: number, a: number, gold: number, bot = true) {
     vz: 0,
     dead: 0,
     deaths: 0,
+    history: [] as { from: number; key: string; n: number; tick: number }[],
     kills: 0,
     score: 0,
     bag: 0,
@@ -34,6 +35,7 @@ export function player(id: number, a: number, gold: number, bot = true) {
     items: [0, 0, 0, 0],
     cd: { A: 0, B: 0, D: 0, Q: 0, E: 0, R: agents[a].skills.R.cd },
     t: {
+      safe: 0,
       jam: 0,
       lock: 0,
       block: 0,
@@ -82,6 +84,8 @@ export type Event = V & {
   target: number;
   n: number;
   seq: number;
+  source: string;
+  tick: number;
 };
 export const dist = (a: V, b: V) => Math.hypot(b.x - a.x, b.z - a.z);
 export const angle = (a: V, b: V) => Math.atan2(b.x - a.x, a.z - b.z);

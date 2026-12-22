@@ -23,7 +23,14 @@ export const rules = {
   pickup: 1.85,
   med: 55,
   medEvery: 16,
-  buffer: 0.12,
+  buffer: 0.15,
+  quick: false,
+  rookie: false,
+  attackRevive: 5,
+  suddenDeath: 15,
+  protection: 2,
+  bounty: 50,
+  salvage: 40,
   block: 0.46,
   blockCD: 3,
   counter: 0.9,
@@ -34,6 +41,14 @@ export const rules = {
   snapshotHz: 12,
   goal: 0,
   recoverDrops: true,
+};
+export const sprint = {
+  rounds: 3,
+  duration: 60,
+  prep: 8,
+  gold: 200,
+  size: 2,
+  quick: true,
 };
 export type Rules = typeof rules;
 export const reviveTime = (n: number, r = rules) =>
