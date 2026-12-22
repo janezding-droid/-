@@ -1,0 +1,28 @@
+{
+  "name": "yinghao-treasure-scramble",
+  "version": "1.1.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build --base=./",
+    "dev": "vite"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@types/three": "^0.188.0",
+    "firebase": "^13.5.1",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "three": "^0.188.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  },
+  "devDependencies": {
+    "@sparticuz/chromium": "^138.0.2"
+  }
+}
