@@ -7,10 +7,15 @@
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
     <title>英昊城奪寶 • Yinghao Treasure Scramble</title>
-    <script type="module" crossorigin src="./assets/index-D0J_GoMK.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-niuR0MsQ.css">
+    <script type="module" crossorigin src="./assets/index--_X-uK1J.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-evt3qZxs.css">
   </head>
   <body>
+    <div id="boot">
+      <small>YINGHAO　/　02</small><b>英昊城奪寶</b
+      ><progress max="7" value="0"></progress
+      ><small id="loading">正在載入特務與競技場</small>
+    </div>
     <canvas id="world"></canvas><canvas id="overlay"></canvas>
     <main id="lobby">
       <section>
@@ -20,10 +25,14 @@
         <h2 id="title"></h2>
         <div id="info"></div>
         <footer>
-          <select id="size">
+          <select id="mode">
+            <option value="quick">快速賽</option>
+            <option value="easy">新手賽</option>
+            <option value="classic">經典賽</option></select
+          ><select id="size">
             <option value="1">1 v 1</option>
-            <option value="2">2 v 2</option>
-            <option selected value="3">3 v 3</option>
+            <option selected value="2">2 v 2</option>
+            <option value="3">3 v 3</option>
           </select>
           <button id="solo" class="primary">單機出擊　↗</button
           ><button id="net">多人房</button><button id="dev">調試 F3</button>
@@ -33,14 +42,19 @@
       <button id="preview">▷　大招特寫</button>
     </main>
     <div id="hud" hidden>
+      <div id="notice"></div>
+      <div id="recap"></div>
+      <div id="feed"></div>
+      <div id="perf"></div>
+      <div id="help">點擊場景鎖定滑鼠　WASD 移動 · 左攻右擋 · F 拾取</div>
       <div id="score"></div>
       <div id="status"></div>
       <div id="health"></div>
       <div id="aim">＋</div>
       <div id="guide"></div>
       <div id="tools">
-        <button id="board">戰況</button><button id="store">商店</button
-        ><button id="menu">Ⅱ</button>
+        <button id="go">開戰</button><button id="board">戰況</button
+        ><button id="store">商店</button><button id="menu">Ⅱ</button>
       </div>
       <div id="controls">
         <div id="nub"><i></i></div>
