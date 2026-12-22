@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <title>英昊城奪寶 • Yinghao Treasure Scramble</title>
+    <script type="module" crossorigin src="./assets/index-D0J_GoMK.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-niuR0MsQ.css">
+  </head>
+  <body>
+    <canvas id="world"></canvas><canvas id="overlay"></canvas>
+    <main id="lobby">
+      <section>
+        <small>◈　Yinghao Treasure Scramble　　 都市競技場</small>
+        <h1>英昊城奪寶</h1>
+        <div id="heroes"></div>
+        <h2 id="title"></h2>
+        <div id="info"></div>
+        <footer>
+          <select id="size">
+            <option value="1">1 v 1</option>
+            <option value="2">2 v 2</option>
+            <option selected value="3">3 v 3</option>
+          </select>
+          <button id="solo" class="primary">單機出擊　↗</button
+          ><button id="net">多人房</button><button id="dev">調試 F3</button>
+        </footer>
+        <p id="hint">攻方拾取 ◆ 後進入青色光柱。守方攔截攜寶者，回收掉落物。</p>
+      </section>
+      <button id="preview">▷　大招特寫</button>
+    </main>
+    <div id="hud" hidden>
+      <div id="score"></div>
+      <div id="status"></div>
+      <div id="health"></div>
+      <div id="aim">＋</div>
+      <div id="guide"></div>
+      <div id="tools">
+        <button id="board">戰況</button><button id="store">商店</button
+        ><button id="menu">Ⅱ</button>
+      </div>
+      <div id="controls">
+        <div id="nub"><i></i></div>
+        <button data-k="A">攻</button><button data-k="B">擋</button
+        ><button data-k="D">閃</button><button data-k="Q">Q</button
+        ><button data-k="E">E</button><button data-k="R">R</button
+        ><button data-k="F">拾取</button>
+      </div>
+    </div>
+    <dialog id="panel"></dialog>
+  </body>
+</html>
