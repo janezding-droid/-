@@ -20,6 +20,7 @@ const safe = document.createElement("div"); safe.style.cssText = "position:fixed
 const inset = () => document.documentElement.style.setProperty("--safe-l", getComputedStyle(safe).paddingLeft); inset(); addEventListener("resize", inset);
 const world = el("world") as HTMLCanvasElement, panel = el("panel") as HTMLDialogElement, r: Rules = { ...rules };
 let hero = Number(localStorage.yhHero ?? 0) % 6 || 0, g = new Game({ ...rules, bots: 0, size: 1 }, [hero]), id = 0, lobby = true, modal = "", room: Room | undefined, ended = false, phase = "", acc = 0, last = performance.now(), showFPS = false, frames = 0, since = last, stepped = 0;
+if (!document.createElement("canvas").getContext("webgl2")) { el("loading").textContent = "這個瀏覽器無法顯示 3D。請開啟硬體加速，或改用新版 Chrome、Safari、Edge。"; throw new Error("WebGL2 unavailable"); }
 const view = new View(world, el("overlay") as HTMLCanvasElement), ctl = new Control(world, toggle), gaitSum = new Map<number, number>();
 const jobs = ["maps/urban_arena", "props/props", ...[0, 1, 2, 3, 4, 5].flatMap((i) => ["agents/" + i, `agents/${i}_fp`])];
 for (const k of ["solo", "net", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
