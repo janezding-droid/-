@@ -45,6 +45,7 @@ h1 { font-size: clamp(34px, 5.4vw, 76px); font-weight: 900; line-height: 1.05; m
 .ability { --cd: 1; position: relative; width: 58px; height: 58px; display: grid; place-items: center; background: var(--pane); border-radius: 5px; color: #fff; overflow: hidden; } #keyR { width: 70px; height: 70px; color: var(--tone); } #keyB, #keyD { width: 46px; height: 46px; }
 .ability svg { font-size: 34px; } #keyR svg { font-size: 44px; } #keyB svg, #keyD svg { font-size: 25px; }
 .ability b { position: absolute; left: 4px; bottom: 1px; font-size: 11px; opacity: .8; } .ability em, #controls em { position: absolute; font: 900 21px/1 system-ui; font-style: normal; font-variant-numeric: tabular-nums; }
+#keyB em, #keyD em { font-size: 17px; top: 9px; }
 .ability.cool svg, #controls .cool svg { opacity: .22; } .ability.cool::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--cd) * 100%); background: var(--tone); } .ability.armed, #controls .armed { outline: 3px solid var(--tone); outline-offset: -3px; } .lock svg { color: #a95bff; }
 .touch #guide { display: none; }
 #draft { z-index: 3; position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; width: min(760px, 80vw); } #draft h3 { margin: 0; font-size: 20px; font-weight: 900; text-shadow: 0 1px 5px #000c; } #draft small { font-size: 14px; font-weight: 600; margin-left: 12px; color: var(--gold); }

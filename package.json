@@ -21,8 +21,5 @@
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
     "vitest": "^3.2.7"
-  },
-  "devDependencies": {
-    "@sparticuz/chromium": "^138.0.2"
   }
 }
