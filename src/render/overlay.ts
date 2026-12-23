@@ -2,6 +2,7 @@ import * as T from "three";
 import type { Game } from "../core/game";
 import { P, angle, dist, dist3, wrap } from "../core/model";
 import { agents, gait, melee } from "../config/agents";
+import { fuseText } from "../config/core";
 import { current, exits, sites, solids, ramps, zone } from "../config/maps";
 import { sight } from "../core/world";
 import { objective } from "../ui/signals";
@@ -51,6 +52,7 @@ export function overlay(c: CanvasRenderingContext2D, view: View, g: Game, me: P,
   if (view.fpv) crosshair(c, view, g, p, mid, cy, s);
   if (fb.medal.t > 0) medal(c, fb.medal, mid, h - (small ? 96 : 150), s * (small ? 0.8 : 1.05), agents[me.a].color);
   if (fb.title.t > 0 && !view.clean) { const u = 1.25 - fb.title.t, a = Math.min(1, u * 9) * Math.min(1, fb.title.t * 3), y = h * 0.29, x = mid + (1 - Math.min(1, u * 7)) * 60; c.globalAlpha = a; c.save(); c.translate(x, y); c.transform(1, 0, -0.14, 1, 0, 0); c.fillStyle = fb.title.color; const W = Math.min(w * 0.7, 460 * s) * Math.min(1, u * 5); c.globalAlpha = a * 0.85; c.fillRect(-W / 2, 25 * s, W, 3); c.globalAlpha = a; c.font = `900 ${46 * s}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui`; c.lineWidth = 7; c.strokeStyle = "#0a0d12d0"; c.strokeText(fb.title.text, 0, 0); c.fillStyle = "#fff"; c.fillText(fb.title.text, 0, 0); c.restore(); c.globalAlpha = 1; }
+  if (view.reel) { if (g.core.st === "live") { const m = fuseText(g.core.t); text(mid, small ? 34 : 46, m, "#ff4a5e", small ? 30 : 40, 900); } return; }
   minimap(c, view, g, me, p, small);
 }
 /** 中下方擊殺徽記：盾形弩徽，外圍五格依本回合擊殺數點亮；爆頭加上十字準星；第五殺展開光翼 */
@@ -76,7 +78,7 @@ function medal(c: CanvasRenderingContext2D, m: { n: number; t: number; head: boo
 /** 核心死鬥的場上標記：兩區代號、核心位置、隊友攜帶 */
 function coreMarks(c: CanvasRenderingContext2D, g: Game, p: P, me: P, proj: (x: number, y: number, z: number) => { x: number; y: number; ok: boolean }, text: (x: number, y: number, m: string, col: string, size: number, weight?: number) => void, w: number, h: number) {
   const k = g.core, badge = (x: number, y: number, z: number, m: string, col: string) => { const v = proj(x, y, z); if (!v.ok || v.y < 60 || v.y > h - 80 || v.x > w) return; c.globalAlpha = Math.hypot(v.x - w / 2, v.y - h / 2) < 70 ? 0.35 : 0.9; c.fillStyle = "#0a0d12b8"; c.beginPath(); c.arc(v.x, v.y, 13, 0, 7); c.fill(); c.strokeStyle = col; c.lineWidth = 2; c.stroke(); text(v.x, v.y + 0.5, m, col, 13, 900); c.globalAlpha = 1; };
-  if (k.st === "live" || k.st === "drop") { if (k.st === "live" || me.team === g.attack) badge(k.x, k.y + 2, k.z, "◆", k.st === "live" ? "#ff4a5e" : "#ffca4a"); return; }
+  if (k.st === "live" || k.st === "drop") { if (k.st === "live" || me.team === g.attack) badge(k.x, k.y + 2, k.z, k.st === "live" ? String(Math.ceil(k.t)) : "◆", k.st === "live" ? "#ff4a5e" : "#ffca4a"); return; }
   if (g.phase !== "end") sites.forEach((s, i) => { const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2; if (Math.hypot(p.x - x, p.z - z) > 12) badge(x, 3.2, z, "AB"[i], i ? "#ff9a7a" : "#7fdcff"); });
 }
 function crosshair(c: CanvasRenderingContext2D, view: View, g: Game, p: P, x: number, y: number, s: number) {

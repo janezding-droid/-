@@ -1,10 +1,10 @@
 /** 多層合成音效：濾波白噪音衝擊層＋低頻重擊層＋非諧和金屬共鳴層，經距離低通、方位與殘響。
  *  若 public/assets/audio/<名稱>.ogg 存在並列於 samples，會優先播放採樣。 */
-let ctx: BaseAudioContext | undefined, master: GainNode, wet: GainNode, music: GainNode, white: AudioBuffer, shaper: WaveShaperNode, off = false;
+let ctx: BaseAudioContext | undefined, out: AudioNode, tape: MediaStreamAudioDestinationNode | undefined, master: GainNode, wet: GainNode, music: GainNode, white: AudioBuffer, shaper: WaveShaperNode, off = false;
 const last: Record<string, number> = {}, samples: Record<string, AudioBuffer> = {};
 function graph(c: BaseAudioContext) {
   const n = c.sampleRate; master = c.createGain(); master.gain.value = 0.85;
-  const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = 0.002; lim.release.value = 0.16; master.connect(lim).connect(c.destination);
+  const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = 0.002; lim.release.value = 0.16; master.connect(lim).connect(c.destination); out = lim;
   white = c.createBuffer(1, n * 2, n); const d = white.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const ir = c.createBuffer(2, n * 1.5, n); for (const q of [0, 1]) { const a = ir.getChannelData(q); let l = 0; for (let i = 0; i < a.length; i++) { l += (Math.random() * 2 - 1 - l) * 0.42; a[i] = l * Math.pow(1 - i / a.length, 3.4) * (i < n * 0.012 ? 0 : 1); } }
   const cv = c.createConvolver(); cv.buffer = ir; wet = c.createGain(); wet.gain.value = 0.42; wet.connect(cv).connect(master);
@@ -123,4 +123,6 @@ export function ambience(lobby: boolean, tension: number) {
   }
 }
 function pad(o: O, f: number, d: number, g: number) { for (const k of [0.996, 1.004]) { const s = ctx!.createOscillator(), l = ctx!.createBiquadFilter(), v = ctx!.createGain(); s.type = "sawtooth"; s.frequency.value = f * k; l.type = "lowpass"; l.frequency.setValueAtTime(260, o.t); l.frequency.linearRampToValueAtTime(760, o.t + d * 0.5); l.frequency.linearRampToValueAtTime(280, o.t + d); v.gain.setValueAtTime(0.0001, o.t); v.gain.linearRampToValueAtTime(g * o.g, o.t + d * 0.3); v.gain.linearRampToValueAtTime(0.0001, o.t + d * 1.05); s.connect(l).connect(v).connect(o.out); s.start(o.t); s.stop(o.t + d * 1.06); } }
+/** 錄製高光時的聲音來源 */
+export function sink() { if (!ctx || !("createMediaStreamDestination" in ctx)) return undefined; if (!tape) { tape = (ctx as AudioContext).createMediaStreamDestination(); out.connect(tape); } return tape.stream; }
 export function mute() { off = !off; if (ctx) master.gain.value = off ? 0 : 0.85; return off; }

@@ -1,7 +1,7 @@
 import type { Game } from "../core/game";
 import { agents } from "../config/agents";
 import { shop } from "../config/shop";
-import { charge, gear, ORB } from "../config/core";
+import { charge, fuseText, gear, ORB } from "../config/core";
 import { locked as spent, owned, price } from "../core/core";
 import { siteOf } from "../config/maps";
 import { dist, eye } from "../core/model";
@@ -25,7 +25,7 @@ export function hud(g: Game, id: number, c: Control) {
     document.documentElement.style.setProperty("--tone", a.color);
   }
   const core = g.r.core, k0 = g.core, atk = p.team === g.attack, now = performance.now(), prep = g.phase === "prep", live = g.phase === "play", l = g.reach(p), pick = live && !!l && dist(l, p) < g.r.pickup, sec = Math.max(0, Math.ceil(g.time)), planted = core && k0.st === "live", pips = (t: number) => `<i class="pips">${g.ps.filter((q) => q.team === t).map((q) => `<b class="${q.dead ? "out" : ""}" style="--c:${agents[q.a].color}">${icon("A" + q.a)}</b>`).join("")}</i>`;
-  put("score", `${core ? pips(p.team) : ""}<strong>${g.scores[p.team]}</strong><div>${planted ? `<time class="urgent live">${icon("core")}</time>` : `<time class="${live && sec <= 10 ? "urgent" : ""}">`}${planted ? "" : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}</time>`}<span class="${atk ? "atk" : "def"}">${core ? (atk ? "進攻" : "防守") + `　第 ${g.leg + 1} 回合` : (atk ? "奪寶" : "防守") + `　${g.leg + 1}/${g.r.rounds * 2}`}</span></div><strong class="foe">${g.scores[1 - p.team]}</strong>${core ? pips(1 - p.team) : ""}`);
+  put("score", `${core ? pips(p.team) : ""}<strong>${g.scores[p.team]}</strong><div>${planted ? `<time class="urgent live">${icon("core")}<b>${fuseText(k0.t)}</b></time><u class="fuse"><i style="width:${Math.ceil((100 * k0.t) / g.r.fuse)}%"></i></u>` : `<time class="${live && sec <= 10 ? "urgent" : ""}">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}</time>`}<span class="${atk ? "atk" : "def"}">${core ? (atk ? "進攻" : "防守") + `　第 ${g.leg + 1} 回合` : (atk ? "奪寶" : "防守") + `　${g.leg + 1}/${g.r.rounds * 2}`}</span></div><strong class="foe">${g.scores[1 - p.team]}</strong>${core ? pips(1 - p.team) : ""}`);
   if (points !== g.scores.join()) { if (points) ping("score"); points = g.scores.join(); }
   for (const e of g.events) {
     if (e.seq <= seq) continue; seq = e.seq; const q = g.ps[e.id], who = agents[q.a].name, foe = q.team !== p.team;
@@ -39,7 +39,7 @@ export function hud(g: Game, id: number, c: Control) {
   }
   el("notice").hidden = now > noteUntil || !!p.dead; put("feed", now < feedUntil ? feed.join("") : "");
   const t = objective(g, p), locked = p.t.mute ? "沉默" : p.t.air ? "擊飛" : p.t.jam ? "引力干擾" : "";
-  const hint = core && live && !p.dead ? (k0.st === "live" && !atk && dist(p, k0) < 2 ? (p.bar ? "拆除中" : touch ? "長按拆除" : "長按 F 拆除") : k0.st === "carry" && k0.by === id ? (siteOf(p) >= 0 ? (p.bar ? "安裝中" : touch ? "長按安裝核心" : "長按 F 安裝核心") : "你攜帶核心，前往 A 區或 B 區") : k0.st === "drop" && atk ? "拾回掉落的核心" : "") : "";
+  const hint = core && live && !p.dead ? (k0.st === "live" && !atk && dist(p, k0) < 2 ? (p.bar ? `拆除中　還需 ${Math.max(0, g.r.defuse - p.bar).toFixed(1)} 秒` : k0.t < g.r.defuse - k0.half ? "來不及拆除，快離開" : touch ? "長按拆除" : "長按 F 拆除") : k0.st === "carry" && k0.by === id ? (siteOf(p) >= 0 ? (p.bar ? `安裝中　還需 ${Math.max(0, g.r.plant - p.bar).toFixed(1)} 秒` : touch ? "長按安裝核心" : "長按 F 安裝核心") : "你攜帶核心，前往 A 區或 B 區") : k0.st === "drop" && atk ? "拾回掉落的核心" : "") : "";
   const s = core ? (prep ? (atk ? "進攻方　採買後等待閘門開啟" : "防守方　採買並搶先佔位") : p.dead ? "本回合陣亡　觀戰中" : p.t.mute ? "沉默" : p.t.root ? "定身" : p.t.seal ? "技能封印" : p.t.air && !p.t.rush ? "擊飛" : live && c.aim && !touch ? "放開施放　右鍵取消" : hint) : prep ? (atk ? "奪取寶物，送進金色撤離點" : "擋下攜寶者，直到時間結束") : !live ? "攻守互換" : p.dead ? (p.dead < 0 ? "本局陣亡　觀戰中" : "重返戰場 " + Math.ceil(p.dead)) : locked ? locked : p.bar && !g.inExit(p) ? "回到金圈內" : c.aim && !touch ? "放開施放　右鍵取消" : pick && !g.r.quick ? (atk ? "拾取寶物" : "回收掉落") + (touch ? "" : "　F") : g.tick % 600 < 0 ? t.name : "";
   put("status", s); el("status").hidden = !s || !el("notice").hidden;
   put("recap", p.dead ? recap(g, p) : "");

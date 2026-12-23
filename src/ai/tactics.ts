@@ -33,10 +33,10 @@ export function tactics(g: Game, p: P, foe: P | undefined): Order {
     if (c.st === "live") { if (g.ps.some((q) => !q.dead && q.team !== p.team && q.bar > 0) && dist(p, c) > 3) return { goal: c, plan: "阻止拆除", face: c, stop: 2.5 }; const h = spot(tag); return { ...hold(h, "守住核心"), face: c }; }
     if (c.st === "drop") { const n = alive.reduce((a, q) => (travel(q, c) < travel(a, c) ? q : a)); if (n === p) return { goal: c, plan: "拾回核心", stop: 0.3 }; }
     const rank = alive.indexOf(p), post = stage[s][c.by === p.id ? 1 : (rank + (s ? 1 : 0)) % Math.min(5, Math.max(3, alive.length))], bots = alive.filter((q) => q.bot), ready = bots.filter((q) => g.time < g.r.duration - 6 && dist(q, stage[s][0]) < 12).length, human = alive.find((q) => !q.bot);
-    if (!m.go && g.phase === "play" && (g.time < g.r.duration - 26 || ready >= Math.ceil(bots.length * 0.6) || (human && siteOf(human) >= 0))) m.go = true;
+    if (!m.go && g.phase === "play" && (g.time < g.r.duration - 20 || ready >= Math.ceil(bots.length * 0.5) || (human && siteOf(human) >= 0))) m.go = true;
     // 主攻受阻且人數吃緊時改打另一區
     if (!m.turn && m.go && c.st === "carry" && alive.length <= 3 && g.time > 42 && intel.filter((v) => siteOf(v) === s).length >= 2 && g.rand() < 0.02) { m.turn = true; m.go = false; c.plan = 1 - s; m.spot.clear(); }
-    if (!m.go) return { goal: post, plan: "集結", face: { x: plantAt[s][0].x, y: 0, z: plantAt[s][0].z }, hold: dist(p, post) < 1, stop: 0.6 };
+    if (!m.go) return { goal: post, plan: "集結", face: { x: plantAt[s][0].x, y: 0, z: plantAt[s][0].z }, hold: dist(p, post) < 2.2, stop: 0.6 };
     if (c.by === p.id) { const v = plantAt[s][g.leg % 3], in_ = siteOf(p) === s; return { goal: v, plan: "安裝", stop: 0.4, use: in_ && (dist(p, v) < 0.9 || (g.time < 9 && siteOf(p) >= 0)) && (!foe || p.bar > 2) }; }
     const toss = p.a === 7 && !p.cd.E ? { k: "E" as const, v: smoke[s][g.leg % 3] } : p.a === 9 && !p.cd.Q && p.load > 0 && dist(p, stage[s][2]) < 7 ? { k: "Q" as const, v: { ...plantAt[s][0], y: 3 } } : undefined;
     const chase = intel.filter((v) => dist(v, p) < 16).sort((a, b) => dist(a, p) - dist(b, p))[0]; if (chase && !foe && rank % 2 === 0) return { goal: chase, plan: "清點", toss };
@@ -47,7 +47,7 @@ export function tactics(g: Game, p: P, foe: P | undefined): Order {
     // 來不及拆除，或少兩人以上且沒有真人隊友要回防：放棄拆除，帶著裝備撤到爆炸範圍外
     const late = travel(near, c) / 7 + (g.r.defuse - (c.half || 0)) > c.t - 0.3 && !busy, foes = g.ps.filter((q) => q.team !== p.team && !q.dead).length;
     if (late || (!busy && foes - alive.length >= 3 - (alive.length === 1 && p.id % 4 < 2 ? 1 : 0) && alive.every((q) => q.bot) && !intel.some((v) => dist(v, p) < 9))) { const h = spot("AB"[1 - c.site]); return { ...hold(h, "保留裝備") }; }
-    if (!push) { const h = spot("AB"[c.site]); return dist(p, h) < 14 && travel(p, c) < 17 ? { goal: p, plan: "集結回防", face: c, hold: true } : { goal: c, plan: "回防" }; }
+    if (!push) { const h = spot("AB"[c.site]); return dist(p, h) < 14 && travel(p, c) < 17 ? { goal: h, plan: "集結回防", face: c, hold: dist(p, h) < 3 } : { goal: c, plan: "回防" }; }
     if ((near === p && !busy) || busy === p) return { goal: c, plan: "拆除", stop: 0.9, use: dist3(p, c) < 1.6 && (!foe || p.bar > 4.2 || c.t < g.r.defuse + 1.5), face: intel[0] };
     const chase = intel.sort((a, b) => dist(a, p) - dist(b, p))[0]; return chase && dist(chase, c) < 24 ? { goal: chase, plan: "清點" } : { goal: dist(p, c) > 6 ? c : p, plan: "掩護拆除", face: intel[0] ?? c, hold: dist(p, c) <= 6 };
   }

@@ -44,7 +44,7 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
     if (a && p.t.charge) { n *= 2; p.t.charge = 0; tag = "crit"; }
     if (p.t.counter) { n *= 1.4; p.t.counter = 0; tag = "counter"; }
     else if (p.t.buff && g.rand() < 0.24) { n *= 1.5; tag = "crit"; }
-    if (g.r.core) n *= trim[p.a];
+    if (g.r.core) n *= trim[p.a] * (a || k === "splash" ? marks[p.a]?.hit ?? 1 : 1);
     if (p.a === 6) n *= 1 + 0.22 * (1 - p.hp / p.max);
     if (p.a === 11 && p.st.lone) n *= 1.08;
     if (t.mark) n *= 1.08;

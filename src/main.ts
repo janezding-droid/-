@@ -3,7 +3,7 @@ import { agents } from "./config/agents";
 import { rules, sprint, Rules } from "./config/rules";
 import { coreRules, formats } from "./config/core";
 import { levels } from "./config/ai";
-import { load, save, settle } from "./career/profile";
+import { clean, load, save, settle } from "./career/profile";
 import { stages, stageRules, starsOf } from "./career/stages";
 import { bindTabs, clock, report } from "./ui/report";
 import { bindCareer, careerHtml } from "./ui/career";
@@ -20,6 +20,8 @@ import { el, hud, board } from "./ui/hud";
 import { icon } from "./ui/icons";
 import { unlock, play, voice, ambience, mute, tap, bounce } from "./audio/sfx";
 import type { Room } from "./net/room";
+import { Highlights } from "./ui/highlights";
+import { Tape } from "./replay/tape";
 if (touch) document.body.classList.add("touch");
 const safe = document.createElement("div"); safe.style.cssText = "position:fixed;visibility:hidden;padding-left:env(safe-area-inset-left,0px)"; document.body.append(safe);
 const inset = () => document.documentElement.style.setProperty("--safe-l", getComputedStyle(safe).paddingLeft); inset(); addEventListener("resize", inset);
@@ -42,7 +44,13 @@ const scene = () => { if (lobby) { useMap(r.map); void view.field(r.map, 4).catc
 async function boot() {
   for (const k of ["solo", "net", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
   const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
-  for (const k of ["solo", "net", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle();
+  for (const k of ["solo", "net", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming();
+}
+/** 第一次進入必須取名；多人房名牌與排名都會用到 */
+function naming() {
+  show("naming", "輸入暱稱", `<p>多人房與排名會顯示這個名字，之後可在生涯頁修改。</p><form id="who"><label>暱稱<input id="alias" maxlength="12" autocomplete="nickname" enterkeyhint="done" placeholder="1 至 12 個字"></label><p id="warn" role="alert"></p><button class="primary">確定</button></form>`, false);
+  const box = el("alias") as HTMLInputElement; if (!touch) box.focus();
+  el("who").onsubmit = (e) => { e.preventDefault(); const n = clean(box.value); if (!n) { el("warn").textContent = "請輸入暱稱。"; box.focus(); return; } profile.name = n; save(profile); close(); };
 }
 /** 顯示卡被系統收回（手機切換程式或記憶體不足）時說明狀況，恢復後重新整理場景 */
 world.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; el("boot").hidden = false; el("boot").style.opacity = "1"; el("goal").textContent = "顯示卡暫停"; el("steps").innerHTML = ""; el("loading").textContent = "系統收回了顯示記憶體。若五秒內沒有恢復，請重新載入，並在設定改用「流暢」畫質。"; const b = el("retry") as HTMLButtonElement; b.hidden = false; b.textContent = "重新載入"; b.onclick = () => location.reload(); });
@@ -71,7 +79,7 @@ function choose(i: number) {
 let started = false;
 el("preview").onclick = () => { unlock(); if (lobby) { view.preview = 2.4; play("ult_" + hero); setTimeout(() => lobby && play(`cast_${hero}R`), agents[hero].skills.R.wind * 1000); } };
 const size = el("size") as HTMLSelectElement, mode = el("mode") as HTMLSelectElement, ai = el("ai") as HTMLSelectElement, profile = load();
-let stage = -1;
+let stage = -1, tape = new Tape(0), show_: Highlights | undefined;
 type Custom = Pick<Rules, "rounds" | "duration" | "prep" | "respawn" | "gold" | "quick">;
 const own: Custom = { rounds: 3, duration: 120, prep: 8, respawn: 4, gold: 200, quick: true, ...(() => { try { return JSON.parse(localStorage.yhCustom ?? "{}"); } catch { return {}; } })() };
 /** 依賽制重建規則。快速賽與經典賽為標準賽制，計入積分與英雄勝率；自訂不計。 */
@@ -99,7 +107,7 @@ el("career").onclick = () => career();
 function runStage(i: number) { unlock(); const s = stages[i], h = Array.from({ length: s.size * 2 }, (_, j) => (j === 0 ? hero : (j % 2 ? s.foes?.[(j - 1) / 2] : s.allies?.[j / 2 - 1]) ?? -1)); begin(new Game({ ...stageRules(s), seed: Math.floor(Math.random() * 1e6) }, h, 1), undefined, i); }
 function lock() { if (!touch && !document.pointerLockElement) try { (world.requestPointerLock() as unknown as Promise<void>)?.catch?.(() => {}); } catch {} }
 function close() { panel.close(); const was = modal; modal = ""; ctl.active = !lobby && !ended; ctl.reset(); if (ctl.active && was !== "Tab") lock(); }
-panel.oncancel = (e) => { e.preventDefault(); if (!ended && modal !== "waiting") close(); };
+panel.oncancel = (e) => { e.preventDefault(); if (!ended && modal !== "waiting" && modal !== "naming") close(); };
 function show(k: string, title: string, body: string, can = true) {
   modal = k; ctl.reset(); ctl.active = false; document.exitPointerLock?.(); panel.classList.remove("large"); panel.scrollTop = 0;
   panel.innerHTML = `<h2>${title}</h2>${body}${can ? '<button id="close">返回</button>' : ""}`; if (can) el("close").onclick = close; if (!panel.open) panel.showModal();
@@ -115,7 +123,7 @@ function settings(k: string, title: string, extra = "") {
   el("fps").onclick = () => { showFPS = !showFPS; el("perf").textContent = ""; el("fps").textContent = (showFPS ? "隱藏" : "顯示") + "幀率"; }; el("snd").onclick = () => (el("snd").textContent = mute() ? "開啟音效" : "關閉音效");
 }
 function toggle(k: string, on = true) {
-  if (ended || modal === "waiting") return;
+  if (ended || modal === "waiting" || modal === "naming") return;
   if (k === "Tab") { if (lobby) return; if (on && !modal) { modal = "Tab"; panel.classList.add("large"); panel.innerHTML = board(g, id); panel.show(); } else if (modal === "Tab" && (!on || touch)) close(); return; }
   if (modal === k || (modal && k === "Escape")) return close();
   if (k === "F3") { if (lobby) customize(); } else if (k === "Escape" && !lobby) settings(k, room ? "選單" : "暫停", home);
@@ -127,7 +135,7 @@ addEventListener("keydown", (e) => { const n = ["Digit1", "Digit2", "Digit3", "D
 el("go").onclick = () => { if (!room && g.phase === "prep") g.time = Math.min(g.time, g.r.core ? 1 : 0); };
 async function begin(game: Game, net?: Room, at = -1) {
   const own = game.ps[net?.id ?? 0].a; holding = true; preload++; if (panel.open) panel.close(); useMap(game.r.map);
-  stage = at;
+  stage = at; tape = new Tape(net?.id ?? 0, touch ? 3 : 2, touch ? 4 : 6);
   view.preview = 0; g = game; room = net; phase = ""; ended = false; acc = 0; view.fb.reset(); view.fb.seq = g.seq; view.prev.clear(); el("go").dataset.solo = net ? "" : "yes"; id = net?.id ?? 0; lobby = false; document.body.classList.add("playing");
   el("lobby").hidden = true; el("hud").hidden = false; modal = ""; if (panel.open) panel.close(); ctl.active = false; ctl.reset(); aimHome(); document.exitPointerLock?.();
   // 全部就緒才開始計時；多人房的房主也會等自己載完再推進
@@ -163,23 +171,25 @@ async function sync(host: boolean) {
   try { const c = await import("./net/cloud"), l = await c.online(), jobs: Promise<unknown>[] = []; if (g.r.std && host) jobs.push(c.countHeroes(g, l)); if (profile.name) jobs.push(c.publish(profile, l)); await Promise.all(jobs); note(profile.name ? "已同步排名" : "填寫暱稱可加入排名"); } catch (e) { const { explain } = await import("./net/cloud"); note("未同步：" + explain(e)); }
 }
 function finish() {
-  ended = true; const t = g.ps[id].team, d = g.scores[t] - g.scores[1 - t], s = stages[stage];
+  ended = true; tape.flush(); const t = g.ps[id].team, d = g.scores[t] - g.scores[1 - t], s = stages[stage];
   const o = settle(profile, g, id, { mode: s ? "關卡" : g.r.core ? `核心死鬥 ${g.r.win} 勝` : g.r.std ? (g.r.quick ? "快速賽" : "經典賽") : "自訂", ranked: g.r.std, online: !!room, rivals: room?.rivals ?? [] }); let next = false;
   if (s) { const n = starsOf(s, g, id).stars; profile.stages[stage] = Math.max(profile.stages[stage] ?? 0, n); next = n > 0 && !!stages[stage + 1]; }
   save(profile);
-  show("end", `${s ? s.name + "　" : ""}${d === 0 ? "平手" : d > 0 ? "勝利" : "落敗"}`, `${report(g, id, o, profile, s)}<div class="foot">${room ? "" : `<button class="primary" id="again">${s && !next ? "再試一次" : s ? "下一關" : "再來一場"}</button>`}${home}</div>`, false); panel.classList.add("large"); bindTabs(panel);
+  show("end", `${s ? s.name + "　" : ""}${d === 0 ? "平手" : d > 0 ? "勝利" : "落敗"}`, `${report(g, id, o, profile, s)}<div class="foot">${room ? "" : `<button class="primary" id="again">${s && !next ? "再試一次" : s ? "下一關" : "再來一場"}</button>`}${tape.clips.length ? `<button id="watch">高光重播與下載（${tape.clips.length}）</button>` : ""}${home}</div>`, false); panel.classList.add("large"); bindTabs(panel);
+  if (tape.clips.length) el("watch").onclick = () => { unlock(); panel.close(); el("hud").hidden = true; show_ = new Highlights(view, tape.clips, g.r, () => { show_ = undefined; el("hud").hidden = false; panel.showModal(); }); };
   if (!room) el("again").onclick = () => (s ? runStage(next ? stage + 1 : stage) : begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])));
   void sync(!room || room.host);
 }
 function frame(now: number) {
-  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; frames++;
+  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.1, raw); last = now; frames++;
   if (now - since > 700) { if (showFPS) el("perf").textContent = Math.round((1000 * frames) / (now - since)) + " FPS"; frames = 0; since = now; }
+  if (show_) { ambience(false, 0); if (!lost) show_.frame(Math.min(0.5, raw)); return; }
   const local = g.ps[id], play_ = !lobby && !ended, held = !room && ((modal && modal !== "Tab") || (touch && innerHeight > innerWidth));
   ambience(lobby, play_ && g.phase === "play" ? Math.min(1, (g.time < 25 ? 0.6 : 0.15) + (local.bag || g.core.st === "live" ? 0.4 : 0) + (local.t.combat ? 0.25 : 0)) : 0);
   if (play_ && !held && !holding && !lost) {
     // 單機擊倒與完美彈反的短暫慢動作；連線不改變模擬時間
     acc += dt * (!room && view.fb.slow > 0 ? 0.32 : 1); const h = 1 / g.r.hz; let n = 0;
-    while (acc >= h && g.phase !== "end" && n++ < 8) { view.snap(g); const i = ctl.read(g, id); if (room) room.step(i); else g.step({ 0: i }); acc -= h; }
+    while (acc >= h && g.phase !== "end" && n++ < 8) { view.snap(g); const i = ctl.read(g, id); if (room) room.step(i); else g.step({ 0: i }); tape.push(g); acc -= h; }
     if (n >= 8) acc = 0; if (modal === "Tab" && g.tick % 15 === 0) panel.innerHTML = board(g, id);
     if (phase !== g.phase) { phase = g.phase; if (phase === "prep") { aimHome(); ctl.reset(); view.fb.shocks = []; } if (phase === "end") finish(); }
     if (g.phase === "play" || (g.r.core && g.phase === "prep")) steps(dt);
@@ -190,4 +200,4 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 /** 僅供自動化測試讀取狀態 */
-Object.assign(window, { __yh: { get g() { return g; }, get id() { return id; }, set id(v: number) { id = v; }, ctl, view, begin, Game, rules, coreRules, formats, tap, bounce } });
+Object.assign(window, { __yh: { get g() { return g; }, get id() { return id; }, set id(v: number) { id = v; }, ctl, view, begin, get tape() { return tape; }, get show() { return show_; }, Game, rules, coreRules, formats, tap, bounce } });

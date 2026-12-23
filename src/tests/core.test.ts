@@ -1,7 +1,7 @@
 import { test, expect } from "vitest";
 import { Game } from "../core/game";
 import { rules } from "../config/rules";
-import { coreRules, coreSetup, economy, formats, ORB } from "../config/core";
+import { coreRules, coreSetup, economy, formats, marks, ORB, trim } from "../config/core";
 import { gates, holds, ramps, siteOf, sites, solids, spawns, tact, useMap } from "../config/maps";
 import { blocked, sight } from "../core/world";
 import { locate, nodes, travel } from "../ai/path";
@@ -89,4 +89,11 @@ test.each(["forge", "citadel"] as const)("%s：所有守點、集結點與安裝
 test("來不及拆除時機器人會撤離爆炸範圍", () => {
   const g = new Game({ ...rules, ...coreRules, ...formats.core4, ...coreSetup(5), size: 1, bots: 2, seed: 4 }, [], 0); start(g); const [a, d] = sides(g); a.bot = false; toSite(g, a.id); hold(g, a.id, g.r.plant + 0.1); expect(g.core.st).toBe("live"); g.core.t = 5; Object.assign(d, { x: g.core.x, y: 0, z: g.core.z - 12 }); Object.assign(a, { x: 0, y: 0, z: 45 });
   hold(g, a.id, 5.2, false); expect(g.core.st).toBe("boom"); expect(d.dead).toBeFalsy();
+});
+test("遠程特務的擊殺節奏相近，快射角不能以連點壓過衛亭", () => {
+  const ttk = agents.filter((a) => gait[a.id].speed).map((a) => { const m = marks[a.id] ?? {}, c = gait[a.id].chain; let t = 0, dmg = 0, i = 0; for (;;) { dmg += c[i % c.length].damage * coreRules.ttk! * trim[a.id] * (m.hit ?? 1); if (dmg >= 230) break; t += c[i % c.length].gap * (m.gap ?? 1); i++; } return { a: a.name, t }; }), guard = ttk.find((x) => x.a === "衛亭")!.t;
+  for (const x of ttk) { expect(x.t, x.a).toBeGreaterThan(1.6); expect(x.t, x.a).toBeLessThan(2.7); expect(x.t / guard, x.a).toBeGreaterThan(0.65); }
+});
+test("連點與按住的射速相同，冷卻無法繞過", () => {
+  for (const a of agents) { const shots = [1, 7].map((every) => { const g = duel(a.id, 3); start(g); const p = g.ps[0]; toSite(g, 0); g.ps[1].x = -30; let n = 0, seq = g.seq; for (let i = 0; i < 300; i++) { g.time = 90; g.step({ 0: { ...empty(), act: i % every === 0 ? "A" : undefined } }); for (const e of g.events) if (e.seq > seq && e.kind === "swing" && e.id === 0) n++; seq = g.seq; } void p; return n; }); expect(shots[1], a.name).toBeLessThanOrEqual(shots[0]); }
 });

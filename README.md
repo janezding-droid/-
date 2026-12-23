@@ -1,4 +1,4 @@
-# 特戰英灝 v3.2
+# 特戰英灝 v3.3
 
 瀏覽器第一人稱特務競技遊戲（原名英昊城奪寶）。十三名特務，兩種玩法：核心死鬥與寶物攻防。電腦用鍵鼠，手機與平板用橫向觸控。單機不需要帳號或外部服務。
 
@@ -71,7 +71,7 @@ Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 d
 
 ## 英雄平衡
 
-`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。工坊 3 對 3 與要塞 5 對 5 共 255 場：特務勝率 46% 至 54%；進攻勝率 54%／56%，核心引爆 11%／22%。
+`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。工坊 3 對 3 與要塞 5 對 5 共 330 場，特務勝率 43% 至 56%。普攻節奏在 src/config/core.ts 的 marks：遠程打掉 230 生命約需 1.6 至 2.6 秒。
 
 ## 素材授權
 
@@ -82,3 +82,7 @@ Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 d
 `src/render/depot.ts` 負責下載：優先序、12 秒停頓偵測、最多重試 4 次、大小驗證、本機快取（依雜湊更新）。`src/ui/loading.ts` 顯示逐項進度，失敗時可重試或先進場。模型以 gzip 壓成 `.bin`，清單 `src/config/assets.json` 由 `tools/pack.mjs` 產生。所有素材就緒並編譯完成後才開始計時。
 
 新增核心死鬥場地：仿照 `tools/blender/citadel_layout.py` 寫配置，執行該檔、`forge.py <名稱>`、`tools/pack.mjs`，再用 `tools/audit.ts` 檢查視線、推擠與卡死。
+
+## 高光重播
+
+`src/replay/tape.ts` 在比賽中保留最近 22 秒的場上狀態，遇到連殺、殘局、拆除就剪成片段（電腦六段、手機四段）。`src/replay/reel.ts` 以同一套畫面重播，可切換任一玩家的第一人稱、跟隨或環繞鏡頭，並用 MediaRecorder 輸出 1280 × 720 或 720 × 1280 影片（支援 H.264 時為 MP4，否則 WebM）。錄製是即時進行，須停留在該分頁。

@@ -113,3 +113,12 @@ dialog h3 { margin: 16px 0 6px; font-size: 16px; } dialog output { margin-left: 
 
 #fetching { min-height: 1.4em; font-size: 14px; opacity: .85; } #fetching:empty { display: none; }
 #boot button { position: relative; z-index: 1; pointer-events: auto; }
+
+#score .live { display: flex; align-items: center; gap: 6px; font-size: 25px; } #score .live b { min-width: 1.9em; text-align: left; font-weight: 900; } #score .fuse { display: block; width: 92px; height: 4px; border-radius: 2px; background: #ffffff2e; overflow: hidden; } #score .fuse i { display: block; height: 100%; background: var(--foe); }
+
+/* 高光重播 */
+#reel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; gap: 8px; padding: 10px calc(14px + var(--sr)) calc(10px + var(--sb)) calc(14px + var(--sl)); background: linear-gradient(#11151c00, #11151ce0 34%); }
+#reel .clips { display: flex; gap: 8px; overflow-x: auto; touch-action: pan-x; } #reel .clips button { flex: 0 0 auto; display: grid; gap: 1px; text-align: left; padding: 7px 14px; border: 0; border-left: 4px solid var(--c); background: #11151cd9; line-height: 1.3; } #reel .clips [aria-selected=true] { background: #f3efe6; color: #11151c; } #reel .clips small { opacity: .7; font-weight: 500; } #reel .clips span { font-size: 13px; }
+#reel .ctl, #rl { display: flex; flex-wrap: wrap; gap: 8px; } #reel .ctl > * { background-color: #11151cd9; } #reel .ctl .primary { background: var(--gold); } #rn { min-height: 1.4em; font-size: 14px; font-variant-numeric: tabular-nums; } #rn:empty, #rl:empty { display: none; } #reel.busy .clips, #reel.busy .ctl > :not(#rx) { display: none; }
+@media (max-height: 430px) { #reel { gap: 5px; } #reel button, #reel select { padding: 6px 10px; font-size: 13px; } #reel .clips button { display: flex; gap: 8px; } #reel .clips small { display: none; } }
+.reeling #rotate { display: none !important; } #naming, #who { display: grid; gap: 10px; } #warn { color: var(--foe); margin: 0; min-height: 1.4em; }

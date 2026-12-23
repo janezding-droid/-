@@ -64,12 +64,12 @@ export class View {
   }
   /** 以 visualViewport 為準：行動瀏覽器工具列伸縮時畫布與觸控區保持一致 */
   resize() {
-    const w = Math.round(visualViewport?.width ?? innerWidth), h = Math.round(visualViewport?.height ?? innerHeight), q = quality();
+    const vw = Math.round(visualViewport?.width ?? innerWidth), vh = Math.round(visualViewport?.height ?? innerHeight), q = quality(), F = this.fixed, w = F ? F[0] : vw, h = F ? F[1] : vh;
     if (w < 2 || h < 2) return;
-    this.w = w; this.h = h; document.documentElement.style.setProperty("--vh", h + "px"); document.documentElement.style.setProperty("--vw", w + "px");
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, [touch ? 1 : 0.8, touch ? 1.4 : 1.5, 2][q])); this.renderer.setSize(w, h, false);
-    for (const c of [this.renderer.domElement, this.overlayCanvas]) { c.style.width = w + "px"; c.style.height = h + "px"; }
-    this.dpr = Math.min(devicePixelRatio, 2); this.overlayCanvas.width = w * this.dpr; this.overlayCanvas.height = h * this.dpr;
+    this.w = w; this.h = h; document.documentElement.style.setProperty("--vh", vh + "px"); document.documentElement.style.setProperty("--vw", vw + "px");
+    this.renderer.setPixelRatio(F ? 1 : Math.min(devicePixelRatio, [touch ? 1 : 0.8, touch ? 1.4 : 1.5, 2][q])); this.renderer.setSize(w, h, false);
+    for (const c of [this.renderer.domElement, this.overlayCanvas]) { const k = F ? Math.min(vw / w, vh / h) : 1; c.style.width = w * k + "px"; c.style.height = h * k + "px"; c.style.left = F ? (vw - w * k) / 2 + "px" : ""; c.style.top = F ? (vh - h * k) / 2 + "px" : ""; }
+    this.dpr = F ? 1 : Math.min(devicePixelRatio, 2); this.overlayCanvas.width = w * this.dpr; this.overlayCanvas.height = h * this.dpr;
     // 直式或窄畫面放大垂直視角，維持水平視野
     const a = w / h; this.eyeCam.fov = a < 0.8 ? 78 : 62; for (const c of [this.cam, this.eyeCam]) { c.aspect = a; c.updateProjectionMatrix(); }
     if (q !== this.level) {
@@ -99,12 +99,14 @@ export class View {
     const me = this.fpv && p.id === this.meId, v = me ? this.fpWorld("FP_Muzzle") : this.actors.get(p.id * 20 + p.a)?.at("Muzzle_Socket"); if (!v) return;
     const c = agents[p.a].color, d = dir(p.yaw, p.pitch); this.skills.burst(v, c, (p.a === 5 ? 4 : 10) * k, 5 * k, 2, 0.045 * k, new T.Vector3(d.x, d.y, d.z)); if (p.a !== 5) { this.light(v, c, 9 * k, 0.12); this.fb.shock(v.clone(), c, 0.35 * k, 0.12); }
   }
+  /** 重播用：鏡頭種類與固定輸出尺寸 */
+  shot: "fp" | "tp" | "orbit" = "fp"; fixed?: [number, number]; reel = false; spin = 0;
   meId = 0; shown: MapName = "arena"; clean = false;
   draw(g: Game, id: number, ctl: Control, dt: number, lobby = false, alpha = 1) {
     if (current !== this.shown) void this.field(current).catch(() => {});
     this.frame++; this.time += dt; this.meId = id;
     const me = g.ps[id], fb = this.fb, S = this.stage, still = fb.stop > 0 ? 0.04 : 1, adt = dt * still;
-    const own = me.dead ? undefined : me, spec = me.dead ? g.ps.find((a) => a.team === me.team && !a.dead && a !== me) : undefined; this.lastDead = me.dead ? this.lastDead + dt : 0;
+    const own = me.dead || this.shot !== "fp" ? undefined : me, spec = me.dead ? g.ps.find((a) => a.team === me.team && !a.dead && a !== me) : undefined; this.lastDead = me.dead ? this.lastDead + dt : 0;
     const follow = own ?? (this.lastDead > 1.6 && spec ? spec : me);
     this.fpv = !lobby && !!own; this.yaw = own ? ctl.yaw : follow.yaw;
     S.begin(dt); this.skills.dt = dt;
@@ -129,7 +131,7 @@ export class View {
       }
     }
     // ── 鏡頭
-    if (lobby) this.lobbyCam(dt, me); else if (own) this.fpCam(g, own, ctl, dt, adt, pos(own)); else this.tpCam(follow, pos(follow), dt);
+    if (lobby) this.lobbyCam(dt, me); else if (own) this.fpCam(g, own, ctl, dt, adt, pos(own)); else if (this.shot === "orbit") this.orbitCam(pos(follow), dt); else this.tpCam(follow, pos(follow), dt);
     if (!lobby) {
       this.skills.items(g, follow); if (own) this.aim(g, own, ctl);
       if (own) this.guide(g, own, dt);
@@ -155,7 +157,8 @@ export class View {
     if (this.handsOf !== p.a) { this.hands?.root.removeFromParent(); this.hands = this.pre(p.a); this.hand.add(this.hands.root); this.handsOf = p.a; this.kin.reset(p); this.ribbon.pts = []; }
     const k = this.kin, h = this.hands!, live = g.phase === "play" || (g.r.core && g.phase !== "end"), run = live && Math.hypot(p.vx, p.vz) > 3 && sprinting(p, { x: p.vx / 7, z: p.vz / 7, yaw: ctl.yaw, pitch: 0 });
     if (Math.abs(k.y - p.y) > 6) k.reset(p);
-    k.update(live ? p : { ...p, vx: 0, vz: 0 }, ctl.yaw, ctl.pitch, dt, run);
+    // 低幀率時拆成小步，鏡頭彈簧才不會發散
+    const steps = Math.max(1, Math.ceil(dt / 0.034)); let hard = 0; for (let i = 0; i < steps; i++) { k.update(live ? p : { ...p, vx: 0, vz: 0 }, ctl.yaw, ctl.pitch, dt / steps, run); hard = Math.max(hard, k.landed); } k.landed = hard;
     const c = this.cam, y = ctl.yaw, r = k.cam;
     c.position.set(v.x + Math.cos(y) * r.x, (p.ground ? k.y : v.y) + 1.55 + r.y, v.z + Math.sin(y) * r.x); c.rotation.set(ctl.pitch + r.pitch, -y + r.yaw, r.roll, "YXZ");
     const base = Math.max(66, Math.min(82, (2 * Math.atan(Math.tan((94 * Math.PI) / 360) / c.aspect) * 180) / Math.PI)), fov = base + r.fov; if (Math.abs(c.fov - fov) > 0.02) { c.fov = fov; c.updateProjectionMatrix(); }
@@ -171,6 +174,12 @@ export class View {
     const d = dir(p.yaw), o = { x: v.x, y: v.y + 1.75, z: v.z }, b = new T.Vector3(-d.x * 3.6 + Math.cos(p.yaw) * 0.7, 1.05, -d.z * 3.6 + Math.sin(p.yaw) * 0.7), l = b.length(); b.normalize();
     const t = Math.max(0.4, ray(o, b, l).t - 0.25), q = new T.Vector3(o.x + b.x * t, o.y + b.y * t, o.z + b.z * t); this.cam.position.lerp(q, 1 - Math.exp(-9 * dt)); if (this.cam.position.distanceTo(q) > 8) this.cam.position.copy(q);
     this.cam.lookAt(v.x + d.x * 3, v.y + 1.1, v.z + d.z * 3); if (this.cam.fov !== 62) { this.cam.fov = 62; this.cam.updateProjectionMatrix(); }
+  }
+  /** 環繞鏡頭：在角色上方緩慢旋轉，碰到牆面自動拉近 */
+  orbitCam(v: T.Vector3, dt: number) {
+    this.spin += dt * 0.22; const o = { x: v.x, y: v.y + 1.7, z: v.z }, b = new T.Vector3(Math.sin(this.spin) * 5.6, 2.3, Math.cos(this.spin) * 5.6), l = b.length(); b.normalize();
+    const t = Math.max(1.2, ray(o, b, l).t - 0.35), q = new T.Vector3(o.x + b.x * t, o.y + b.y * t, o.z + b.z * t); this.cam.position.lerp(q, 1 - Math.exp(-6 * dt)); if (this.cam.position.distanceTo(q) > 9) this.cam.position.copy(q);
+    this.cam.lookAt(v.x, v.y + 1.1, v.z); const f = this.cam.aspect < 1 ? 74 : 58; if (this.cam.fov !== f) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
   }
   lobbyCam(dt: number, me: P) {
     const c = this.cam, was = this.preview; this.preview = Math.max(0, this.preview - dt); const a = this.actors.get(me.id * 20 + me.a);

@@ -18,11 +18,14 @@ export const gear = [
   { key: "q", name: "技能充能", text: "", cost: 0, icon: "" },
 ] as const;
 /** 核心死鬥專用的英雄傷害修正，由 tools/core.ts 的對戰模擬校準，不影響奪寶模式 */
-export const trim = [1.06, 1.1, 0.8, 0.75, 1.09, 1.36, 1.06, 1.43, 1.17, 1.02, 1.19, 0.88, 0.97];
+export const trim = [1.05, 1.1, 0.84, 0.77, 1.06, 1.34, 1.03, 1.46, 1.17, 0.96, 1.2, 0.88, 1.07];
 /** 場地差異：要塞路程長，回合時間與引信略作調整 */
-export const tune: Partial<Record<string, Partial<Rules>>> = { citadel: { duration: 110, fuse: 40 } };
-/** 核心死鬥的單發狙擊限制：衛亭滿級武器爆頭也無法秒殺滿血特務，裝填較久 */
-export const marks: Record<number, { head: number; gap: number }> = { 2: { head: 1.5, gap: 1.25 } };
+export const tune: Partial<Record<string, Partial<Rules>>> = { citadel: { duration: 110, fuse: 42 } };
+/** 核心死鬥的普攻節奏：head 爆頭倍率、gap 攻擊間隔倍率、hit 普攻傷害倍率。
+ *  快射角間隔拉長、單發加重，讓所有遠程對 230 生命的擊殺時間落在二至二點五秒；衛亭與凱輒爆頭不能秒殺滿血特務。 */
+export const marks: Record<number, { head?: number; gap?: number; hit?: number }> = { 2: { head: 1.5, gap: 1.1 }, 4: { gap: 1.15 }, 5: { gap: 1.7, hit: 1.15 }, 7: { gap: 2, hit: 1.27 }, 9: { gap: 1.15 }, 10: { gap: 1.32 }, 12: { gap: 1.15, head: 1.55 } };
 export const edge = [1, 1.1, 1.22], plate = [0, 25, 50];
 /** 依人數選擇場地並套用該場地的規則 */
 export const coreSetup = (size: number): Partial<Rules> => { const map = coreMap(size); return { map, ...tune[map] }; };
+/** 核心剩餘時間：十秒以上顯示整秒，之後顯示到小數一位 */
+export const fuseText = (t: number) => (t >= 10 ? String(Math.ceil(t)) : Math.max(0, t).toFixed(1));

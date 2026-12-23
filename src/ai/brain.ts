@@ -9,7 +9,7 @@ import { clear, sight } from "../core/world";
 import { muster } from "./tactics";
 import { bearing, field, locate, nodes, travel } from "./path";
 /** 每名機器人的短期記憶：不隨快照同步，僅由房主端使用。 */
-type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number; order?: Order; toss: number; noise: number };
+type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number; order?: Order; toss: number; noise: number; bored: number; roam?: V; roamT: number; mark: V; markT: number };
 const minds = new WeakMap<P, Mind>();
 const at = new WeakMap<object, V>();
 function still(p: P, m: object) { const v = at.get(m); at.set(m, { x: p.x, y: p.y, z: p.z }); return !!v && dist(v, p) < 0.012; }
@@ -42,13 +42,21 @@ function cover(p: P, foe: P, g: Game) {
   }
   return best;
 }
+/** 目標附近的隨機落腳處：走得到、同一高度、不和隊友擠在一起 */
+function wander(g: Game, p: P, c: V, r: number): V | undefined {
+  for (let j = 0; j < 9; j++) {
+    const a = g.rand() * 6.283, l = r * (0.35 + 0.65 * g.rand()), i = locate({ x: c.x + Math.cos(a) * l, y: c.y, z: c.z + Math.sin(a) * l }); if (i < 0) continue; const n = nodes[i];
+    if (dist(n, c) > r + 0.8 || Math.abs(n.y - p.y) > 0.7 || dist(n, p) < 0.9 || !clear({ ...p, y: p.y + 0.8 }, { ...n, y: n.y + 0.8 }, g.fx) || g.ps.some((q) => q !== p && !q.dead && q.team === p.team && dist(q, n) < 1.4)) continue;
+    return n;
+  }
+}
 /** 核心死鬥的標準與高手 AI 略為敏銳：反應快一成多、準度高約一成、少一點停火空檔 */
 const keen = (l: (typeof levels)[number], on?: boolean) => (on ? { ...l, react: l.react * 0.87, sway: l.sway * 0.91, duty: Math.min(0.9, l.duty + 0.05) } : l);
 export function decide(g: Game, p: P): Input {
   let m = minds.get(p);
-  if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0, toss: 0, noise: 0 }));
+  if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0, toss: 0, noise: 0, bored: 0, roamT: 0, mark: { x: p.x, y: p.y, z: p.z }, markT: 0 }));
   const human = g.ps.find((q) => !q.bot), L = keen(levels[human && human.team === p.team ? 1 : g.r.ai] ?? levels[1], g.r.core && g.r.ai > 0);
-  const dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team), atk = p.team === g.attack, ex = exits[g.exit], core = g.r.core, w = gait[p.a], melee = !w.speed;
+  const c_ = g.core.st, dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team), atk = p.team === g.attack, ex = exits[g.exit], core = g.r.core, w = gait[p.a], melee = !w.speed;
   if (--m.look <= 0) { m.look = 5; m.view = p.t.blind > 0.3 ? [] : foes.filter((q) => { const l = dist3(p, q); if (l > 60 || (q.t.cloak && l > 5)) return false; if (core && l > 4 && !q.t.mark && g.tick - (p.assist[q.id] ?? -999) > 50 && Math.cos(angle(p, q) - p.yaw) < 0.42) return false; return sight(p, q, g.fx); }); if (core) for (const q of m.view) report(g, p.team, q); }
   const seen = m.view.filter((q) => !q.dead);
   const foe = seen.reduce<P | undefined>((b, q) => { const c = (a: P) => dist3(p, a) - (a.bag ? 14 : 0) - (a.hp < a.max * 0.35 ? 5 : 0); return !b || c(q) < c(b) ? q : b; }, undefined);
@@ -93,9 +101,11 @@ export function decide(g: Game, p: P): Input {
   const go = (v: V, stop = 0.6) => { if (dist(p, v) > stop || Math.abs(p.y - v.y) > 1.2) { const a = bearing(p, v); out.x = Math.sin(a); out.z = -Math.cos(a); return a; } return m!.yaw; };
   let look = m.yaw, tilt = 0;
   const o = m.order;
+  /** 真正打得到對方時才停步瞄準；打不到就繼續走位 */
+  const fight = !!foe && (melee ? d < 16 : d < w.range - 4.5);
   if (core && o) {
     if (m.hide && m.cover) look = go(m.cover, 0.5);
-    else if (foe && !o.use && (melee ? d < 16 : d < w.range * 0.95)) {
+    else if (foe && !o.use && fight) {
       const near_ = melee ? w.range * 0.62 : 0;
       if (melee && d > near_ + 1) look = go(foe);
       else {
@@ -103,6 +113,10 @@ export function decide(g: Game, p: P): Input {
         const s = melee || p.cd.A > 0.12 ? m.side : 0, a = angle(p, foe) + (Math.PI / 2) * (s || 1), i = locate({ x: p.x + Math.sin(a) * 1.3, y: p.y, z: p.z - Math.cos(a) * 1.3 });
         if (s && i >= 0 && Math.abs(nodes[i].y - p.y) < 0.8 && clear({ ...p, y: p.y + 0.8 }, { ...nodes[i], y: nodes[i].y + 0.8 }, g.fx)) { out.x = Math.sin(a); out.z = -Math.cos(a); } else if (s) m.side *= -1;
       }
+    } else if (melee && foe && !o.use && o.hold) {
+      // 近戰被遠處的人看見：進攻時左右閃動逼近，防守時退到看不見的角度等對方靠近
+      if (atk && c_ !== "live") { const a = bearing(p, foe) + Math.sin(g.tick * 0.05 + p.id) * 0.6; out.x = Math.sin(a); out.z = -Math.cos(a); }
+      else if (!m.hide && !m.wait) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = 1.6; m.wait = 5; } }
     } else if (!o.hold && !(o.use && dist(p, goal) < 1.6)) look = go(goal, o.stop ?? 0.7);
     if (!foe) { const n = heard(g, p); if (n && L.react < 0.8) m.noise = 1.2; m.noise = Math.max(0, m.noise - dt); const f = n && m.noise ? n : m.lost && dist(p, m.lost) < 26 && clear(eye(p), { ...m.lost, y: m.lost.y + 1.2 }) ? m.lost : o.hold ? o.face : undefined; if (f) look = angle(p, f) + Math.sin(g.tick * 0.011 + p.id * 2) * 0.13; }
     if (g.phase === "prep") { m.stall = 0; const k = o.pace ?? 0; out.x *= k; out.z *= k; if (Math.hypot(out.x, out.z) < 0.05) look = (o.face ? angle(p, o.face) : m.yaw) + Math.sin(g.time * 0.55 + p.id * 1.9) * 0.3; }
@@ -115,12 +129,26 @@ export function decide(g: Game, p: P): Input {
       if (i >= 0 && Math.abs(nodes[i].y - p.y) < 0.8 && clear({ ...p, y: p.y + 0.8 }, { ...nodes[i], y: nodes[i].y + 0.8 })) { out.x = Math.sin(a) * 0.8; out.z = -Math.cos(a) * 0.8; } else m.side *= -1;
     }
   } else look = go(goal, m.plan === "截擊" ? 1.6 : 0.7);
+  // 核心死鬥：除了架槍與瞄準，不在原地罰站。集結與等待期間在附近小範圍走動、換角度
+  if (core && o && g.phase === "play") {
+    const post = o.plan === "架點" || o.plan === "守住核心", idle_ = Math.hypot(out.x, out.z) < 0.05 && !fight && !o.use && !p.use && !m.toss && !(m.hide && m.cover);
+    m.bored = idle_ ? m.bored + dt : m.roam ? m.bored : 0;
+    if (fight || o.use || (m.hide && m.cover) || dist(p, goal) > 5) { m.roam = undefined; if (fight) m.bored = 0; }
+    else if (m.bored > (post ? (atk ? 4 : 6) + (p.id % 3) : 0.25)) {
+      m.roamT -= dt;
+      if (!m.roam || m.roamT <= 0 || dist(p, m.roam) < 0.5) { m.roam = wander(g, p, goal, post ? 1.8 : 3.6); m.roamT = 1.6; if (post) m.bored = 0; }
+      if (m.roam) { const a = bearing(p, m.roam); out.x = Math.sin(a) * 0.55; out.z = -Math.cos(a) * 0.55; }
+    }
+    if (post && m.roam && m.bored < 1) { if (dist(p, m.roam) < 0.5 || (m.roamT -= dt) <= 0) m.roam = undefined; else { const a = bearing(p, m.roam); out.x = Math.sin(a) * 0.55; out.z = -Math.cos(a) * 0.55; } }
+  }
+  // 每 0.7 秒檢查實際位移：互相頂住或卡角時，兩人往不同側讓開
+  if ((m.markT += dt) > 0.7) { if (g.phase === "play" && Math.hypot(out.x, out.z) > 0.4 && !p.t.mute && !p.t.air && !p.t.lock && !p.t.root && !foe && dist(p, m.mark) < 0.35) { m.side = p.id % 4 < 2 ? 1 : -1; m.stall = Math.max(m.stall, 0.9); m.roam = undefined; } m.markT = 0; m.mark = { x: p.x, y: p.y, z: p.z }; }
   // 想走卻沒有位移時脫困：先跳，再側移
   m.stall = g.phase === "play" && Math.hypot(out.x, out.z) > 0.5 && !p.t.mute && !p.t.air && !p.t.lock && still(p, m) ? m.stall + dt : Math.max(0, m.stall - dt * 3);
   if (m.stall > 0.35) { const e = Math.atan2(out.x, -out.z) + m.side * (m.stall > 0.8 ? 1.5 : 0.5); out.x = Math.sin(e); out.z = -Math.cos(e); out.jump = m.stall < 0.8; if (m.stall > 1.5) { m.stall = 0; m.side *= -1; } }
   if (foe) {
     // 預判移動並加入隨機瞄準誤差，誤差隨觀察時間收斂
-    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (core && o?.hold && !atk ? 0.81 : 1) * (p.a === 2 ? 1.08 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
+    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (core && o?.hold && !atk ? 0.76 : 1) * (p.a === 2 ? 1.08 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
     // 瞄準誤差＝規律飄移＋偶發的失手偏移，每 0.4 至 1 秒換一次
     if ((m.drift -= dt) <= 0) { m.drift = 0.4 + g.rand() * 0.6; m.off = (g.rand() + g.rand() - 1) * 1.1; }
     look = angle(p, at) + (Math.sin(g.tick * 0.051 + p.id * 9) * 0.6 + m.off) * sway;
@@ -128,7 +156,7 @@ export function decide(g: Game, p: P): Input {
   }
   // 投擲戰術技能：先把準星移到落點再施放
   const toss = core && g.phase === "play" && !foe ? o?.toss : undefined;
-  if (toss && clear(eye(p), { ...toss.v, y: toss.v.y + 0.3 }, g.fx) && dist(p, toss.v) < (throwRange[p.a + toss.k] ?? 20)) { look = angle(p, toss.v); tilt = lift(eye(p), toss.v); m.toss += dt; out.x = out.z = 0; } else m.toss = 0;
+  if (toss && clear(eye(p), { ...toss.v, y: toss.v.y + 0.3 }, g.fx) && dist(p, toss.v) < (throwRange[p.a + toss.k] ?? 20) && m.toss < 1.4) { look = angle(p, toss.v); tilt = lift(eye(p), toss.v); m.toss += dt; out.x = out.z = 0; } else if (!toss) m.toss = 0;
   const turn = L.turn * dt, a = wrap(look - m.yaw);
   m.yaw = wrap(m.yaw + Math.max(-turn, Math.min(turn, a * 0.24)));
   m.pitch += Math.max(-turn, Math.min(turn, (tilt - m.pitch) * 0.2));

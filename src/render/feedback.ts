@@ -22,7 +22,9 @@ export class Feedback {
     if (g.r.core) { this.slow = 0; this.stop = Math.min(this.stop, 0.012); }
     if (this.round !== g.leg) { this.round = g.leg; this.count = 0; } this.medal.t = Math.max(0, this.medal.t - dt);
     this.tick(dt); this.blind = g.ps[id].t.blind > 0 && !g.ps[id].dead ? Math.min(this.blind, g.ps[id].t.blind + 0.05) : 0;
-    if (g.core.st === "live" && (this.beep -= dt) <= 0) { this.beep = Math.max(0.12, Math.min(1, g.core.t / g.r.fuse) * 1.05); const me = g.ps[id], d = dist3(me, g.core); voice("beep", Math.max(0.12, 1 - d / 60), Math.sin(wrap(angle(me, g.core) - this.view.yaw)), d); }
+    // 嗶聲對齊倒數：每秒一響，最後十秒每半秒，最後五秒每四分之一秒
+    const left = g.core.t, every = left > 10 ? 1 : left > 5 ? 0.5 : 0.25, mark = g.core.st === "live" ? Math.ceil(left / every) * every : -1;
+    if (mark !== this.beep && mark > 0) { this.beep = mark; const me = g.ps[id], d = dist3(me, g.core); voice("beep", Math.max(0.12, 1 - d / 60), Math.sin(wrap(angle(me, g.core) - this.view.yaw)), d); }
     for (const e of g.events) if (e.seq > this.seq) { this.seq = e.seq; if (g.tick - e.tick < 40) this.handle(g, id, e); }
   }
   shock(v: T.Vector3, c: string, r: number, d = 0.35, face = true) { this.shocks.push({ v, t: d, d, c, r, face }); }
