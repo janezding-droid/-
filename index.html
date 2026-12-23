@@ -5,26 +5,21 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <meta name="theme-color" content="#11151c" />
     <title>特戰英灝</title>
-    <script type="module" crossorigin src="./assets/index-C3ZYRwjQ.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DJ2O7pVP.css">
+    <script type="module" crossorigin src="./assets/index-BK5P1LsR.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-sJuw0Rte.css">
   </head>
   <body>
     <canvas id="world"></canvas><canvas id="overlay"></canvas>
     <div id="boot"><b>特戰英灝</b><div id="goal">啟動中</div><div class="meter"><progress max="1" value="0"></progress><span id="pct">0%</span></div><ul id="steps"></ul><small id="loading" role="status">下載程式</small><div class="row"><button id="retry" class="primary" hidden>重新嘗試</button><button id="skip" hidden>先進場，稍後補上</button></div></div>
     <main id="lobby">
-      <section>
-        <h1>特戰英灝</h1>
-        <div id="heroes"></div>
-        <div id="fetching" role="status"></div><div id="card"><h2 id="title"></h2><p id="info"></p><ul id="kit"></ul></div>
-        <footer>
-          <select id="mode" aria-label="賽制"><option value="core4">核心死鬥　先拿 4 勝</option><option value="core6">核心死鬥　先拿 6 勝</option><option value="quick">奪寶快速賽</option><option value="classic">奪寶經典賽</option><option value="custom">奪寶自訂</option></select>
-          <select id="size" aria-label="人數"><option value="1">1 對 1</option><option value="2">2 對 2</option><option value="3">3 對 3</option><option value="4">4 對 4</option><option selected value="5">5 對 5</option></select>
-          <select id="ai" aria-label="AI 難度"><option value="0">新手 AI</option><option selected value="1">標準 AI</option><option value="2">高手 AI</option></select>
-          <button id="solo" class="primary">單機出擊</button><button id="net">多人房</button><button id="career">生涯</button><button id="custom">奪寶時間與回合</button><button id="options">設定</button>
-        </footer>
-        <p id="hint"></p>
-      </section>
-      <button id="preview">觀看大招</button>
+      <header id="top"><h1>特戰英灝</h1><button id="me" aria-label="生涯"></button><button id="options" aria-label="設定"></button></header>
+      <nav id="home">
+        <button id="solo" class="go"><b>單機出擊</b><span id="soloNote"></span></button>
+        <button id="create" class="duo"><b>創立房間</b><span>邀朋友一起打，空位由 AI 補上</span></button>
+        <button id="join" class="duo"><b>加入房間</b><span>輸入四位數房號</span></button>
+        <button id="agents" class="tri"><b>特務</b></button><button id="career" class="tri"><b>生涯</b></button><button id="rank" class="tri"><b>排行榜</b></button>
+      </nav>
+      <aside id="plate"><div id="title"></div><div id="fetching" role="status"></div><div class="row"><button id="swap">更換特務</button><button id="preview">觀看大招</button></div></aside>
     </main>
     <div id="hud" hidden>
       <div id="score"></div><div id="notice"></div><div id="status"></div><div id="recap"></div><div id="feed"></div><div id="perf"></div>
@@ -35,7 +30,7 @@
         <button data-k="A" aria-label="普攻"></button><button data-k="J" aria-label="跳躍"></button><button data-k="D" aria-label="閃避"></button><button data-k="B" aria-label="格擋"></button>
         <button data-k="Q" aria-label="技能 Q"></button><button data-k="E" aria-label="技能 E"></button><button data-k="R" aria-label="大招 R"></button><button data-k="F" aria-label="拾取"></button>
       </div>
-      <div id="tools"><button id="go">開戰</button><button id="board">戰況</button><button id="menu" aria-label="選單">選單</button></div>
+      <div id="tools"><button id="go">開戰</button><button id="intel">技能</button><button id="board">戰況</button><button id="menu" aria-label="選單">選單</button></div>
     </div>
     <div id="banner" hidden></div>
     <div id="reel" hidden></div>
