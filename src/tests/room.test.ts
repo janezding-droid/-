@@ -8,6 +8,9 @@ import {
 import { connect, Room } from "../net/room";
 import { rules } from "../config/rules";
 import { empty } from "../core/model";
+import { Game } from "../core/game";
+import { pack } from "../net/room";
+import { dist3 } from "../core/model";
 test.skipIf(!process.env.TEST_RTDB)(
   "RTDB 兩人連線與換防",
   async () => {
@@ -85,3 +88,26 @@ test.skipIf(!process.env.TEST_RTDB)(
   },
   20000,
 );
+
+test("快照往返後 3D 狀態一致，120 ms 延遲下跳躍與上坡預測不拉扯", () => {
+  const make = () => { const g = new Game({ ...rules, size: 1, bots: 0, prep: 0.1 }, [0, 5]); return g; };
+  const host = new Room(make(), true, 0), guest = new Room(make(), false, 1);
+  const up: [number, () => void][] = [], down: [number, string][] = [];
+  let now = 0, worst = 0;
+  host.send = (v) => down.push([now + 7, v as string]);
+  guest.send = (v) => up.push([now + 7, () => { const i = v as ReturnType<typeof empty>, o = host.pending[1]; host.pending[1] = { ...i, act: i.act ?? o?.act, jump: i.jump || o?.jump }; host.last[1] = host.game.tick; host.game.ps[1].ack = i.seq!; }]);
+  for (; now < 600; now++) {
+    while (up[0]?.[0] <= now) up.shift()![1]();
+    while (down[0]?.[0] <= now) guest.receive(JSON.parse(down.shift()![1]) as Game);
+    host.step(empty());
+    if (!guest.target) continue;
+    const p = guest.game.ps[1];
+    if (guest.game.phase === "play" && !p.score) { p.score = 0; }
+    const a = { x: p.x, y: p.y, z: p.z };
+    guest.step({ ...empty(Math.PI), z: now < 420 ? 1 : 0, x: now % 120 > 90 ? 0.6 : 0, jump: now % 80 === 0 });
+    worst = Math.max(worst, dist3(a, guest.game.ps[1]));
+  }
+  expect(worst).toBeLessThan(0.55);
+  expect(dist3(host.game.ps[1], guest.game.ps[1])).toBeLessThan(0.5);
+  expect(pack(host.game).length).toBeLessThan(9000);
+});

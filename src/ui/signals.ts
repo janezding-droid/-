@@ -56,7 +56,7 @@ export function skill(p: P, k: string) {
   const a = agents[p.a],
     s = source[k] as "Q" | "E" | "R";
   return k === "basic"
-    ? a.basicAttack.name
+    ? a.weapon
     : k === "thorn"
       ? a.passive
       : k === "fire"

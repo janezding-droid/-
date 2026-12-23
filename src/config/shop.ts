@@ -1,32 +1,15 @@
 import type { P } from "../core/model";
-import type { Rules } from "./rules";
-export const shop = ["勇武印記", "禦守微章", "疾行護靴", "符文核心"];
-export const prices = [200, 300];
-export const mods = (p: P, attack: number) => {
-  const [d, h, m, c] = p.team === attack ? p.items : [0, 0, 0, 0];
-  return {
-    damage: 1 + 0.05 * d,
-    hp: 1 + 0.06 * h,
-    speed: 1 + 0.04 * m,
-    dodge: [1, 0.92, 0.85][m],
-    cd: 1 - 0.06 * c,
-    window: c ? 0.15 : 0,
-    heal: c === 2 ? 20 : 0,
-  };
-};
-export function buy(p: P, i: number, r: Rules, attack: number, phase: string) {
-  const l = p.items[i];
-  if (
-    phase !== "prep" ||
-    p.team !== attack ||
-    !Number.isInteger(l) ||
-    l >= 2 ||
-    p.gold < prices[l] ||
-    (!l && p.items.filter(Boolean).length >= r.slots) ||
-    (1 + p.items.reduce((s, x) => s + x, 0)) * 0.05 > r.cap + 1e-7
-  )
-    return false;
-  p.gold -= prices[l];
-  p.items[i]++;
-  return true;
-}
+/** 戰術改裝：備戰時三選一（首件免費，之後付金幣）。每件都改變玩法，不做純數值加成。 */
+export const shop = [
+  { name: "裂空彈反", text: "彈反成功時炸開環形衝擊，擊飛四周敵人", icon: "riposte" },
+  { name: "殘影步", text: "閃避留下殘影，隨後爆裂並減速追兵", icon: "decoy" },
+  { name: "快手交付", text: "交付讀條縮短四成，離圈不再倒退", icon: "extract" },
+  { name: "躍空推進", text: "空中可再跳一次", icon: "double" },
+  { name: "獵首迴響", text: "擊倒敵人時，Q 與 E 立即就緒", icon: "echo" },
+  { name: "噬血刃", text: "普攻傷害的兩成轉為生命", icon: "leech" },
+  { name: "過載連鎖", text: "施放技能後，下一擊普攻威力倍增", icon: "overload" },
+  { name: "緊急護幕", text: "瀕危時自動展開 80 點護盾（25 秒一次）", icon: "aegis" },
+  { name: "磁吸掠奪", text: "拾取範圍加倍，攜寶仍可全速衝刺", icon: "magnet" },
+] as const;
+export const MOD = { riposte: 0, decoy: 1, extract: 2, double: 3, echo: 4, leech: 5, overload: 6, aegis: 7, magnet: 8 };
+export const has = (p: P, m: keyof typeof MOD) => p.mods.includes(MOD[m]);

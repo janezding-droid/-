@@ -6,11 +6,12 @@ import { Game } from "../core/game";
 import { empty } from "../core/model";
 import { cast, update } from "../core/skills";
 import { hit } from "../core/hit";
-import { buy, mods } from "../config/shop";
 function duel(a = 0, b = 1) {
   const g = new Game({ ...rules, size: 1, gold: 5000 }, [a, b]);
   g.phase = "play";
   g.time = 90;
+  g.ps.forEach((p) => (p.mods = []));
+  g.ps[1].yaw = Math.PI;
   return g;
 }
 test("輪替兩局後以累積分數結算", () => {
@@ -44,23 +45,14 @@ test("復活遞增，攻方掉落且無復活", () => {
   expect(p.dead).toBe(-1);
   expect(g.loot.at(-1)?.value).toBe(350);
 });
-test("限購、戰力上限與守方停用", () => {
-  const g = duel(),
-    [p, q] = g.ps;
-  const purchase = (i: number, u = p) => buy(u, i, g.r, 0, "prep");
-  expect(purchase(0, q)).toBe(false);
-  expect([
-    purchase(1),
-    purchase(0),
-    purchase(2),
-    purchase(1),
-    purchase(0),
-  ]).toEqual([true, true, false, true, true]);
-  expect(mods(p, 1).hp).toBe(1);
-  expect(p.gold).toBe(4000);
-  g.r.cap = 0.05;
-  expect(buy(q, 0, g.r, 1, "prep")).toBe(true);
-  expect(buy(q, 0, g.r, 1, "prep")).toBe(false);
+test("三選一改裝：首件免費、再挑扣款、不重複、僅備戰可選", () => {
+  const g = new Game({ ...rules, size: 1, gold: 300 }, [0, 1]), p = g.ps[0];
+  expect(new Set(p.offer).size).toBe(3);
+  expect(g.purchase(p, 0)).toBe(true); expect(p.gold).toBe(300);
+  expect(g.purchase(p, 0)).toBe(false);
+  expect(g.purchase(p, 1)).toBe(true); expect(p.gold).toBe(50);
+  expect(g.purchase(p, 2)).toBe(false);
+  p.gold = 999; g.phase = "play"; expect(g.purchase(p, 2)).toBe(false);
 });
 test("格擋技能、盾、反擊與不可格擋", () => {
   const g = duel(),
@@ -73,7 +65,7 @@ test("格擋技能、盾、反擊與不可格擋", () => {
   expect(q.t.counter).toBeGreaterThan(0);
   q.t.block = 0.4;
   hit(g, p, q, 50, false, "quake");
-  expect(q.hp).toBe(350);
+  expect(q.hp).toBe(330);
 });
 test("傷害不中斷，控制暫停，交付保留當前血量", () => {
   const g = duel(),
@@ -126,12 +118,12 @@ for (let a = 0; a < 6; a++)
     for (const k of ["A", "Q", "E", "R"] as const) {
       const g = duel(a, 1),
         [p, q] = g.ps;
-      p.z = 3;
-      q.z = 0;
-      p.range = 3;
+      p.z = 43;
+      q.z = 40;
+      p.pitch = -0.5;
       cast(g, p, k);
       let seen = false;
-      for (let i = 0; i < 340; i++) {
+      for (let i = 0; i < 400; i++) {
         update(g, 1 / 60);
         seen ||= g.fx.some((f) => !f.kind.startsWith("cast"));
       }
@@ -140,7 +132,7 @@ for (let a = 0; a < 6; a++)
     }
   });
 test("全 AI 3v3 完整攻守循環", () => {
-  const g = new Game({ ...rules, rounds: 1, prep: 1, duration: 60 }, [2]);
+  const g = new Game({ ...rules, rounds: 1, prep: 1, duration: 90 }, [2]);
   g.ps[0].bot = true;
   for (let j = 0; j < 8000 && g.phase !== "end"; j++) g.step();
   console.log(

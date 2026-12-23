@@ -23,7 +23,7 @@ const roster: [
   [
     "突擊",
     200,
-    6.6,
+    7.3,
     "弑王徽記",
     "騎士長劍",
     45,
@@ -42,8 +42,8 @@ const roster: [
   ],
   [
     "先鋒",
-    360,
-    4.6,
+    340,
+    6.1,
     "禦守胸甲",
     "鐵鏈流星錘",
     38,
@@ -63,7 +63,7 @@ const roster: [
   [
     "哨衛",
     220,
-    5.4,
+    6.6,
     "荊棘戰甲",
     "十字重弩砲",
     40,
@@ -83,7 +83,7 @@ const roster: [
   [
     "築防",
     280,
-    5.1,
+    6.3,
     "不動心印",
     "擲石機巨礫",
     42,
@@ -103,7 +103,7 @@ const roster: [
   [
     "控場",
     220,
-    5.5,
+    6.7,
     "領域卷軸",
     "回聲鐘槌",
     38,
@@ -123,7 +123,7 @@ const roster: [
   [
     "支援",
     210,
-    6,
+    7,
     "戰地草藥",
     "曦光聖輪",
     36,
@@ -141,67 +141,30 @@ const roster: [
     "#47fac5",
   ],
 ];
+/** 普攻節奏：連段的每一擊各有間隔、前搖、傷害。遠程另有彈速、散布與後座。 */
+export type Beat = { gap: number; wind: number; damage: number; block: boolean };
+const beat = (gap: number, wind: number, damage: number, block = true): Beat => ({ gap, wind, damage, block });
+export const gait = [
+  { chain: [beat(0.36, 0.13, 22), beat(0.36, 0.13, 22), beat(0.62, 0.24, 40)], range: 3.5, speed: 0, r: 0, recoil: 0.35, sound: "blade" },
+  { chain: [beat(0.62, 0.22, 34), beat(0.62, 0.22, 34), beat(0.95, 0.36, 62, false)], range: 4, speed: 0, r: 0, recoil: 0.6, sound: "mace" },
+  { chain: [beat(1.05, 0.03, 60)], range: 75, speed: 88, r: 0.14, recoil: 1, sound: "crossbow" },
+  { chain: [beat(1, 0.16, 38)], range: 42, speed: 34, r: 0.32, recoil: 0.8, sound: "boulder" },
+  { chain: [beat(0.46, 0.05, 21), beat(0.46, 0.05, 21), beat(0.62, 0.12, 34)], range: 32, speed: 40, r: 0.42, recoil: 0.4, sound: "bell" },
+  { chain: [beat(0.27, 0.03, 13)], range: 38, speed: 56, r: 0.24, recoil: 0.22, sound: "halo" },
+];
+/** 指定落點技能的最大投擲距離（公尺）。 */
+export const throwRange: Record<string, number> = { "2E": 24, "3R": 24, "4Q": 26, "4R": 28, "5E": 22, "5R": 20 };
+/** 落點半徑，供預覽與預警使用。 */
+export const areaOf: Record<string, number> = { "1Q": 3.4, "2Q": 0.8, "2E": 4, "3R": 5.4, "4Q": 4.2, "4R": 6.2, "5Q": 6, "5E": 5.4, "5R": 5.4 };
 export const agents = names.map((name, id) => {
-  const [
-    role,
-    hp,
-    speed,
-    passive,
-    basic,
-    dps,
-    range,
-    q,
-    e,
-    r,
-    qc,
-    ec,
-    rc,
-    cast,
-    qd,
-    ed,
-    rd,
-    color,
-  ] =
-    roster[id] ??
-    ([
-      "預留",
-      220,
-      5,
-      "待定",
-      "制式弩",
-      38,
-      16,
-      "Q",
-      "E",
-      "R",
-      8,
-      9,
-      45,
-      0.7,
-      45,
-      55,
-      120,
-      "#8995ab",
-    ] as (typeof roster)[number]);
-  const skill = (
-    name: string,
-    cd: number,
-    damage: number,
-    blockable: boolean,
-    wind = 0.4,
-  ) => ({ name, cd, damage, blockable, wind, fx: id + "-" + name });
+  const [role, hp, speed, passive, basic, , , q, e, r, qc, ec, rc, cast, qd, ed, rd, color] =
+    roster[id] ?? (["預留", 220, 5, "待定", "制式弩", 38, 16, "Q", "E", "R", 8, 9, 45, 0.7, 45, 55, 120, "#8995ab"] as (typeof roster)[number]);
+  const skill = (name: string, cd: number, damage: number, blockable: boolean, wind = 0.4) => ({ name, cd, damage, blockable, wind });
+  const w = gait[id] ?? gait[2], span = w.chain.reduce((s, b) => s + b.gap, 0);
   return {
-    name,
-    id,
-    role,
-    hp,
-    speed,
-    passive,
-    color,
-    range,
-    dps,
+    name, id, role, hp, speed, passive, color, range: w.range, weapon: basic,
+    dps: Math.round(w.chain.reduce((s, b) => s + b.damage, 0) / span),
     enabled: id < 6,
-    basicAttack: skill(basic, 0.5, dps / 2, true, 0.08),
     skills: {
       Q: skill(q, qc, qd, ![1, 5].includes(id)),
       E: skill(e, ec, ed, ![2, 5].includes(id)),
