@@ -80,7 +80,7 @@ function coreMarks(c: CanvasRenderingContext2D, g: Game, p: P, me: P, proj: (x: 
   if (g.phase !== "end") sites.forEach((s, i) => { const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2; if (Math.hypot(p.x - x, p.z - z) > 12) badge(x, 3.2, z, "AB"[i], i ? "#ff9a7a" : "#7fdcff"); });
 }
 function crosshair(c: CanvasRenderingContext2D, view: View, g: Game, p: P, x: number, y: number, s: number) {
-  const fb = view.fb, w = gait[p.a], v = Math.hypot(p.vx, p.vz), gap = (4 + fb.spread * 15 + Math.min(1, v / 7) * 4 + (p.ground ? 0 : 5)) * s, cd = p.cd.A / Math.max(0.01, w.chain[p.stage]?.gap ?? 1);
+  const fb = view.fb, w = gait[p.a], v = Math.hypot(p.vx, p.vz), gap = (4 + fb.spread * 15 + Math.min(1, v / 7) * 4 + (p.ground ? 0 : 5)) * s, cd = Math.min(1, p.cd.A / Math.max(0.01, w.chain[p.stage]?.gap ?? 1));
   const bar = (a: number, r0: number, r1: number, col: string, l: number) => { c.beginPath(); c.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); c.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); c.strokeStyle = col; c.lineWidth = l; c.stroke(); };
   const charged = p.t.charge > 0 || p.t.counter > 0, col = charged ? hue.loot : "#ffffff"; c.lineCap = "butt";
   if (melee(p.a)) { for (const a of [Math.PI * 0.25, Math.PI * 0.75]) for (const [k, l] of [["#0a0d12a0", 4], [col, 2]] as const) bar(a, gap + 2, gap + 9 * s, k, l); }

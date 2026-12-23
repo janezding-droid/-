@@ -18,3 +18,4 @@
 ## 示範影片
 
 `tools/film` 以固定種子重播一段衛亭一穿五並逐格錄影：clutch.ts 搜尋回合，record.mjs 錄畫面，audio.mjs 離線混音。先用 esbuild 把 entry.ts 打包成 /tmp/setup.js，並開啟 vite preview（5180 埠）。
+`take.json` 只對應 v3.0（提交 cecd95c）的場地與數值，之後的版本要重新搜尋。

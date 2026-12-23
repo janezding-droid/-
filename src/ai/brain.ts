@@ -6,6 +6,7 @@ import { heard, Order, report, tactics } from "./tactics";
 import { current, exits, V } from "../config/maps";
 import { angle, chest, dir, dist, dist3, eye, Input, lift, near, P, wrap } from "../core/model";
 import { clear, sight } from "../core/world";
+import { muster } from "./tactics";
 import { bearing, field, locate, nodes, travel } from "./path";
 /** 每名機器人的短期記憶：不隨快照同步，僅由房主端使用。 */
 type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number; order?: Order; toss: number; noise: number };
@@ -41,10 +42,12 @@ function cover(p: P, foe: P, g: Game) {
   }
   return best;
 }
+/** 核心死鬥的標準與高手 AI 略為敏銳：反應快一成多、準度高約一成、少一點停火空檔 */
+const keen = (l: (typeof levels)[number], on?: boolean) => (on ? { ...l, react: l.react * 0.87, sway: l.sway * 0.91, duty: Math.min(0.9, l.duty + 0.05) } : l);
 export function decide(g: Game, p: P): Input {
   let m = minds.get(p);
   if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0, toss: 0, noise: 0 }));
-  const human = g.ps.find((q) => !q.bot), L = levels[human && human.team === p.team ? 1 : g.r.ai] ?? levels[1];
+  const human = g.ps.find((q) => !q.bot), L = keen(levels[human && human.team === p.team ? 1 : g.r.ai] ?? levels[1], g.r.core && g.r.ai > 0);
   const dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team), atk = p.team === g.attack, ex = exits[g.exit], core = g.r.core, w = gait[p.a], melee = !w.speed;
   if (--m.look <= 0) { m.look = 5; m.view = p.t.blind > 0.3 ? [] : foes.filter((q) => { const l = dist3(p, q); if (l > 60 || (q.t.cloak && l > 5)) return false; if (core && l > 4 && !q.t.mark && g.tick - (p.assist[q.id] ?? -999) > 50 && Math.cos(angle(p, q) - p.yaw) < 0.42) return false; return sight(p, q, g.fx); }); if (core) for (const q of m.view) report(g, p.team, q); }
   const seen = m.view.filter((q) => !q.dead);
@@ -53,7 +56,7 @@ export function decide(g: Game, p: P): Input {
   m.hide = Math.max(0, m.hide - dt); m.wait = Math.max(0, m.wait - dt);
   const d = foe ? dist3(p, foe) : 99, hurt = p.hp / p.max;
   // 每 0.2 秒重新決策，其餘時間執行既定計畫
-  if (core) { if (--m.think <= 0) { m.think = 12 + (p.id % 3); m.order = tactics(g, p, foe); m.goal = m.order.goal; m.plan = m.order.plan; if (g.phase === "play" && foe && g.rand() < L.cover && hurt < 0.5 && !m.hide && !m.wait && p.cd.A > 0.25 && !m.order.use) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = 1.1; m.wait = 5; } } if (g.rand() < 0.3) m.side *= -1; if (foe) m.lost = { x: foe.x, y: foe.y, z: foe.z }; else if (g.rand() < 0.08) m.lost = undefined; } }
+  if (core) { if (--m.think <= 0) { m.think = 12 + (p.id % 3); m.order = g.phase === "prep" ? muster(g, p) : tactics(g, p, foe); m.goal = m.order.goal; m.plan = m.order.plan; if (g.phase === "play" && foe && g.rand() < L.cover && hurt < 0.5 && !m.hide && !m.wait && p.cd.A > 0.25 && !m.order.use) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = 1.1; m.wait = 5; } } if (g.rand() < 0.3) m.side *= -1; if (foe) m.lost = { x: foe.x, y: foe.y, z: foe.z }; else if (g.rand() < 0.08) m.lost = undefined; } }
   else if (--m.think <= 0) {
     m.think = 12 + (p.id % 3);
     const pal = g.ps.find((q) => !q.bot && !q.dead && q.team === p.team);
@@ -102,7 +105,7 @@ export function decide(g: Game, p: P): Input {
       }
     } else if (!o.hold && !(o.use && dist(p, goal) < 1.6)) look = go(goal, o.stop ?? 0.7);
     if (!foe) { const n = heard(g, p); if (n && L.react < 0.8) m.noise = 1.2; m.noise = Math.max(0, m.noise - dt); const f = n && m.noise ? n : m.lost && dist(p, m.lost) < 26 && clear(eye(p), { ...m.lost, y: m.lost.y + 1.2 }) ? m.lost : o.hold ? o.face : undefined; if (f) look = angle(p, f) + Math.sin(g.tick * 0.011 + p.id * 2) * 0.13; }
-    if (g.phase === "prep") { m.stall = 0; if (Math.hypot(p.vx, p.vz) < 0.4 && g.time < g.r.prep - 5) look = o.face ? angle(p, o.face) : look; }
+    if (g.phase === "prep") { m.stall = 0; const k = o.pace ?? 0; out.x *= k; out.z *= k; if (Math.hypot(out.x, out.z) < 0.05) look = (o.face ? angle(p, o.face) : m.yaw) + Math.sin(g.time * 0.55 + p.id * 1.9) * 0.3; }
   }
   else if (m.hide && m.cover) look = go(m.cover, 0.5);
   else if (foe && !p.bag && m.plan !== "治療" && (melee ? d < 13 : d < w.range * 0.8 && (m.plan !== "拾取" || d < 22))) {
@@ -113,11 +116,11 @@ export function decide(g: Game, p: P): Input {
     }
   } else look = go(goal, m.plan === "截擊" ? 1.6 : 0.7);
   // 想走卻沒有位移時脫困：先跳，再側移
-  m.stall = g.phase === "play" && Math.hypot(out.x, out.z) > 0.5 && Math.hypot(p.vx, p.vz) > 1 && still(p, m) ? m.stall + dt : Math.max(0, m.stall - dt * 3);
+  m.stall = g.phase === "play" && Math.hypot(out.x, out.z) > 0.5 && !p.t.mute && !p.t.air && !p.t.lock && still(p, m) ? m.stall + dt : Math.max(0, m.stall - dt * 3);
   if (m.stall > 0.35) { const e = Math.atan2(out.x, -out.z) + m.side * (m.stall > 0.8 ? 1.5 : 0.5); out.x = Math.sin(e); out.z = -Math.cos(e); out.jump = m.stall < 0.8; if (m.stall > 1.5) { m.stall = 0; m.side *= -1; } }
   if (foe) {
     // 預判移動並加入隨機瞄準誤差，誤差隨觀察時間收斂
-    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (p.a === 2 ? 1.08 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
+    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (core && o?.hold && !atk ? 0.86 : 1) * (p.a === 2 ? 1.08 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
     // 瞄準誤差＝規律飄移＋偶發的失手偏移，每 0.4 至 1 秒換一次
     if ((m.drift -= dt) <= 0) { m.drift = 0.4 + g.rand() * 0.6; m.off = (g.rand() + g.rand() - 1) * 1.1; }
     look = angle(p, at) + (Math.sin(g.tick * 0.051 + p.id * 9) * 0.6 + m.off) * sway;
@@ -137,7 +140,8 @@ export function decide(g: Game, p: P): Input {
   // 開火節奏有停頓，不會無限連打
   m.cast = Math.max(0, m.cast - dt); m.rest -= dt;
   if (m.rest < -1.6 * L.duty) m.rest = 1.6 * (1 - L.duty) * (0.6 + g.rand() * 0.8);
-  if (!foe || m.hide || m.seen < L.react) return out;
+  // 原地架槍的人比推進中的人早一步反應
+  if (!foe || m.hide || m.seen < L.react * (o?.hold ? (atk ? 0.8 : 0.58) : 1)) return out;
   // 看見可格擋的攻勢才舉盾，且不是每次都成功
   if (!p.cd.B && (g.tick + p.id * 7) % 7 === 0 && g.fx.some((f) => f.b && g.ps[f.owner].team !== p.team && dist3(f, p) < (f.speed ? 5 : 4.5) && (f.speed || f.kind.startsWith("cast")))) { if (g.rand() < L.block) out.act = "B"; return out; }
   if (!p.cd.D && g.fx.some((f) => !f.b && f.kind.startsWith("cast") && f.kind !== "castA" && g.ps[f.owner].team !== p.team && dist3(f, p) < f.r + 0.6) && g.rand() < L.dodge) { out.act = "D"; const e = angle(p, foe) + m.side * 1.6; out.x = Math.sin(e); out.z = -Math.cos(e); return out; }

@@ -1,3 +1,4 @@
+import { marks } from "../config/core";
 import type { Game } from "./game";
 import { agents, areaOf, gait, throwRange } from "../config/agents";
 import { P, V, Effect, angle, body, chest, dir, dist, dist3, eye, lift, near, offset, EYE } from "./model";
@@ -23,7 +24,7 @@ export function cast(g: Game, p: P, k: "A" | "Q" | "E" | "R") {
   t.safe = 0; t.cloak = 0; t.combat = g.r.combat;
   if (k === "A") {
     const w = gait[p.a], n = t.chain ? p.combo % w.chain.length : 0, b = w.chain[n], q = t.buff ? 0.8 : 1;
-    p.cd.A = b.gap * q; t.lock = b.wind + 0.05; t.chain = b.gap + 0.45;
+    p.cd.A = b.gap * q * (g.r.core ? (marks[p.a]?.gap ?? 1) : 1); t.lock = b.wind + 0.05; t.chain = b.gap + 0.45;
     p.stage = n; p.combo = n + 1; p.anim = "Attack_" + ((w.chain.length > 1 ? n : 0) + 1);
     g.emit("swing", p, p, n, k);
     const f = add(g, p, "castA", p, 0.3, b.wind, b.damage, b.block);

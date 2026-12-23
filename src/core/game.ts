@@ -115,6 +115,8 @@ export class Game {
     else cast(this, p, a);
     p.ttl = 0; p.buffer = "";
   }
+  /** 角色互相推開，不重疊 */
+  part(p: P, q: P) { if (p !== q && !q.dead && Math.abs(p.y - q.y) < 1.6 && dist(p, q) < 0.87) { const v = dir(angle(q, p)), n = 0.5 * (0.87 - dist(p, q)); shift(p, v.x * n, v.z * n, this.fx); } }
   /** 採買階段：可在閘門內自由走動佈防，不能攻擊 */
   muster(inputs: Record<number, Input>, dt: number) {
     for (const p of this.ps) {
@@ -122,6 +124,7 @@ export class Game {
       if (!p.bot && i.buy != null) buy(this, p, i.buy);
       for (const k of Object.keys(p.t) as (keyof typeof p.t)[]) p.t[k] = Math.max(0, p.t[k] - dt);
       move(p, i, this.fx, this.r, dt);
+      for (const q of this.ps) this.part(p, q);
     }
     if (this.time <= 0) { this.fx = this.fx.filter((f) => f.kind !== "gate"); this.time = this.r.duration; this.phase = "play"; this.emit("start", this.ps[0]); }
   }
@@ -162,7 +165,7 @@ export class Game {
       if (this.r.quick && !p.bot && !p.t.mute && !p.t.air && !p.t.dodge) this.collect(p, this.r.magnet);
       this.action(p, i, dt);
       for (const q of this.ps)
-        if (p !== q && !q.dead && Math.abs(p.y - q.y) < 1.6 && dist(p, q) < 0.87) { const v = dir(angle(q, p)), n = 0.5 * (0.87 - dist(p, q)); shift(p, v.x * n, v.z * n, this.fx); }
+        this.part(p, q);
       for (const m of this.packs) if (!m.cd && p.hp < p.max && body(p, { ...m, y: m.y + 0.6 }) < 1.3) { heal(this, p, this.r.med); m.cd = this.r.medEvery; this.emit("med", p); }
     }
     update(this, dt);

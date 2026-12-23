@@ -1,14 +1,14 @@
 import type { Game } from "../core/game";
-import { holds, siteOf, sites, V } from "../config/maps";
+import { gates, holds, siteOf, sites, V } from "../config/maps";
 import { angle, dist, dist3, P } from "../core/model";
-import { travel } from "./path";
+import { trail, travel } from "./path";
 /** 核心死鬥的團隊決策：進攻集結後齊攻，防守分區架槍、依情報回防，安裝後攻守互換。 */
-export type Order = { goal: V; plan: string; face?: V; use?: boolean; hold?: boolean; stop?: number; toss?: { k: "Q" | "E"; v: V } };
-type Memo = { leg: number; go: boolean; turn: boolean; seen: Map<number, { v: V; t: number }>[]; spot: Map<number, number> };
+export type Order = { goal: V; plan: string; face?: V; use?: boolean; hold?: boolean; stop?: number; pace?: number; toss?: { k: "Q" | "E"; v: V } };
+type Memo = { leg: number; go: boolean; turn: boolean; seen: Map<number, { v: V; t: number }>[]; spot: Map<number, number>; post: Map<number, V> };
 const memos = new WeakMap<Game, Memo>();
 export function memo(g: Game) {
   let m = memos.get(g);
-  if (!m || m.leg !== g.leg) memos.set(g, (m = { leg: g.leg, go: false, turn: false, seen: [new Map(), new Map()], spot: new Map() }));
+  if (!m || m.leg !== g.leg) memos.set(g, (m = { leg: g.leg, go: false, turn: false, seen: [new Map(), new Map()], spot: new Map(), post: new Map() }));
   return m;
 }
 /** 隊友回報敵蹤 */
@@ -16,6 +16,17 @@ export const report = (g: Game, team: number, q: P) => { memo(g).seen[team].set(
 const stage = [[{ x: 29.4, y: 0, z: 6.4 }, { x: 25.6, y: 0, z: 8 }, { x: 30.6, y: 0, z: 4.6 }, { x: 0.5, y: 0, z: 4 }, { x: -2, y: 0, z: 1.5 }], [{ x: -21, y: 0, z: 6 }, { x: -26, y: 0, z: 7.4 }, { x: -23, y: 0, z: 4.4 }, { x: -0.5, y: 0, z: 4 }, { x: 2, y: 0, z: 2.6 }]];
 const plantAt = [[{ x: 25.8, y: 0, z: -10.4 }, { x: 21, y: 0, z: -13 }, { x: 28.6, y: 0, z: -9 }], [{ x: -25, y: 0, z: -9 }, { x: -21, y: 0, z: -11.6 }, { x: -28.4, y: 0, z: -9.6 }]];
 const smoke = [[{ x: 19.4, y: 0, z: -18.4 }, { x: 31, y: 0, z: -17 }, { x: 15.4, y: 0, z: -10.4 }], [{ x: -19.6, y: 0, z: -17.4 }, { x: -31, y: 0, z: -17 }, { x: -14.6, y: 0, z: -7.4 }]];
+/** 備戰：先在原地採買，再各自慢步走到閘門後方幾公尺的位置站定，不推擠空氣牆。 */
+export function muster(g: Game, p: P): Order {
+  const m = memo(g), o = tactics(g, p, undefined), k = Math.floor(p.id / 2), wait = g.r.prep > 8 ? 1.2 + ((k * 7 + g.leg * 3) % 5) * 1.1 : 0; let v = m.post.get(p.id);
+  if (!v) {
+    const way = [{ x: p.x, y: p.y, z: p.z }, ...trail(p, o.goal, 160)], shut = way.findIndex((a) => gates.some((e) => a.x > e.x0 - 0.8 && a.x < e.x1 + 0.8 && a.z > e.z0 - 0.8 && a.z < e.z1 + 0.8)), used = [...m.post.values()];
+    if (shut < 0) v = { x: o.goal.x, y: o.goal.y, z: o.goal.z };
+    else { v = way[0]; for (let i = Math.max(0, shut - 3 - (k % 2)); i > 0; i--) if (used.every((u) => dist(u, way[i]) > 1.7)) { v = way[i]; break; } }
+    m.post.set(p.id, v);
+  }
+  return { goal: v, plan: "備戰", face: o.face ?? o.goal, stop: 0.6, hold: dist(p, v) < 0.8 || g.r.prep - g.time < wait, pace: 0.62 };
+}
 export function tactics(g: Game, p: P, foe: P | undefined): Order {
   const c = g.core, m = memo(g), atk = p.team === g.attack, mates = g.ps.filter((q) => q.team === p.team), alive = mates.filter((q) => !q.dead), i = mates.indexOf(p), intel = [...m.seen[p.team].entries()].filter(([id, e]) => !g.ps[id].dead && g.tick - e.t < 420).map(([, e]) => e.v);
   const spot = (tag: string, salt = 0) => { const l = holds.filter((h) => h.tag === tag), taken = alive.filter((q) => q !== p).map((q) => m.spot.get(q.id)); let k = m.spot.get(p.id); if (k === undefined || holds[k].tag !== tag) { const free = l.filter((h) => !taken.includes(holds.indexOf(h))), h = free[(i * 5 + g.leg * 3 + salt) % free.length] ?? l[0]; k = holds.indexOf(h); m.spot.set(p.id, k); } return holds[k]; };
@@ -42,7 +53,7 @@ export function tactics(g: Game, p: P, foe: P | undefined): Order {
   }
   // 依回合編排 2-2-1，並依情報回防
   const five = ["A", "B", "M", "B", "A"], three = ["A", "B", "M"], base = (alive.length > 3 ? five : three)[(alive.indexOf(p) + g.leg) % (alive.length > 3 ? 5 : 3)], heat = [0, 1].map((s) => intel.filter((v) => dist(v, { x: (sites[s].x0 + sites[s].x1) / 2, z: (sites[s].z0 + sites[s].z1) / 2, y: 0 }) < 21).length + (c.st === "carry" && siteOf(g.ps[c.by]) === s && intel.length ? 1 : 0));
-  const hot = heat[0] >= 2 && heat[0] > heat[1] ? "A" : heat[1] >= 2 && heat[1] > heat[0] ? "B" : "", anchor = alive.indexOf(p) === (g.leg + 1) % alive.length, at = hot && !(anchor && base !== hot && base !== "M") ? hot : base, h = spot(at);
+  const hot = heat[0] >= 2 && heat[0] > heat[1] ? "A" : heat[1] >= 2 && heat[1] > heat[0] ? "B" : base === "M" && heat[0] !== heat[1] && Math.max(...heat) >= 1 ? (heat[0] > heat[1] ? "A" : "B") : "", anchor = alive.indexOf(p) === (g.leg + 1) % alive.length, at = hot && !(anchor && base !== hot && base !== "M") ? hot : base, h = spot(at);
   const toss = g.phase === "play" && [10, 12].includes(p.a) && !p.cd.Q && p.load > 0 && dist(p, h) < 2.5 && g.time > 60 ? { k: "Q" as const, v: { x: p.x + (h.lx - p.x) * 0.55, y: 0, z: p.z + (h.lz - p.z) * 0.55 } } : undefined;
   return { ...hold(h, at === hot ? "回防" : "架點"), toss };
 }

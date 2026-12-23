@@ -4,7 +4,7 @@ import { gait } from "../config/agents";
 import { exits, V } from "../config/maps";
 import { has } from "../config/shop";
 import { reviveTime } from "../config/rules";
-import { edge, trim } from "../config/core";
+import { edge, marks, trim } from "../config/core";
 import { shift } from "./move";
 import { add } from "./skills";
 const slot: Record<string, number> = { ember: 1, wave: 1, seal: 1, charge: 1, bramble: 1, slam: 2, surge: 2, erupt: 3, flock: 3, tide: 3, sunfall: 3, bagua: 3, wolf: 3, roots: 3, basic: 0, splash: 0, whip: 1, reflect: 1, bolt: 1, spike: 1, net: 1, ring: 2, ram: 2, blast: 2, meteor: 2, shard: 2, sound: 2, chime: 2, moon: 3, quake: 3, dragon: 3, spikes: 3, void: 3, stasis: 3 };
@@ -38,7 +38,7 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
     return false;
   }
   let tag = head ? "head" : "hit";
-  if (head) n *= g.r.head;
+  if (head) n *= g.r.core ? (marks[p.a]?.head ?? g.r.head) : g.r.head;
   if (k === "whip" && q.bleed) { n += 18 * q.bleed; heal(g, p, 12 * q.bleed); q.bleed = t.bleed = 0; tag = "burst"; }
   if (!thorn) {
     if (a && p.t.charge) { n *= 2; p.t.charge = 0; tag = "crit"; }

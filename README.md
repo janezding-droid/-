@@ -1,4 +1,4 @@
-# 特戰英灝 v3.0
+# 特戰英灝 v3.1
 
 瀏覽器第一人稱特務競技遊戲（原名英昊城奪寶）。十三名特務，兩種玩法：核心死鬥與寶物攻防。電腦用鍵鼠，手機與平板用橫向觸控。單機不需要帳號或外部服務。
 
@@ -58,6 +58,7 @@ npm run build
 | src/net/room.ts | 房主模擬、12 Hz 快照、輸入序號比對的本地預測 |
 | src/render | assets.ts 動畫混合，kinematics.ts 第一人稱體感，skillfx.ts 技能特效，vfx.ts 著色器與粒子 |
 | src/audio/sfx.ts | 多層合成音效。若要換成採樣，把檔案放進 public/assets/audio，並以 index.json 列出檔名（如 ["parry.ogg"]） |
+| tools/audit.ts | 場地稽核：開門互看、機器人推擠閘門、隨機走跳卡死 |
 | tools | Blender 美術管線，見 tools/README.md |
 
 連線測試需要 Java 與 Firebase Database Emulator 4.11.2：`RTDB_JAR=/path/to.jar bash tools/test-room.sh`。瀏覽器冒煙測試：`npx vite preview` 後執行 `node tools/smoke.mjs`。
@@ -70,7 +71,7 @@ Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 d
 
 ## 英雄平衡
 
-`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。220 場核心死鬥的估計值介於 40% 至 61%（誤差約 ±8），回合進攻勝率約 55%。遊戲內「生涯 → 英雄勝率」顯示真人數據，滿 30 場且 95% 信賴區間偏離五成才標示偏強或偏弱。調整數值後請重跑。
+`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。220 場核心死鬥的估計值介於 41% 至 60%（誤差約 ±8），回合進攻勝率約 55%。遊戲內「生涯 → 英雄勝率」顯示真人數據，滿 30 場且 95% 信賴區間偏離五成才標示偏強或偏弱。調整數值後請重跑。
 
 ## 素材授權
 

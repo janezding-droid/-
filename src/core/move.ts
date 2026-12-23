@@ -18,6 +18,17 @@ export function shift(p: P, x: number, z: number, fx: Effect[]) {
     }
   }
 }
+/** 防卡死：身體已陷入台階、斜坡側面或牆角時，退到最近的可站位置；四周皆滿則抬高。與正常貼牆滑行無關。 */
+export function unstick(p: P, fx: Effect[]) {
+  if (!blocked(p.x, p.y, p.z, fx)) return false;
+  for (let r = 0.04; r < 0.9; r += 0.04) for (let j = 0; j < 16; j++) {
+    const x = p.x + Math.cos(j * 0.3927) * r, z = p.z + Math.sin(j * 0.3927) * r;
+    if (!blocked(x, p.y, z, fx)) { p.x = x; p.z = z; return true; }
+  }
+  for (let h = 0.1; h < 2.6; h += 0.1) if (!blocked(p.x, p.y + h, p.z, fx)) { p.y += h; p.ground = false; p.vy = 0; return true; }
+  for (let r = 0.9; r < 3; r += 0.1) for (let j = 0; j < 16; j++) { const x = p.x + Math.cos(j * 0.3927) * r, z = p.z + Math.sin(j * 0.3927) * r; if (!blocked(x, p.y, z, fx)) { p.x = x; p.z = z; return true; } }
+  return false;
+}
 export function sprinting(p: P, i: Input) {
   const f = dir(p.yaw);
   return !p.t.combat && p.ground && (!p.bag || has(p, "magnet")) && i.x * f.x + i.z * f.z > 0.7;
@@ -38,7 +49,11 @@ export function move(p: P, i: Input, fx: Effect[], r: Rules, dt: number) {
       else if (has(p, "double") && p.jumps < 2) { p.vy = r.jump * 0.95; p.jumps = 2; }
     }
   } else if (held) { p.vx *= 0.9; p.vz *= 0.9; }
+  const ox = p.x, oz = p.z;
   shift(p, p.vx * dt, p.vz * dt, fx);
+  // 撞牆的那一軸立即歸零，避免空中或衝刺後黏在牆上
+  if (Math.abs(p.vx) > 1 && Math.abs(p.x - ox) < Math.abs(p.vx) * dt * 0.1) p.vx = 0;
+  if (Math.abs(p.vz) > 1 && Math.abs(p.z - oz) < Math.abs(p.vz) * dt * 0.1) p.vz = 0;
   const f = floorAt(p.x, p.z, p.y, fx);
   if (p.ground && f < p.y - 0.4) { p.ground = false; p.vy = 0; t.coyote = 0.1; }
   if (!p.ground) {
@@ -48,4 +63,5 @@ export function move(p: P, i: Input, fx: Effect[], r: Rules, dt: number) {
     else p.y = y;
     if (p.vy <= 0 && p.y <= f) { p.y = f; p.vy = 0; p.ground = true; p.jumps = 0; }
   }
+  unstick(p, fx);
 }

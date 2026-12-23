@@ -17,5 +17,7 @@ export const gear = [
   { key: "q", name: "技能充能", text: "", cost: 0, icon: "" },
 ] as const;
 /** 核心死鬥專用的英雄傷害修正，由 tools/core.ts 的對戰模擬校準，不影響奪寶模式 */
-export const trim = [1.02, 1.05, 0.86, 0.82, 1.05, 1.34, 1.03, 1.34, 1.11, 1, 1.26, 0.96, 0.94];
+export const trim = [1.05, 1.04, 0.78, 0.77, 1.1, 1.41, 1.01, 1.42, 1.17, 1.02, 1.19, 0.88, 1.01];
+/** 核心死鬥的單發狙擊限制：衛亭滿級武器爆頭也無法秒殺滿血特務，裝填較久 */
+export const marks: Record<number, { head: number; gap: number }> = { 2: { head: 1.5, gap: 1.25 } };
 export const edge = [1, 1.1, 1.22], plate = [0, 25, 50];
