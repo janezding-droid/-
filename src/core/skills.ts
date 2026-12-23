@@ -3,6 +3,7 @@ import { agents, areaOf, gait, throwRange } from "../config/agents";
 import { P, V, Effect, angle, body, chest, dir, dist, dist3, eye, lift, near, offset, EYE } from "./model";
 import { hit, heal, push } from "./hit";
 import { has } from "../config/shop";
+import { bearing } from "../ai/path";
 import { blocked, clear, floorAt, ray, sight } from "./world";
 export function add(g: Game, p: P, kind: string, v: V, r: number, life: number, damage = 0, b = false, speed = 0, yaw = p.yaw, wait = 0, pitch = 0) {
   const e: Effect = { kind, x: v.x, y: v.y, z: v.z, yaw, pitch, r, life, damage, b, speed, owner: p.id, hp: 0, hits: [], stage: 0, time: 0, wait, period: 0, vy: 0 };
@@ -19,7 +20,7 @@ export function aimPoint(p: P, key: string, fx: Effect[], yaw = p.yaw, pitch = p
 }
 export function cast(g: Game, p: P, k: "A" | "Q" | "E" | "R") {
   const t = p.t;
-  t.safe = 0; t.combat = g.r.combat;
+  t.safe = 0; t.cloak = 0; t.combat = g.r.combat;
   if (k === "A") {
     const w = gait[p.a], n = t.chain ? p.combo % w.chain.length : 0, b = w.chain[n], q = t.buff ? 0.8 : 1;
     p.cd.A = b.gap * q; t.lock = b.wind + 0.05; t.chain = b.gap + 0.45;
@@ -31,7 +32,8 @@ export function cast(g: Game, p: P, k: "A" | "Q" | "E" | "R") {
   }
   const s = agents[p.a].skills[k];
   p.st.cast["QER".indexOf(k)]++;
-  p.cd[k] = s.cd;
+  if (!g.r.core) p.cd[k] = s.cd;
+  else if (k === "Q") { p.load--; p.cd.Q = 1; } else if (k === "E") p.cd.E = 40; else p.orb = 0;
   t.lock = s.wind + 0.12;
   p.anim = { Q: "Skill_Q", E: "Skill_E", R: "Ult_Cast" }[k];
   if (has(p, "overload")) { t.charge = 4; p.cd.A = 0; }
@@ -52,7 +54,33 @@ function release(g: Game, p: P, f: Effect) {
     else { const e = bolt(kind, w.r, w.speed, w.range); e.stage = f.stage; if (p.a === 3) e.vy = 2.2; }
     return;
   }
+  const line = (kind: string, yaw: number, n0: number, count: number, gap: number, wait: number, r: number, t: number, pass: boolean) => { for (let j = 0; j < count; j++) { const v = ground(offset(p, yaw, n0 + j * gap)); if (!pass && !clear({ ...o, y: p.y + 0.9 }, { ...v, y: v.y + 0.9 }, g.fx)) break; const e = field(kind, v, r, t); e.wait = 0.001 + j * wait; e.yaw = yaw; e.stage = j; } };
   switch (p.a + k) {
+    case "6Q": field("ember", p, 1, 0.55); break;
+    case "6E": p.vy = 8.2; p.ground = false; p.t.rush = 0.7; { const d = dir(y); p.vx = d.x * 10.5; p.vz = d.z * 10.5; } field("leap", p, 0.8, 1.6); break;
+    case "6R": for (let q = 0; q < 4; q++) line("erupt", y + (q * Math.PI) / 2, 2, 5, 2.5, 0.15, 1.9, 0.34, false); break;
+    case "7Q": bolt("hawk", 0.6, 17, 42); break;
+    case "7E": field("smoke", f, 3.8, 9.5); break;
+    case "7R": field("flock", f, 5.5, 3.2); break;
+    case "8Q": add(g, p, "wave", ground(offset(p, y, 1)), 1.9, 18 / 15, n, b, 15); break;
+    case "8E": { const d = dir(y); p.vx = d.x * 25; p.vz = d.z * 25; p.t.rush = 0.36; field("surge", p, 1.7, 0.36); break; }
+    case "8R": add(g, p, "tide", ground(offset(p, y, 2)), 3.4, 30 / 13, n, b, 13); break;
+    case "9Q": bolt("flare", 0.2, 22, 15).vy = 3; break;
+    case "9E": for (const q of g.ps) if (!q.dead && q.team === p.team && dist(p, q) < 8) { q.shield = Math.max(q.shield, 60); q.t.shield = 6; p.st.heal += 20; g.emit("aegis", q); } field("corona", p, 8, 0.8); break;
+    case "9R": field("sunfall", f, 4.6, 4.6); break;
+    case "10Q": { const own = g.fx.filter((e) => e.owner === p.id && e.kind === "seal"); if (own.length > 1) own[0].life = 0; field("seal", f, 2.2, 60).hp = 30; break; }
+    case "10E": {
+      const from = { x: p.x, y: p.y, z: p.z }; let v: V = f;
+      for (let j = 0; j < 12 && blocked(v.x, v.y, v.z, g.fx, 0.45); j++) { const m = 1 - (j + 1) / 12; v = { x: p.x + (f.x - p.x) * m, y: f.y, z: p.z + (f.z - p.z) * m }; v.y = floorAt(v.x, v.z, Math.max(f.y, p.y) + 0.3, g.fx); }
+      field("glyph", from, 1.4, 0.8); if (!blocked(v.x, v.y, v.z, g.fx, 0.42)) { p.x = v.x; p.y = v.y; p.z = v.z; p.vy = 0; p.ground = false; } field("glyph", p, 1.4, 0.8); g.emit("blink", p); break;
+    }
+    case "10R": field("bagua", f, 6.5, 5); break;
+    case "11Q": { const d = dir(y); p.vx = d.x * 23; p.vz = d.z * 23; p.t.rush = 0.5; field("charge", p, 1.6, 0.5); break; }
+    case "11E": field("howl", p, 9, 0.8); for (const q of g.ps) if (!q.dead && dist(p, q) < 9 && Math.abs(q.y - p.y) < 3) { if (q.team === p.team) { q.t.speed = 5; q.t.buff = 5; } else if (sight(p, q, g.fx)) q.t.slow = 1.8; } break;
+    case "11R": for (const j of [-1, 0, 1]) { const e = add(g, p, "wolf", ground(offset(p, y + j * 0.6, 1.4)), 0.9, 4.5, n, b, 12, y + j * 0.4); e.stage = j + 1; } break;
+    case "12Q": field("bramble", f, 3.6, 10); break;
+    case "12E": p.t.cloak = 6; field("glade", p, 1.6, 0.8); break;
+    case "12R": line("roots", y, 3, 13, 2.5, 0.07, 1.7, 0.42, true); break;
     case "0Q": field("whip", p, 6.4, 0.24); break;
     case "0E": bolt("ring", 0.55, 24, 70, n, true); break;
     case "0R": for (let j = 0; j < 2; j++) bolt("moon", 1.5, 32, 46, n / 2, !j, y + (j ? -0.04 : 0.04), u, j * 0.24).stage = j; break;
@@ -81,7 +109,7 @@ function release(g: Game, p: P, f: Effect) {
     case "5R": field("stasis", f, 5.4, 3.5);
   }
 }
-const piercing = ["ram", "moon", "dragon", "sound", "chime"];
+const piercing = ["wave", "tide", "ram", "moon", "dragon", "sound", "chime"];
 function destroy(g: Game, f: Effect, p: P, q: P, n: number, melee: boolean) {
   f.hp -= n;
   if (melee && f.kind === "tower") hit(g, q, p, 14, false, "thorn");
@@ -97,12 +125,17 @@ function roll(g: Game, p: P, f: Effect, dt: number) {
   return true;
 }
 function projectile(g: Game, p: P, f: Effect, dt: number) {
-  const crawl = f.kind === "ram" || f.kind === "meteor", steps = crawl ? 1 : Math.max(1, Math.ceil((f.speed * dt) / 0.7)), h = dt / steps;
+  const crawl = ["ram", "meteor", "wave", "tide", "wolf"].includes(f.kind), steps = crawl ? 1 : Math.max(1, Math.ceil((f.speed * dt) / 0.7)), h = dt / steps;
   for (let s = 0; s < steps && f.life > 0; s++) {
-    if (crawl) { if (!roll(g, p, f, h)) f.life = 0; }
+    if (f.kind === "wolf" && f.period <= 0) {
+      const q = near(f, g.ps.filter((a) => !a.dead && a.team !== p.team && !a.t.cloak && dist(a, f) < 30)); f.period = 0.1;
+      if (q) { const w = bearing(f, q) - f.yaw, a = Math.atan2(Math.sin(w), Math.cos(w)); f.yaw += Math.max(-0.5, Math.min(0.5, a)); }
+    }
+    if (f.kind === "hawk" && f.period <= 0) { f.period = 0.2; for (const q of g.ps) if (!q.dead && q.team !== p.team && dist3(q, f) < 12 && clear(f, chest(q), g.fx)) { if (!q.t.mark) g.emit("mark", p, q); q.t.mark = 4; q.t.cloak = 0; } }
+    if (crawl) { if (!roll(g, p, f, h)) { if (f.kind === "wolf") f.yaw += 0.7; else f.life = 0; } }
     else {
       const d = dir(f.yaw, f.pitch), v = { x: d.x * f.speed, y: d.y * f.speed + f.vy, z: d.z * f.speed }, l = Math.hypot(v.x, v.y, v.z);
-      if (f.kind === "basic" && p.a === 3) f.vy -= 11 * h;
+      if ((f.kind === "basic" && p.a === 3) || f.kind === "flare") f.vy -= 11 * h; else if (f.kind === "basic" && p.a === 12) f.vy -= 4 * h;
       const w = ray(f, { x: v.x / l, y: v.y / l, z: v.z / l }, l * h, g.fx);
       f.x += (v.x / l) * w.t; f.y += (v.y / l) * w.t; f.z += (v.z / l) * w.t;
       if (w.hit) {
@@ -120,12 +153,17 @@ function projectile(g: Game, p: P, f: Effect, dt: number) {
   }
   if (f.kind === "meteor" && f.period <= 0 && f.life > 0) { add(g, p, "fire", f, 1, 1.4, 5); f.period = 0.13; }
   if (f.life <= 0) {
+    if (f.kind === "flare") {
+      g.emit("flash", p, p, 0, "Q", f); add(g, p, "dazzle", f, 3, 0.3);
+      for (const q of g.ps) { if (q.dead || q.a === 9 || (q.team === p.team && q !== p)) continue; const d = dist3(eye(q), f), v = dir(q.yaw, q.pitch), e = eye(q), c = ((f.x - e.x) * v.x + (f.y - e.y) * v.y + (f.z - e.z) * v.z) / (d || 1); if (d < 28 && c > 0.2 && clear(e, { ...f, y: f.y + 0.05 }, g.fx)) { q.t.blind = 1.9 * (1 - d / 60); if (q !== p) { q.assist[p.id] = g.tick; g.emit("blinded", p, q); } } }
+    }
     if (f.kind === "meteor") for (const a of [-0.65, 0, 0.65]) add(g, p, "shard", { ...f, y: f.y + 0.7 }, 0.35, 0.6, 16, true, 15, f.yaw + Math.PI + a);
     if (f.kind === "basic" && p.a === 3) add(g, p, "splash", f, 2.6, 0.14, 27, false).hits.push(...f.hits);
   }
 }
 function strike(g: Game, p: P, f: Effect) {
-  const low = f.kind === "ram" || f.kind === "meteor", c = low ? { ...f, y: f.y + 0.8 } : f;
+  if (f.kind === "hawk" || f.kind === "flare") return;
+  const low = ["ram", "meteor", "wave", "tide", "wolf"].includes(f.kind), c = low ? { ...f, y: f.y + 0.8 } : f;
   for (const e of g.fx) {
     const q = g.ps[e.owner];
     if (e.life <= 0 || e === f || q.team === p.team) continue;
@@ -173,7 +211,15 @@ export function update(g: Game, dt: number) {
       continue;
     }
     if (f.speed) { projectile(g, p, f, dt); continue; }
-    if (k === "wall") continue;
+    if (k === "wall" || k === "gate" || k === "smoke" || k === "dazzle" || k === "glyph") continue;
+    if (["corona", "howl", "glade", "leap", "surge", "charge"].includes(k)) { if (p.dead) { f.life = 0; continue; } f.x = p.x; f.y = p.y; f.z = p.z; }
+    if (k === "corona" || k === "howl" || k === "glade") continue;
+    if (k === "leap") { if (p.ground && f.time > 0.15) { f.life = 0; p.t.rush = 0; p.vx = p.vz = 0; add(g, p, "slam", p, 4.4, 0.2, f.damage); g.emit("slam", p); } continue; }
+    if (k === "seal") {
+      const q = f.time > 0.8 && g.ps.find((q) => !q.dead && q.team !== p.team && !q.t.dodge && within(f, q) && dist(f, q) < f.r);
+      if (q) { f.life = 0; const e = add(g, p, "snare", f, 3, 1.7); e.hits = [q.id]; hit(g, p, q, f.damage, false, "seal"); q.t.mark = 3; q.t.root = 1.5; g.emit("snare", p, q); }
+      continue;
+    }
     if (k === "flag" || k === "swords") { if (p.dead) { f.life = 0; continue; } f.x = p.x; f.y = p.y; f.z = p.z; }
     if (k === "swords") continue;
     if (k === "tower") {
@@ -192,10 +238,13 @@ export function update(g: Game, dt: number) {
       continue;
     }
     if (k === "decoy") { if (f.life <= 0) { add(g, p, "decoyburst", f, 3.2, 0.14, 34); g.emit("boom", p, p, 0, k, f); } continue; }
+    if (k === "ember") f.r = 1 + f.time * 10;
+    if (k === "sunfall") { const q = near(f, g.ps.filter((q) => !q.dead && q.team !== p.team && dist(q, f) < 9)); if (q && f.time > 0.9) { const a = angle(f, q), d = Math.min(dist(f, q), 1.7 * dt); f.x += Math.sin(a) * d; f.z -= Math.cos(a) * d; } }
+    if (k === "ember" && f.life <= 0) add(g, p, "fire", f, 2.6, 2.4, 10);
     if (k === "void") f.r = 1.1 + f.time * 1.45;
     if (k === "spikes") f.r = f.stage % 2 ? 3.2 : 5.4 - f.time * 0.57;
     const pulse = f.period <= 0;
-    if (pulse) { f.period = k === "fire" ? 0.5 : k === "spikes" ? 0.5 : 1; f.stage += ["basic", "whip", "quake", "spike"].includes(k) ? 0 : 1; }
+    if (pulse) { f.period = { fire: 0.5, spikes: 0.5, flock: 0.4, sunfall: 0.45, bramble: 0.5 }[k] ?? 1; f.stage += ["basic", "whip", "quake", "spike", "erupt", "roots"].includes(k) ? 0 : 1; }
     const swing = k === "basic" || k === "whip" || k === "spike";
     if (swing) { f.x = p.x; f.y = p.y; f.z = p.z; if (pulse) for (const w of g.fx) if (w.hp > 0 && g.ps[w.owner].team !== p.team && dist3(w, f) < f.r) destroy(g, w, p, g.ps[w.owner], f.damage, true); }
     for (const q of g.ps) {
@@ -210,6 +259,11 @@ export function update(g: Game, dt: number) {
         continue;
       }
       if (ally) continue;
+      if (k === "snare") { q.t.slow = 0.2; if (!f.hits.includes(q.id)) { f.hits.push(q.id); q.t.root = Math.max(q.t.root, 0.7); } continue; }
+      if (k === "flock") { q.t.slow = 0.2; q.t.mark = 1; if (pulse) hit(g, p, q, f.damage / 8, false, k); continue; }
+      if (k === "bagua") { q.t.seal = 0.15; if (pulse) hit(g, p, q, f.damage / 5, false, k); continue; }
+      if (k === "sunfall") { if (pulse && f.time > 0.9) hit(g, p, q, f.damage / 8, false, k); continue; }
+      if (k === "bramble") { q.t.slow = 0.2; if (pulse && q.y - f.y < 0.9) hit(g, p, q, f.damage / 10, false, k); continue; }
       if (k === "sanctum") { q.t.slow = 0.2; if (pulse) push(g, q, f, 1.7); continue; }
       if (k === "void") {
         q.t.jam = 0.06; push(g, q, f, -dt * 2.4);
@@ -230,8 +284,10 @@ export function update(g: Game, dt: number) {
         if (k === "basic" && l > f.r + 0.4) continue;
         if (k === "whip") { const a = angle(f, q) - p.yaw; if (Math.min(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))) * dist(f, q) > 1.25) continue; }
         if (!sight(p, q, g.fx)) continue;
-      } else if (["blast", "splash", "riposte", "decoyburst"].includes(k) && !clear({ ...f, y: f.y + 0.6 }, chest(q), g.fx) && dist(f, q) > 0.8) continue;
+      } else if (k === "ember" && (dist(f, q) < f.r - 1.6 || !clear({ ...f, y: f.y + 0.9 }, chest(q), g.fx))) continue;
+      else if (["slam", "blast", "splash", "riposte", "decoyburst"].includes(k) && !clear({ ...f, y: f.y + 0.6 }, chest(q), g.fx) && dist(f, q) > 0.8) continue;
       f.hits.push(hit(g, p, q, f.damage, f.b, k === "decoyburst" ? "decoy" : k) ? q.id : -10 - q.id);
+      if (k === "charge") { p.t.rush = 0; p.vx *= 0.2; p.vz *= 0.2; f.life = Math.min(f.life, 0.08); }
     }
   }
   g.fx = g.fx.filter((f) => f.life > 0);

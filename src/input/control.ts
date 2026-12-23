@@ -1,5 +1,7 @@
 import { Action, Input, angle, chest, dist3, eye, lift, wrap } from "../core/model";
+import type { P } from "../core/model";
 import type { Game } from "../core/game";
+import { locked } from "../core/core";
 import { gait, throwRange } from "../config/agents";
 import { sight } from "../core/world";
 /** 主要指標為觸控才啟用觸控介面；有滑鼠的觸控筆電維持鍵鼠 */
@@ -9,7 +11,7 @@ const skillKeys: Record<string, "Q" | "E" | "R"> = { KeyQ: "Q", KeyE: "E", KeyR:
 type Finger = { x: number; y: number; k: string; yaw: number; pitch: number; moved: number; t: number };
 export class Control {
   fingers = new Map<number, Finger>(); yaw = 0; pitch = 0; held = false; down = new Set<string>(); queue: { action: Action; time: number }[] = []; hop = 0;
-  buy?: number; stick = { x: 0, z: 0 }; aim = ""; active = false; hero = 2; sens = Number(localStorage.yhSens ?? 1); assist = localStorage.yhAssist !== "0"; canceled = false;
+  buy?: number; stick = { x: 0, z: 0 }; aim = ""; active = false; hero = 2; sens = Number(localStorage.yhSens ?? 1); assist = Number(localStorage.yhAim ?? (touch ? 2 : 1)); drag = 1; lock = -1; bear = 0; moved = 0; canceled = false;
   press(action: Action) {
     const time = performance.now(); this.queue = this.queue.filter((x) => time - x.time < 170 && x.action !== action);
     if (action === "B" || action === "D") this.queue.unshift({ action, time }); else this.queue.push({ action, time });
@@ -19,7 +21,7 @@ export class Control {
   private pop(k: string) { for (const b of [document.querySelector<HTMLElement>(`[data-k=${k}]`), document.getElementById("key" + k)]) b?.animate([{ transform: "scale(.9)", filter: "brightness(1.9)" }, { transform: "scale(1)", filter: "brightness(1)" }], { duration: 140 }); }
   consume() { const now = performance.now(); while (this.queue.length) { const e = this.queue.shift()!; if (now - e.time < 170) return e.action; } return this.held && !this.aim ? ("A" as const) : undefined; }
   reset() { this.fingers.clear(); this.held = false; this.down.clear(); this.queue = []; this.stick = { x: 0, z: 0 }; this.aim = ""; this.hop = 0; const n = document.getElementById("nub"); if (n) n.style.display = "none"; }
-  turn(x: number, y: number, s = 0.0022) { this.yaw = wrap(this.yaw + x * s * this.sens); this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - y * s * this.sens)); }
+  turn(x: number, y: number, s = 0.0022) { s *= this.drag; this.moved = performance.now(); this.yaw = wrap(this.yaw + x * s * this.sens); this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - y * s * this.sens)); }
   constructor(canvas: HTMLCanvasElement, toggle: (s: string, on?: boolean) => void) {
     const pad = document.querySelector<HTMLElement>("#controls")!, nub = document.querySelector<HTMLElement>("#nub")!, f = this.fingers;
     addEventListener("keydown", (e) => {
@@ -67,17 +69,27 @@ export class Control {
   /** 按住預覽、放開施放；冷卻中不進入瞄準 */
   begin(k: "Q" | "E" | "R") { if (this.ready(k)) this.aim = k; else this.pop(k); }
   cancel() { this.aim = ""; }
+  /** 輔助瞄準：靠近目標時降低轉向靈敏度、跟隨目標橫移、平順拉近準星。只作用於看得見的敵人，煙幕與隱身會中斷。 */
+  private help(g: Game, p: P) {
+    const L = this.assist, now = performance.now(); this.drag = 1; if (!L || !this.active || p.dead || g.phase !== "play" || (this.aim && p.a + this.aim in throwRange)) { this.lock = -1; return; }
+    const w = gait[p.a], o = eye(p), cone = (L > 1 ? 0.2 : 0.1) * (this.held ? 1.3 : 1); let best = cone, id = -1, dy = 0, dp = 0, size = 0;
+    for (const q of g.ps) {
+      const d = dist3(q, p); if (q.dead || q.team === p.team || (q.t.cloak && d > 5) || d > (w.speed ? Math.min(62, w.range) : w.range * 2.2)) continue;
+      const lead = w.speed ? (d / w.speed) * (L > 1 ? 0.85 : 0.5) : 0, v = { x: q.x + q.vx * lead, y: q.y, z: q.z + q.vz * lead }, a = wrap(angle(p, v) - this.yaw), lo = lift(o, { ...v, y: v.y + 1.05 }) - this.pitch, hi = lift(o, { ...v, y: v.y + 1.58 }) - this.pitch, b = lo > 0 ? lo : hi < 0 ? hi : 0, m = Math.hypot(a, b) - (q.id === this.lock ? 0.02 : 0);
+      if (m < best && sight(p, q, g.fx)) { best = m; id = q.id; dy = a; dp = b; size = 0.42 / Math.max(1, d); }
+    }
+    const track = id >= 0 && id === this.lock ? wrap(angle(p, g.ps[id]) - this.bear) : 0; this.lock = id; if (id < 0) return; this.bear = angle(p, g.ps[id]);
+    const near_ = 1 - best / cone, live = touch || this.held || now - this.moved < 260; if (best < size * 2.6 + 0.012) this.drag = L > 1 ? 0.45 : 0.7;
+    if (!live) return;
+    const k = (L > 1 ? (this.held ? 0.17 : 0.075) : this.held ? 0.07 : 0.025) * (0.35 + 0.65 * near_), dead = Math.abs(dy) < size * 0.35 ? 0 : dy;
+    this.yaw = wrap(this.yaw + dead * k + track * (L > 1 ? 0.62 : 0.28) * near_); this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch + dp * k));
+  }
   read(g: Game, id: number): Input {
-    const p = g.ps[id], h = (k: string) => Number(this.down.has(k)); this.ready = (k) => p.cd[k as "Q"] < 0.17 && !p.dead && g.phase === "play";
+    const p = g.ps[id], h = (k: string) => Number(this.down.has(k)); this.ready = (k) => p.cd[k as "Q"] < 0.17 && !locked(g, p, k) && !p.t.seal && !p.dead && g.phase === "play";
     if (p.dead) this.aim = "";
     let x = this.active ? h("KeyD") - h("KeyA") + this.stick.x : 0, z = this.active ? h("KeyS") - h("KeyW") + this.stick.z : 0; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
-    if (touch && this.active && this.assist && !p.dead && !(this.aim && p.a + this.aim in throwRange)) {
-      // 輕量輔助瞄準：僅在開火或準星接近目標時微幅吸附，含俯仰
-      let best = this.held ? 0.16 : 0.09, dy = 0, dp = 0; const o = eye(p);
-      for (const q of g.ps) if (!q.dead && q.team !== p.team && dist3(q, p) < Math.min(46, gait[p.a].range * 1.6)) { const a = wrap(angle(p, q) - this.yaw), b = lift(o, chest(q)) - this.pitch, m = Math.hypot(a, b); if (m < best && sight(p, q, g.fx)) { best = m; dy = a; dp = b; } }
-      const k = this.held ? 0.09 : 0.03; this.yaw = wrap(this.yaw + dy * k); this.pitch += dp * k;
-    }
+    this.help(g, p);
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw), buy = this.buy, jump = this.active && performance.now() - this.hop < 130; this.buy = undefined; if (jump && (p.ground || p.jumps === 1)) this.hop = 0;
-    return { yaw: this.yaw, pitch: this.pitch, x: c * x - s * z, z: s * x + c * z, act: this.active ? this.consume() : undefined, jump: jump || undefined, buy };
+    return { yaw: this.yaw, pitch: this.pitch, x: c * x - s * z, z: s * x + c * z, act: this.active ? this.consume() : undefined, jump: jump || undefined, buy, use: (g.r.core && this.active && (this.down.has("KeyF") || [...this.fingers.values()].some((f) => f.k === "F"))) || undefined };
   }
 }

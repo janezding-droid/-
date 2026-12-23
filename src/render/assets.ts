@@ -3,6 +3,13 @@ import { GLTF, GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { clone as skinClone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { agents } from "../config/agents";
+import type { MapName } from "../config/maps";
+const files: Record<MapName, string> = { arena: "urban_arena", forge: "forge" };
+/** 隱身：整體淡出並加強邊緣光 */
+export function ghost(root: T.Object3D, alpha: number) {
+  if (root.userData.ghost === alpha) return; root.userData.ghost = alpha;
+  root.traverse((o) => { if (o instanceof T.SkinnedMesh) { const m = o.material as T.MeshStandardMaterial; m.transparent = alpha < 1; m.opacity = alpha; m.depthWrite = alpha > 0.5; m.needsUpdate = true; } });
+}
 /** 下半身骨骼：與上半身分層混合，移動中施法時雙腿仍照步伐擺動 */
 const legs = /^(Root|pelvis|thigh|calf|foot|ball)/;
 /** 每個循環的實際步幅（公尺），取自 tools/blender/make_agents.py 的 gait()，用來把步頻鎖定到移速 */
@@ -18,6 +25,17 @@ function rim(m: T.MeshStandardMaterial, color: T.Color, power: { value: number }
   };
   m.customProgramCacheKey = () => "rim";
 }
+/** 把整張場地依 14 公尺格切塊：視錐外的不畫，其餘由近到遠繪製，被牆擋住的像素不再重複著色 */
+function split(root: T.Object3D, cell = 14) {
+  const list: T.Mesh[] = []; root.traverse((o) => { if (o instanceof T.Mesh && (o.material as T.Material).name !== "Skyline") list.push(o); });
+  for (const m of list) {
+    const g = m.geometry as T.BufferGeometry, pos = g.getAttribute("position"), ix = g.getIndex(); if (!ix || ix.count < 600) continue;
+    const cells = new Map<number, number[]>(); for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2), k = Math.floor((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3 / cell) * 64 + Math.floor((pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 / cell); let l = cells.get(k); if (!l) cells.set(k, (l = [])); l.push(a, b, c); }
+    const v = new T.Vector3();
+    for (const l of cells.values()) { const q = new T.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a); q.setIndex(l); const box = new T.Box3(); for (const i of l) box.expandByPoint(v.fromBufferAttribute(pos, i)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new T.Sphere()); const o = new T.Mesh(q, m.material); o.castShadow = m.castShadow; o.receiveShadow = m.receiveShadow; o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale); o.renderOrder = m.renderOrder; o.matrixAutoUpdate = false; o.updateMatrix(); m.parent!.add(o); }
+    m.removeFromParent();
+  }
+}
 export class AssetManager {
   loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath("./draco/"));
   cache = new Map<string, Promise<GLTF>>();
@@ -27,18 +45,31 @@ export class AssetManager {
     if (!this.cache.has(path)) this.cache.set(path, this.loader.loadAsync("./assets/models/" + path + ".glb").catch((e) => { this.missing.push(path); throw e; }));
     return this.cache.get(path)!;
   }
-  map(scene: T.Scene, ready: (o: T.Object3D) => void) {
-    this.get("maps/urban_arena").then((m) => {
+  maps = new Map<string, T.Object3D>(); mode = -1; swap = new Map<T.Material, T.Material[]>();
+  /** 場地材質等級：0 流暢（漫反射，省去環境反射與法線）、1 折衷（保留法線）、2 完整 PBR */
+  tune(mode = this.mode) {
+    this.mode = mode;
+    for (const m of this.maps.values()) m.traverse((o) => {
+      if (!(o instanceof T.Mesh)) return; const full = (o.userData.full ??= o.material) as T.MeshStandardMaterial; if (full.name.startsWith("Glow") || ["Signs", "Skyline", "Glass"].includes(full.name)) return;
+      let l = this.swap.get(full); if (!l) { const mk = (n: boolean) => { const k = new T.MeshLambertMaterial({ map: full.map, normalMap: n ? full.normalMap : null, color: full.color.clone().multiplyScalar(n ? 1.12 : 1.16), vertexColors: full.vertexColors, side: full.side }); k.name = full.name; if (full.normalScale) k.normalScale.copy(full.normalScale); k.polygonOffset = full.polygonOffset; k.polygonOffsetFactor = full.polygonOffsetFactor; k.polygonOffsetUnits = full.polygonOffsetUnits; return k; }; this.swap.set(full, (l = [mk(false), mk(true), full])); }
+      o.material = l[mode] ?? full;
+    });
+  }
+  map(name: MapName, scene: T.Scene, ready: (o: T.Object3D) => void) {
+    return this.get("maps/" + files[name]).then((m) => {
+      if (this.maps.has(name)) return; this.maps.set(name, m.scene);
       m.scene.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
         const a = o.material as T.MeshStandardMaterial, glow = a.name.startsWith("Glow") || a.name === "Signs";
         o.castShadow = !glow && !["Paint", "Skyline"].includes(a.name); o.receiveShadow = !glow && a.name !== "Skyline";
         if (a.name === "Paint" || glow) { a.polygonOffset = true; a.polygonOffsetFactor = -4; a.polygonOffsetUnits = -4; if (a.name.startsWith("Glow")) a.emissiveIntensity *= 0.55; if (a.name === "Signs") a.emissiveIntensity *= 0.8; }
-        for (const t of [a.map, a.normalMap, a.roughnessMap]) if (t) t.anisotropy = 8;
+        for (const t of [a.map, a.normalMap, a.roughnessMap]) if (t) t.anisotropy = 4;
         if (a.name === "Skyline") a.fog = true;
       });
-      scene.add(m.scene); ready(m.scene);
+      split(m.scene); this.tune(); scene.add(m.scene); ready(m.scene);
     }).catch(console.warn);
+  }
+  loadProps() {
     this.get("props/props").then((m) => { for (const c of m.scene.children) this.props.set(c.name, c); }).catch(console.warn);
   }
   /** 技能道具實例；發光件可逐一上色 */

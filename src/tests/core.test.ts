@@ -1,0 +1,59 @@
+import { test, expect } from "vitest";
+import { Game } from "../core/game";
+import { rules } from "../config/rules";
+import { coreRules, economy, formats, ORB } from "../config/core";
+import { sites, useMap } from "../config/maps";
+import { buy } from "../core/core";
+import { cast, update } from "../core/skills";
+import { empty } from "../core/model";
+import { agents } from "../config/agents";
+/** 真人兩名一對一，跳過備戰 */
+const duel = (a = 2, b = 3, fmt: keyof typeof formats = "core4") => {
+  const g = new Game({ ...rules, ...coreRules, ...formats[fmt], size: 1, seed: 7 }, [a, b], 2);
+  return g;
+};
+const start = (g: Game) => { g.phase = "play"; g.time = g.r.duration; };
+const hold = (g: Game, id: number, sec: number, use = true) => { for (let i = 0; i < sec * 60 && g.phase === "play"; i++) g.step({ [id]: { ...empty(), yaw: g.ps[id].yaw, use } }); };
+const toSite = (g: Game, id: number, s = 0) => { const r = sites[s] as any, p = g.ps[id]; Object.assign(p, { x: ((r.x0 ?? r[0]) + (r.x1 ?? r[2])) / 2, y: 0, z: ((r.z0 ?? r[1]) + (r.z1 ?? r[3])) / 2, vx: 0, vz: 0, ground: true }); };
+const sides = (g: Game) => [g.ps.find((p) => p.team === g.attack)!, g.ps.find((p) => p.team !== g.attack)!];
+test("安裝、放手中斷、半程保留與拆除", () => {
+  const g = duel(); start(g); const [a, d] = sides(g); toSite(g, a.id); Object.assign(d, { x: a.x + 1, y: 0, z: a.z });
+  hold(g, a.id, 2); expect(g.core.st).toBe("carry"); hold(g, a.id, 0.2, false); expect(a.bar).toBe(0);
+  hold(g, a.id, g.r.plant + 0.1); expect(g.core.st).toBe("live"); expect(a.gold).toBeGreaterThanOrEqual(economy.plant);
+  Object.assign(d, { x: g.core.x + 1, y: 0, z: g.core.z, vx: 0, vz: 0 }); Object.assign(a, { x: a.x + 6 });
+  hold(g, d.id, g.r.defuse / 2 + 0.2); hold(g, d.id, 0.2, false); expect(g.core.half).toBeCloseTo(g.r.defuse / 2);
+  hold(g, d.id, g.r.defuse / 2 + 0.1); expect(g.core.st).toBe("off"); expect(g.core.won).toBe(d.team); expect(g.scores[d.team]).toBe(1);
+});
+test("引信歸零時進攻方得分，爆炸範圍內陣亡", () => {
+  const g = duel(); start(g); const [a, d] = sides(g); toSite(g, a.id); hold(g, a.id, g.r.plant + 0.1); expect(g.core.st).toBe("live");
+  Object.assign(d, { x: g.core.x + 2, y: 0, z: g.core.z }); g.core.t = 0.05; hold(g, a.id, 0.2, false); expect(g.core.st).toBe("boom"); expect(d.dead).toBeTruthy(); expect(g.scores[a.team]).toBe(1);
+});
+test("安裝後進攻方全滅，回合仍繼續到拆除或引爆", () => {
+  const g = duel(); start(g); const [a] = sides(g); toSite(g, a.id); hold(g, a.id, g.r.plant + 0.1); a.dead = -1; a.hp = 0; hold(g, 0, 0.5, false); expect(g.phase).toBe("play");
+});
+test("時間結束未安裝由防守方得分，並依勝敗發錢", () => {
+  const g = duel(); start(g); const [a, d] = sides(g), ga = a.gold, gd = d.gold; g.time = 0.02; hold(g, 0, 0.1, false);
+  expect(g.core.won).toBe(d.team); expect(d.gold - gd).toBe(economy.win); expect(a.gold - ga).toBe(economy.loss[0]);
+});
+test.each([["core4", 3, 4], ["core6", 5, 6]] as const)("%s：每 %i 局換邊，先得 %i 局獲勝", (fmt, swap, win) => {
+  const g = duel(2, 3, fmt), at: number[] = []; let guard = 0;
+  while (g.phase !== "end" && guard++ < 200000) {
+    if (g.phase === "play") { if (at.length === g.leg) at.push(g.attack); const lose = g.leg % 2 ? 0 : 1, q = g.ps.find((p) => p.team === lose)!; if (g.leg === 2 * win - 2) expect(g.scores).toEqual([win - 1, win - 1]); q.dead = -1; q.hp = 0; if (q.team === g.attack || g.core.st !== "live") g.step({}); } else { g.time = Math.min(g.time, 0.01); g.step({}); }
+  }
+  expect(Math.max(...g.scores)).toBe(win); at.forEach((t, i) => expect(t).toBe(Math.floor(i / swap) % 2));
+});
+test("商店：只能備戰時購買、扣錢、不能重複或透支", () => {
+  const g = duel(), p = g.ps[0]; g.phase = "prep"; p.gold = 1700; expect(buy(g, p, 0)).toBe(true); expect(p.gold).toBe(100); expect(buy(g, p, 0)).toBe(false); expect(buy(g, p, 3)).toBe(false); p.gold = 9000; g.phase = "play"; expect(buy(g, p, 3)).toBe(false);
+});
+test("十三名特務的 Q、E、R 都能施放並產生效果", () => {
+  expect(agents.length).toBe(13);
+  for (let a = 0; a < 13; a++) for (const k of ["Q", "E", "R"] as const) {
+    const g = duel(a, 1); start(g); const [p, q] = [g.ps[0], g.ps[1]]; toSite(g, 0); Object.assign(q, { x: p.x, y: 0, z: p.z - 3 }); p.yaw = 0; p.load = 2; p.orb = ORB[a]; const before = JSON.stringify([p, q, g.fx.length]);
+    cast(g, p, k); for (let i = 0; i < 40; i++) update(g, 1 / 60); expect(JSON.stringify([p, q, g.fx.length]), `${agents[a].name} ${k}`).not.toBe(before); expect(k === "R" ? ORB[a] - p.orb : p.cd[k] || 2 - p.load, `${agents[a].name} ${k} 代價`).toBeGreaterThan(0);
+  }
+});
+test("相同種子的 AI 核心對戰結果一致", () => {
+  const run = () => { const g = new Game({ ...rules, ...coreRules, ...formats.core4, size: 3, bots: 6, ai: 1, seed: 11 }, [], 0); for (let i = 0; i < 60 * 60; i++) g.step(); return JSON.stringify([g.scores, g.ps.map((p) => [p.x, p.z, p.hp, p.gold])]); };
+  expect(run()).toBe(run());
+});
+test("切換地圖後可還原", () => { useMap("arena"); expect(sites.length).toBe(0); useMap("forge"); expect(sites.length).toBe(2); });

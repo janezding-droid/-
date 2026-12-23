@@ -6,6 +6,7 @@ import { ability, blank, delta, fresh, grade, heroRows, level, merge, settle } f
 import { stageRules, stages, starsOf } from "../career/stages";
 import { Game } from "../core/game";
 import { rules } from "../config/rules";
+import { coreRules } from "../config/core";
 import { decide } from "../ai/brain";
 const play = (r = {}, h = [0], people = 0) => { const g = new Game({ ...rules, rounds: 1, duration: 45, prep: 0.1, break: 0.1, ...r }, h, people); g.ps.forEach((p) => (p.bot = true)); while (g.phase !== "end") g.step(); return g; };
 test("統計守恆：傷害、擊殺、分數與逐局資料互相吻合", () => {
@@ -38,6 +39,8 @@ test.skipIf(!process.env.TEST_RTDB)("排名與英雄勝率：可讀寫，擋下�
     await publish(pa, a); await publish(pb, b); await countHeroes(g, a); await countHeroes(g, b);
     const r = await ranking(b); expect(r.rows.filter((x) => x.uid.startsWith("career")).map((x) => x.name)).toEqual(["右鋭迷", "img"]);
     const h = await heroes(b), t = Object.values(h["3v"] ?? {}); if (g.scores[0] !== g.scores[1]) { expect(t.reduce((n, x) => n + x.g, 0)).toBe(12); expect(t.reduce((n, x) => n + x.w, 0)).toBe(6); }
+    const cg = new Game({ ...rules, ...coreRules, swap: 1, win: 1, size: 5, bots: 10, prep: 0.1 }, [], 0); while (cg.phase !== "end") cg.step(); await countHeroes(cg, a); const ch = Object.values((await heroes(b))["5c"] ?? {}); expect(ch.reduce((n, x) => n + x.g, 0)).toBe(10);
+    await publish({ ...pb, name: "十二" }, b);
     const no = (p: Promise<unknown>) => expect(p).rejects.toThrow(/permission/i);
     await no(set(ref(b.db, `${ROOT}/players/career-a/rating`), 1)); await no(set(ref(b.db, `${ROOT}/players/career-b/rating`), 4999)); await no(set(ref(b.db, `${ROOT}/heroes/${SEASON}/3v/0`), { g: 9999, w: 9999, k: 0, d: 0, s: 0, m: 0 })); await no(set(ref(b.db, `${ROOT}/heroes/${SEASON}/9v/0`), { g: 1, w: 1, k: 0, d: 0, s: 0, m: 0 })); await no(get(ref(b.db, "secret"))); await no(set(ref(b.db, `${ROOT}/x`), 1));
   } finally { for (const x of [a, b]) { goOffline(x.db); await deleteApp(x.app); } }

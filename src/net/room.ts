@@ -11,6 +11,8 @@ import {
 import { Game } from "../core/game";
 import { Input, V, actions, player, P, Effect } from "../core/model";
 import { rules, Rules } from "../config/rules";
+import { agents } from "../config/agents";
+import { useMap } from "../config/maps";
 import { move } from "../core/move";
 import { online, ROOT } from "./cloud";
 import { clean } from "../career/profile";
@@ -90,7 +92,7 @@ export async function connect(
     const game = new Game(
       { ...r, size, bots: 2 * size - roster.length },
       roster.map((u) =>
-        Math.max(0, Math.min(5, Math.floor(members[u]?.hero || 0))),
+        Math.max(0, Math.min(agents.length - 1, Math.floor(members[u]?.hero || 0))),
       ),
     );
     roster.forEach((u, j) => (game.ps[j].name = clean(String(members[u]?.name ?? ""))));
@@ -111,6 +113,7 @@ export async function connect(
               pitch: Math.max(-1.45, Math.min(1.45, v.pitch)),
               act: act || old?.act,
               jump: v.jump === true || old?.jump,
+              use: v.use === true,
               buy: Number.isInteger(v.buy) ? v.buy : old?.buy,
             };
             game.ps[j].ack = Number(v.seq) || 0;
@@ -149,7 +152,7 @@ const zero = { t: player(0, 0, 0).t, cd: Object.fromEntries(Object.keys(player(0
 const fxZero: Effect = { owner: 0, kind: "", x: 0, y: 0, z: 0, yaw: 0, pitch: 0, time: 0, life: 0, r: 0, damage: 0, b: false, speed: 0, hp: 0, stage: 0, hits: [], wait: 0, period: 0, vy: 0 };
 export function unpack(s: string, old?: Game): Game {
   const g = JSON.parse(s);
-  g.packs = old?.packs && old.packs.length === g.packs.length ? old.packs.map((m, i) => ({ ...m, cd: g.packs[i] })) : new Game({ ...rules, bots: 0 }).packs.map((m, i) => ({ ...m, cd: g.packs[i] }));
+  g.packs = old?.packs && old.packs.length === g.packs.length ? old.packs.map((m, i) => ({ ...m, cd: g.packs[i] })) : new Game({ ...(g.r ?? old?.r ?? rules), size: 1, bots: 0 }).packs.map((m, i) => ({ ...m, cd: g.packs[i] }));
   g.ps = g.ps.map((p: P, i: number) => ({ ...player(p.id, p.a, 0), ...(old?.ps[i] ? { st: old.ps[i].st } : {}), ...p, t: { ...zero.t, ...p.t }, cd: { ...zero.cd, ...p.cd } }));
   g.fx = g.fx.map((f: Effect) => ({ ...fxZero, ...f }));
   if (!g.r && old) { g.r = old.r; g.legs = old.legs; }
@@ -167,6 +170,7 @@ export class Room {
   fix: V = { x: 0, y: 0, z: 0 };
   constructor(public game: Game, public host: boolean, public id: number) {}
   receive(next: Game) {
+    if (next.r) useMap(next.r.map);
     const old = this.game.ps, first = !this.target || this.target.leg !== next.leg, mine = old[this.id];
     const local = { yaw: mine.yaw, pitch: mine.pitch, vx: mine.vx, vy: mine.vy, vz: mine.vz, ground: mine.ground, jumps: mine.jumps };
     Object.assign(this.game, next);
@@ -200,8 +204,9 @@ export class Room {
     g.ps.forEach((p, j) => {
       const q = this.target!.ps[j];
       if (j === this.id) {
-        if (p.dead || g.phase !== "play") return;
+        if (p.dead || !(g.phase === "play" || (g.r.core && g.phase === "prep"))) return;
         for (const k of Object.keys(p.t) as (keyof typeof p.t)[]) p.t[k] = Math.max(0, p.t[k] - 1 / g.r.hz);
+        if (p.use) return;
         move(p, i, g.fx, g.r, 1 / g.r.hz);
         for (const a of ["x", "y", "z"] as const) { const d = this.fix[a] * 0.14; p[a] += d; this.fix[a] -= d; for (const s of this.trail) s[a] += d; }
         this.trail.push({ x: p.x, y: p.y, z: p.z, seq: this.ticks });
@@ -209,7 +214,7 @@ export class Room {
       } else {
         const l = 1 / g.r.hz;
         // 其他玩家：外推快照速度並平滑靠攏
-        if (g.phase === "play") { q.x += q.vx * l * 0.8; q.z += q.vz * l * 0.8; }
+        if (g.phase === "play" || g.r.core) { q.x += q.vx * l * 0.8; q.z += q.vz * l * 0.8; }
         for (const a of ["x", "y", "z"] as const) p[a] += (q[a] - p[a]) * 0.24;
       }
     });

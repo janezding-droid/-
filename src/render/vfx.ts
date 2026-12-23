@@ -7,7 +7,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
 float line(float d,float w){return smoothstep(w,0.,abs(d));}
 vec2 rot(vec2 p,float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c)*p;}`;
-export const MODE = { parry: 0, danger: 1, net: 2, fire: 3, spikes: 4, sanctum: 5, stasis: 6, flag: 7, void: 8, quake: 9, exit: 10, aim: 11, swords: 12, lane: 13, bell: 14 } as const;
+export const MODE = { parry: 0, danger: 1, net: 2, fire: 3, spikes: 4, sanctum: 5, stasis: 6, flag: 7, void: 8, quake: 9, exit: 10, aim: 11, swords: 12, lane: 13, bell: 14, sun: 15, bagua: 16, water: 17, thorn: 18, howl: 19 } as const;
 const fieldShader = {
   vertexShader: "varying vec2 p;void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
   fragmentShader: /* glsl */ `precision highp float;varying vec2 p;uniform vec3 color;uniform float t,k,a,size;uniform int mode;${noise}
@@ -26,6 +26,11 @@ else if(mode==10){d=line(r-.965,px*1.6)*1.8+line(fract(r*2.5+t*.55)-.5,.045)*.55
 else if(mode==11){d=line(r-.965,px*1.4)*1.7+step(.72,fract(an*1.9099+t*.35))*smoothstep(.8,.82,r)*step(r,.9)*1.2+line(p.x,.012)*step(r,.13)*1.5+line(p.y,.012)*step(r,.13)*1.5+line(r-fract(t*.7)*.95,px*1.4)*.5+.07;}
 else if(mode==12){float s=abs(fract(an*.9549+t*.25)-.5);d=line(r-.95,px*1.4)*1.5+line(r-.78+.12*cos(an*6.+t*1.5),px*1.2)*1.2+smoothstep(.03,.0,s)*step(.4,r)*.9+line(r-.34,px)*1.;}
 else if(mode==13){float y=p.y*.5+.5;float v=fract(y*size*.5+abs(p.x)*.6-t*2.2);d=(smoothstep(.5,.6,v)*smoothstep(1.,.9,v)*.8+line(abs(p.x)-.95,.06)*1.6+.1)*(1.-smoothstep(.75,1.,abs(p.y)))+line(y-k,.012)*1.4;}
+else if(mode==15){float q=fract(an*1.9099+t*.12);float ray=smoothstep(.0,.16,(1.-abs(q-.5)*2.)-(r-.5)*2.1)*step(.5,r)*step(r,.93);float q2=fract(an*1.9099+.5+t*.12);float ray2=smoothstep(.0,.2,(1.-abs(q2-.5)*2.)-(r-.5)*3.2)*step(.5,r);d=line(r-.965,px*1.5)*1.5+ray*.9+ray2*.6+line(r-.46,px*1.5)*1.6+smoothstep(.42,.0,r)*(.35+.5*k)+line(r-fract(t*.8)*.45,px)*.6;c=mix(c,vec3(1.,.97,.8),smoothstep(.5,.0,r)*.6);}
+else if(mode==16){vec2 q=rot(p,t*.18);float qa=atan(q.y,q.x),s=floor(qa*1.27324+.5);vec2 u=rot(q,s/1.27324);float o=u.x/cos(0.);float bar=0.;for(int j=0;j<3;j++){float y=.56+float(j)*.1;float on=step(.5,h21(vec2(mod(s+8.,8.)+3.,float(j)*7.)));bar+=line(o-y,.03)*step(abs(u.y),.19)*(1.-on*step(abs(u.y),.035));}float inr=length(rot(p,-t*.5));vec2 w=rot(p,-t*.5)/.42;float yy=step(0.,w.x);float e1=length(w-vec2(0.,.5)),e2=length(w+vec2(0.,.5));yy=e1<.5?1.:e2<.5?0.:yy;yy=e1<.14?0.:e2<.14?1.:yy;d=bar*1.5+line(o-.9,px*1.4)*1.7+line(r-.44,px*1.4)*1.4+(inr<.42?yy*.5:0.)+.06;}
+else if(mode==17){float n=fbm(p*4.+vec2(0.,t*1.4));float g=line(fract(r*3.-t*1.1+n*.7)-.5,.09);d=g*1.1*smoothstep(1.,.5,r)+smoothstep(.6,.8,n)*.7*smoothstep(1.,.6,r)+line(r-.96,px*1.6)*1.4+.08;c=mix(c,vec3(.85,.95,1.),smoothstep(.62,.85,n)*.6);}
+else if(mode==18){float n=fbm(p*3.2);float v=abs(sin((p.x*5.+n*5.)*1.6))*abs(sin((p.y*5.-n*5.)*1.6));float th=step(.93,h21(floor(p*17.)))*smoothstep(1.,.8,r);d=smoothstep(.14,.0,v)*1.2*smoothstep(1.,.8,r)+th*1.1+line(r-.96+.03*sin(an*18.),px*1.6)*1.5+.07;}
+else if(mode==19){float s=fract(an*2.2282+.5);float cl=line(abs(s-.5)-.12*(1.-r),.03)+line(s-.5,.03);d=line(r-k,.05)*2.2+line(r-k*.82,.035)*1.3+line(r-k*.66,.03)*.8+cl*smoothstep(k,k-.4,r)*step(.3,r)*.8;}
 else {d=line(fract(r*4.-t*3.)-.5,.07)*(1.-r)*1.8+line(r-.97,px*1.5)*1.5;}
 gl_FragColor=vec4(c*d*a,.0+min(.32,d*.2)*min(a,1.)*.6);}`,
 };
@@ -42,6 +47,15 @@ gl_FragColor=vec4(color*d*a,min(.25,d*.12)*a);}`,
 const blend = { transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor } as const;
 const shader = (s: { vertexShader: string; fragmentShader: string }) => new T.ShaderMaterial({ ...s, ...blend, uniforms: { color: { value: new T.Color() }, t: { value: 0 }, k: { value: 0 }, a: { value: 1 }, size: { value: 1 }, mode: { value: 0 } } });
 const plane = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), dome = new T.SphereGeometry(1, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), pipe = new T.CylinderGeometry(1, 1, 1, 48, 1, true).translate(0, 0.5, 0), ball = new T.IcosahedronGeometry(1, 4);
+/** 羽障煙幕：不透明的翻湧雲團，內外皆遮蔽視線 */
+export const smokeMaterial = () => new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { color: { value: new T.Color() }, t: { value: 0 }, k: { value: 1 } }, vertexShader: `varying vec3 n,v,o;uniform float t;${noise}void main(){o=position;float h=fbm(position.xy*2.2+position.z+t*.25);vec3 q=position*(1.+.1*(h-.5));vec4 m=modelViewMatrix*vec4(q,1.);v=-m.xyz;n=normalMatrix*normal;gl_Position=projectionMatrix*m;}`,
+  fragmentShader: `varying vec3 n,v,o;uniform vec3 color;uniform float t,k;${noise}void main(){float a=fbm(vec2(atan(o.z,o.x)*2.2+t*.12,o.y*2.6-t*.1)),b=fbm(o.xz*4.+a*2.+t*.15);float f=abs(dot(normalize(n),normalize(v)));if(k<1.&&b>k*1.25)discard;vec3 c=mix(vec3(.2,.25,.2),vec3(.72,.76,.62),smoothstep(.25,.8,a*.6+b*.5));c=mix(c,color*.7,smoothstep(.62,.7,b)*.35);c*=.62+.38*f+.18*o.y;gl_FragColor=vec4(c,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
+/** 準備階段閘門 */
+export const gateMaterial = () => new T.ShaderMaterial({ ...blend, uniforms: { color: { value: new T.Color() }, t: { value: 0 }, size: { value: new T.Vector2(1, 1) } }, vertexShader: "varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+  fragmentShader: `varying vec2 q;uniform vec3 color;uniform vec2 size;uniform float t;${noise}void main(){vec2 p=q*size;vec2 g=vec2(p.x+.5*step(.5,fract(p.y*.5))*1.,p.y);float e=min(abs(fract(g.x)-.5),abs(fract(p.y)-.5));float d=smoothstep(.46,.5,.5-e+.0)*.0+line(fract(p.y*1.2-t*.5)-.5,.03)*.5+line(fract(p.x+p.y)-.5,.03)*.35+line(fract(p.x-p.y)-.5,.03)*.35+.16+smoothstep(.12,.0,min(min(q.x,1.-q.x)*size.x,min(q.y,1.-q.y)*size.y))*1.4;gl_FragColor=vec4(color*d,.12);}` });
 /** 單一批次粒子：軟光、曳線、煙塵。速度拉伸在頂點著色器處理。 */
 export class Particles {
   mesh: T.InstancedMesh; n = 0; life: Float32Array; max: Float32Array; pos: Float32Array; vel: Float32Array; col: Float32Array; par: Float32Array; ext: Float32Array;

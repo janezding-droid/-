@@ -1,4 +1,4 @@
-"""六把專屬武器。區域座標：原點為握把中心，Y 沿握把朝上，Z 為前方（指節方向）。"""
+"""前六把專屬武器。區域座標：原點為握把中心，Y 沿握把朝上，Z 為前方（指節方向）。"""
 from kit import *
 MZ = np.array([[0, 0, -1.], [0, 1, 0], [1, 0, 0]])      # 輪廓 (x,y)→(z,y)，厚度沿 X
 FZ = np.array([[1, 0, 0], [0, 0, -1.], [0, 1, 0]])      # Y→Z（沿前方放樣）
@@ -87,4 +87,5 @@ def halo(g):
     for k in range(8):
         a = k * math.pi / 4; R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); s.plate([(.196, -.055), (.222, -.06), (.275, .035), (.222, .02), (.196, .035)], .016, wh, METAL, b, M @ R, bevel=.007, edge="#ffffff"); s.block((.014, .05, .02), mt, PLATE, b, M @ R, M @ R @ np.array((.2, -.01, 0)))
     return s, dict(base=(0, 0, .15), tip=(0, 0, .28), muzzle=(0, 0, .3), grip2=((0, 0, 0), (0, 1, 0), (0, 0, 1)), bones={b: (W, (0, 0, 0))}, r=.018)
-MAKE = [sword, flail, crossbow, launcher, bell, halo]
+from roster import WEAPONS
+MAKE = [sword, flail, crossbow, launcher, bell, halo] + WEAPONS

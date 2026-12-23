@@ -16,7 +16,7 @@
               ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (!data.exists() && data.parent().parent().child('host').exists() && !data.parent().parent().child('roster').exists()))",
               ".validate": "newData.hasChildren(['hero','joined'])",
               "hero": {
-                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 12"
               },
               "joined": {
                 ".validate": "newData.isNumber()"
@@ -60,7 +60,7 @@
             ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 99"
           },
           "fav": {
-            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 12"
           },
           "ts": {
             ".validate": "newData.isNumber()"
@@ -86,7 +86,7 @@
           "$size": {
             "$hero": {
               ".write": "auth != null",
-              ".validate": "$size.matches(/^[1-5]v$/) && $hero.matches(/^[0-5]$/) && newData.hasChildren(['g','w','k','d','s','m']) && newData.child('w').val() <= newData.child('g').val()",
+              ".validate": "$size.matches(/^[1-5][vc]$/) && $hero.matches(/^([0-9]|1[0-2])$/) && newData.hasChildren(['g','w','k','d','s','m']) && newData.child('w').val() <= newData.child('g').val()",
               "g": {
                 ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 2"
               },

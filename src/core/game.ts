@@ -1,7 +1,8 @@
 import { agents } from "../config/agents";
 import { rules, Rules } from "../config/rules";
 import { shop, has } from "../config/shop";
-import { caches, meds, exits, spawns, V } from "../config/maps";
+import { caches, meds, exits, spawns, useMap, V } from "../config/maps";
+import { buy, interact, locked, newCore, resetCore, tickCore } from "./core";
 import { Effect, Event, Input, P, player, dist, dist3, near, empty, angle, dir, body } from "./model";
 import { move, shift } from "./move";
 import { clear } from "./world";
@@ -12,18 +13,19 @@ export type Loot = V & { value: number; drop: boolean };
 export class Game {
   tick = 0; leg = 0; phase = "prep"; time: number; attack = 0; exit = 0; rotate = 0; spawn = 0; seed: number; seq = 0;
   scores = [0, 0]; ps: P[] = []; fx: Effect[] = []; events: Event[] = []; loot: Loot[] = [];
-  packs = meds.map((m) => ({ ...m, cd: 0 }));
+  packs: (V & { cd: number })[] = []; core = newCore();
   constructor(public r: Rules = { ...rules }, heroes = [2], people = heroes.length) {
+    useMap(r.map); this.packs = meds.map((m) => ({ ...m, cd: 0 }));
     this.time = r.prep; this.seed = r.seed;
     for (let j = 0; j < Math.min(r.size * 2, heroes.length + r.bots); j++)
       this.ps.push(player(j, heroes[j] >= 0 ? heroes[j] : this.draft(j), r.gold, !(heroes[j] >= 0) || j >= people));
     this.reset();
   }
   /** 各局得分與擊殺，供結算逐局回顧 */
-  legs: { s: number[]; k: number[]; t: number }[] = [];
+  legs: { s: number[]; k: number[]; t: number; a?: number; why?: string }[] = [];
   /** 機器人選角：同隊不重複，讓對局統計有意義 */
   draft(id: number) {
-    const taken = this.ps.filter((p) => p.team === id % 2).map((p) => p.a), pool = [0, 1, 2, 3, 4, 5].filter((a) => !taken.includes(a));
+    const taken = this.ps.filter((p) => p.team === id % 2).map((p) => p.a), pool = agents.map((a) => a.id).filter((a) => !taken.includes(a));
     return pool[Math.floor(this.rand() * pool.length)];
   }
   rand() { this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0; return this.seed / 4294967296; }
@@ -40,6 +42,7 @@ export class Game {
   reset() {
     this.attack = this.leg % 2; this.fx = []; this.loot = []; this.phase = "prep"; this.time = this.r.prep;
     this.rotate = this.r.rotate; this.spawn = this.r.lootEvery; this.exit = Math.floor(this.rand() * 4);
+    if (this.r.core) return resetCore(this);
     this.addLoot(true);
     for (let i = 1; i < this.r.firstLoot; i++) this.addLoot();
     this.packs.forEach((m) => (m.cd = 0));
@@ -60,13 +63,14 @@ export class Game {
     return true;
   }
   respawn(p: P, reset = false) {
-    const { id, a, gold, mods, offer, free, bot, kills, score, deaths, ack, name, st } = p, charge = p.cd.R;
-    Object.assign(p, player(id, a, gold, bot), { mods, offer, free, kills, score, ack, name, st, deaths: reset ? 0 : deaths }, spawns[id % 2][Math.floor(id / 2) % 5]);
+    const { id, a, gold, mods, offer, free, bot, kills, score, deaths, ack, name, st, weapon, armor, load, orb } = p, charge = p.cd.R;
+    Object.assign(p, player(id, a, gold, bot), { mods, offer, free, kills, score, ack, name, st, weapon, armor, load, orb, deaths: reset && !this.r.core ? 0 : deaths }, spawns[this.r.core ? (p.team === this.attack ? 0 : 1) : id % 2][Math.floor(id / 2) % 5]);
+    if (this.r.core) { p.yaw = p.team === this.attack ? 0 : Math.PI; p.cd.R = 0; p.offer = []; p.free = 0; return; }
     if (!reset) p.cd.R = charge;
     if (this.r.quick) p.t.safe = this.r.protection;
     if (this.r.size === 1) p.x = 0;
   }
-  extractTime(p: P) { return this.r.extract * (has(p, "extract") ? 0.6 : 1); }
+  extractTime(p: P) { if (this.r.core) return this.core.st === "live" ? this.r.defuse : this.r.plant; return this.r.extract * (has(p, "extract") ? 0.6 : 1); }
   inExit(p: P) { const e = exits[this.exit]; return dist(p, e) <= this.r.radius && Math.abs(p.y - e.y) < 2; }
   objective(p: P, dt: number) {
     if (!p.bag || p.team !== this.attack) return;
@@ -95,12 +99,14 @@ export class Game {
     const a = p.ttl > 0 ? p.buffer : "";
     p.ttl = Math.max(0, p.ttl - dt);
     if ((a === "D" || a === "B") && !p.cd[a] && t.lock <= 0.12 && !this.fx.some((f) => f.owner === p.id && f.kind.startsWith("cast"))) t.lock = 0;
+    if (t.rush && a !== "A") return;
     if (!a || t.lock || t.mute || t.air || t.dodge || t.block) return;
     if (a === "F") this.collect(p, this.r.pickup);
-    else if (p.cd[a] > 0) return;
+    else if (p.cd[a] > 0 || locked(this, p, a) || (t.seal && a !== "A" && a !== "B")) return;
     else if (a === "D") {
       if (has(p, "decoy")) add(this, p, "decoy", p, 0.6, 0.8);
       this.emit("dash", p);
+      if (p.a === 7) t.speed = Math.max(t.speed, 1.6);
       t.dodge = this.r.dodge; p.cd.D = this.r.dodgeCD;
       const v = dir(Math.hypot(i.x, i.z) > 0.1 ? angle({ x: 0, z: 0 }, i) : p.yaw);
       p.vx = v.x * this.r.dodgeSpeed; p.vz = v.z * this.r.dodgeSpeed;
@@ -109,11 +115,23 @@ export class Game {
     else cast(this, p, a);
     p.ttl = 0; p.buffer = "";
   }
+  /** 採買階段：可在閘門內自由走動佈防，不能攻擊 */
+  muster(inputs: Record<number, Input>, dt: number) {
+    for (const p of this.ps) {
+      const i = p.bot ? decide(this, p) : inputs[p.id] || empty(p.yaw);
+      if (!p.bot && i.buy != null) buy(this, p, i.buy);
+      for (const k of Object.keys(p.t) as (keyof typeof p.t)[]) p.t[k] = Math.max(0, p.t[k] - dt);
+      move(p, i, this.fx, this.r, dt);
+    }
+    if (this.time <= 0) { this.fx = this.fx.filter((f) => f.kind !== "gate"); this.time = this.r.duration; this.phase = "play"; this.emit("start", this.ps[0]); }
+  }
   step(inputs: Record<number, Input> = {}) {
     if (this.phase === "end") return;
+    useMap(this.r.map);
     const dt = 1 / this.r.hz;
     this.tick++; this.time -= dt;
     if (this.phase === "break") { if (this.time <= 0) { this.leg++; this.reset(); } return; }
+    if (this.phase === "prep" && this.r.core) return this.muster(inputs, dt);
     if (this.phase === "prep") {
       for (const p of this.ps) { const i = inputs[p.id]; if (i?.buy != null) this.purchase(p, i.buy); if (i) { p.yaw = i.yaw; p.pitch = i.pitch; } }
       if (this.time <= 0) {
@@ -122,8 +140,8 @@ export class Game {
       }
       return;
     }
-    if ((this.rotate -= dt) <= 0) { this.exit = (this.exit + 1 + Math.floor(this.rand() * 3)) % 4; this.rotate = this.r.rotate; this.emit("rotate", this.ps[0]); }
-    if ((this.spawn -= dt) <= 0) { this.addLoot(this.rand() < 0.3); this.spawn = this.r.lootEvery; }
+    if (!this.r.core && (this.rotate -= dt) <= 0) { this.exit = (this.exit + 1 + Math.floor(this.rand() * 3)) % 4; this.rotate = this.r.rotate; this.emit("rotate", this.ps[0]); }
+    if (!this.r.core && (this.spawn -= dt) <= 0) { this.addLoot(this.rand() < 0.3); this.spawn = this.r.lootEvery; }
     for (const m of this.packs) m.cd = Math.max(0, m.cd - dt);
     for (const p of this.ps) {
       if (p.dead) {
@@ -136,7 +154,10 @@ export class Game {
       for (const k of Object.keys(p.cd) as (keyof typeof p.cd)[]) p.cd[k] = Math.max(0, p.cd[k] - dt);
       if (!t.shield) p.shield = 0;
       if (!t.bleed) p.bleed = 0;
-      const i = p.bot ? decide(this, p) : inputs[p.id] || empty(p.yaw);
+      p.st.lone = p.a === 11 && !this.ps.some((q) => q !== p && !q.dead && q.team === p.team && dist(p, q) < 10) ? 1 : 0;
+      if (p.a === 12 && !t.combat && p.hp < p.max && Math.hypot(p.vx, p.vz) < 0.5) heal(this, p, 6 * dt);
+      let i = p.bot ? decide(this, p) : inputs[p.id] || empty(p.yaw);
+      if (this.r.core && interact(this, p, i, dt)) i = { ...i, x: 0, z: 0, act: undefined, jump: false };
       move(p, i, this.fx, this.r, dt);
       if (this.r.quick && !p.bot && !p.t.mute && !p.t.air && !p.t.dodge) this.collect(p, this.r.magnet);
       this.action(p, i, dt);
@@ -145,6 +166,7 @@ export class Game {
       for (const m of this.packs) if (!m.cd && p.hp < p.max && body(p, { ...m, y: m.y + 0.6 }) < 1.3) { heal(this, p, this.r.med); m.cd = this.r.medEvery; this.emit("med", p); }
     }
     update(this, dt);
+    if (this.r.core) return tickCore(this, dt);
     for (const p of this.ps) if (!p.dead) this.objective(p, dt);
     if (this.time <= 0 || (this.ps.some((p) => p.team === this.attack) && !this.ps.some((p) => p.team === this.attack && p.dead >= 0)) || (this.r.goal > 0 && this.scores[this.attack] >= this.r.goal)) {
       this.phase = this.leg + 1 >= this.r.rounds * 2 ? "end" : "break";

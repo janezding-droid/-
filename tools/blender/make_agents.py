@@ -1,4 +1,4 @@
-"""產生六位特務的 WorldModel（n.glb）與 ViewModel（n_fp.glb）。執行：python tools/blender/make_agents.py [特務編號...]"""
+"""產生十三位特務的 WorldModel（n.glb）與 ViewModel（n_fp.glb）。執行：python tools/blender/make_agents.py [特務編號...]"""
 import sys, os, math
 sys.path.insert(0, os.path.dirname(__file__))
 from kit import *
@@ -68,7 +68,7 @@ class Clip:
         a, b = k[i], k[i + 1]; u = EASE[b[5]](min(1, max(0, (t - a[0]) / max(1e-6, b[0] - a[0])))); pa, fa = s.right(a[1]); pb, fb = s.right(b[1]); wp, wf = pa + (pb - pa) * u, slerp(fa, fb, u)
         A_, B_ = s.left(a[2], wp, wf), s.left(b[2], wp, wf); bd = np.array(a[3]) + (np.array(b[3]) - a[3]) * u; x = {q: a[4].get(q, 0) + (b[4].get(q, 0) - a[4].get(q, 0)) * u for q in b[4]}
         return wp, wf, A_[0] + (B_[0] - A_[0]) * u, slerp(A_[1], B_[1], u), A_[2] + (B_[2] - A_[2]) * u, bd, x
-GRIPC = [.93, .93, .86, .86, .93, .93]
+GRIPC = [.93, .93, .86, .86, .93, .93, .9, .95, .93, .93, .95, .9, .92]; AMMO = (2, 3, 12)
 def arms_pose(rig, idx, s, D, P, L, T, org, Rch):
     """依關鍵影格解出雙臂。org／Rch：雙眼原點與胸腔旋轉（世界）。"""
     wp, wf, lp, lf, lc, bd, x = s; 
@@ -80,7 +80,7 @@ def arms_pose(rig, idx, s, D, P, L, T, org, Rch):
     for b, sg in (("w_limb_l", 1), ("w_limb_r", -1)):
         if b in rig.pos: L[b] = W0 @ rot((0, 1, 0), sg * x.get("limb", 0)) @ W0.T
     if "w_spin" in rig.pos: L["w_spin"] = W0 @ rot((1, 0, 0), x.get("spin", 0)) @ W0.T
-    if idx in (2, 3) and "w_ammo" in rig.pos: T["__ammo"] = max(.001, x.get("ammo", 1)); T["w_ammo"] = T.get("w_slide", 0) * (idx == 2) + 0.
+    if idx in AMMO and "w_ammo" in rig.pos: T["__ammo"] = max(.001, x.get("ammo", 1)); T["w_ammo"] = T.get("w_slide", 0) * (idx == 2) + 0.
 def upper(rig, idx, s, L, T, base_yaw=0.):
     """第三人稱軀幹：扭轉與前傾分配到三節脊椎，頭部反向維持視線"""
     tw, ln, sd, drop, step = s[5]; tw = -tw
@@ -113,7 +113,7 @@ def tp_pose(rig, idx, name, t, cl, idle):
     L, T = {}, {}; w = 0
     if name in DUR:
         ph = t / DUR[name]; k = name[-1]; hip, yaw, feet = gait(rig, k, ph); w = math.tau * ph; ln = {"F": 13, "B": -5, "L": 4, "R": 4}[k]; sd = {"L": -7, "R": 7}.get(k, 0); legs(rig, L, T, hip, yaw, feet, ln * .35, sd * .5 + 2.5 * math.sin(w))
-        s = list(idle.at(0)); s[5] = np.array((-(yaw * -1.) * 1. - (13 * math.cos(w) if k == "F" else 6 * math.sin(w)), ln * .9, sd, 0, 0)); b = np.array((.022 * math.sin(w), .018 * math.sin(2 * w), .03 * math.sin(w))); s[0] = s[0] + b; s[2] = s[2] + b * (1 if idx in (2, 3) else (-1.6, 1, -2.4)); upper(rig, idx, s, L, T)
+        s = list(idle.at(0)); s[5] = np.array((-(yaw * -1.) * 1. - (13 * math.cos(w) if k == "F" else 6 * math.sin(w)), ln * .9, sd, 0, 0)); b = np.array((.022 * math.sin(w), .018 * math.sin(2 * w), .03 * math.sin(w))); s[0] = s[0] + b; s[2] = s[2] + b * (1 if idx in (2, 3, 6, 8, 11) else (-1.6, 1, -2.4)); upper(rig, idx, s, L, T)
     elif name in ("Jump_Start", "Jump_Air", "Land"):
         a = rig.pos["foot_l"][1]; x = rig.pos["thigh_l"][0]; s = list(idle.at(0))
         if name == "Jump_Start": u = min(1, t / .16); hip = (0, -.17 * math.sin(math.pi * u) - .02, 0); f = {"l": ((x, a + .1 * u, .12), 20 * u, 6), "r": ((-x, a + .02 * u, -.16), 45 * u, -10)}; ln = 14 * (1 - u)
@@ -200,9 +200,9 @@ def make(i, fp):
     reset(); bpy.context.scene.render.fps = FPS; sp = A.SPEC[i]; h = A.human(i); wsk, info = WP.MAKE[i](sp["glow"]); k = Skin(not fp); extra = []
     if not fp:
         bk = h.fc[np.isin(h.bone, ("spine_03",)) & (h.fn[:, 2] < -.5), 2].min(); ny = h.head["neck_01"][1]
-        if i == 0:
+        if i in (0, 11):
             for tag, x in (("a", .06), ("b", -.06)): extra += [(f"cape_{tag}{j + 1}", "spine_03" if j == 0 else f"cape_{tag}{j}", (x, ny - .01 - .27 * j, bk - .05)) for j in range(3)]
-        if i == 5: cy = h.head["spine_03"][1]; extra = [("w_drone", "spine_03", (0, cy + .34, bk - .2))]
+        if i in (5, 9): cy = h.head["spine_03"][1]; extra = [("w_drone", "spine_03", (0, cy + .34, bk - .2))]
     rig = Rig(h, wsk, info, fp, extra); A.arms(k, h, i, True) if fp else A.body(k, h, i); k.merge(wsk, rig.W0, rig.w0)
     if not fp and i == 5: pass
     if fp:
@@ -227,5 +227,5 @@ def make(i, fp):
     export(os.path.join(RAW, f"{i}{'_fp' if fp else ''}.glb"), export_animation_mode="NLA_TRACKS", export_force_sampling=False, export_frame_range=False, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_def_bones=False, export_optimize_animation_size=True, export_skins=True, export_morph=False)
     if "--blend" in sys.argv: bpy.ops.wm.save_as_mainfile(filepath=os.path.join(RAW, f"{i}{'_fp' if fp else ''}.blend"))
 if __name__ == "__main__":
-    for i in [int(a) for a in sys.argv[1:] if a.isdigit()] or range(6):
+    for i in [int(a) for a in sys.argv[1:] if a.isdigit()] or range(13):
         for fp in (False, True): make(i, fp)

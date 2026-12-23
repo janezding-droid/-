@@ -95,3 +95,13 @@ dialog h3 { margin: 16px 0 6px; font-size: 16px; } dialog output { margin-left: 
   dialog { padding: 12px 18px; } dialog h2 { margin: 0 0 6px; font-size: 18px; } dialog.large { max-height: 97vh; }
   .stat { font-size: 12px; } .stat td, .stat th { padding: 2px 7px; } .big { font-size: 30px; } .sum b, .who2 b { font-size: 19px; } .sum, .who2 { gap: 6px 22px; }
 }
+/* 核心死鬥 */
+#heroes { grid-template-columns: repeat(7, 1fr); } #heroes button { padding: 7px 1px 6px; font-size: 14px; } #heroes small { font-size: 11px; }
+.pips { display: flex; gap: 3px; } .pips b { width: 27px; height: 27px; display: grid; place-items: center; background: #ffffff14; border-bottom: 2px solid var(--c); border-radius: 3px 3px 0 0; } .pips svg { font-size: 18px; color: var(--c); } .pips .out { opacity: .22; filter: grayscale(1); }
+.core #score { padding: 4px 10px; gap: 10px; } .core #score strong { min-width: 1.1em; text-align: center; } #score .live svg { font-size: 25px; animation: beat .7s infinite; } @keyframes beat { 50% { opacity: .35; } }
+.plate { font-style: normal; display: flex; align-items: center; gap: 3px; color: #9fd8ff; font-weight: 800; } .plate svg { font-size: 17px; }
+#draft.shop { width: min(860px, 88vw); bottom: 13%; } #draft.shop > div { grid-template-columns: repeat(5, 1fr); } #draft.shop em { font-style: normal; font-weight: 800; color: var(--gold); font-size: 14px; } #draft.shop .done em { color: var(--ally); }
+.tally svg { opacity: 1; } .ability.tally em { left: auto; right: 5px; top: 4px; font-size: 13px; } .ability.tally.cool svg { opacity: .3; } #controls .tally em { right: 0; top: -4px; font-size: calc(var(--u) * .26); background: #11151c; padding: 2px 5px; border-radius: 9px; }
+.core.touch [data-k="F"] { --x: 4.1; --y: .55; width: calc(var(--u) * 1.25) !important; height: calc(var(--u) * 1.25) !important; }
+@media (max-height: 480px) { #heroes button { padding: 3px 1px; font-size: 12px; gap: 0; } #heroes svg { font-size: 19px; } #heroes small { display: none; } .pips b { width: 19px; height: 19px; } .pips svg { font-size: 13px; } #draft.shop { bottom: 5%; width: 94vw; } #draft.shop button { min-height: 0; padding: 7px 5px; font-size: 12px; } #draft.shop button span { font-size: 11px; } #draft.shop svg { font-size: 24px; } }
+#draft:not([hidden])~#health{opacity:0}

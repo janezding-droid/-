@@ -49,4 +49,35 @@ k = Skin(); FZ = np.array([[1, 0, 0], [0, 0, -1.], [0, 1, 0]]); k.lathe([(.0, -.
 k = Skin(); k.torus(1, .03, "#c9a75f", METAL, "r", rot((1, 0, 0), 90), (0, 0, 0), 64, 8); k.torus(.8, .012, (1, 1, 1), GLOW, "r", rot((1, 0, 0), 90), (0, 0, 0), 64, 6)
 for t in range(12): a = t * math.pi / 6; d = np.array((math.cos(a), 0, math.sin(a))); k.block((.03 if t % 3 else .06, .03, .13), (1, 1, 1), GLOW, "r", frame((0, 1, 0), d), d * .9)
 node("P_Dial", k)
+# 核心死鬥的核心裝置：三足底座、懸浮能量柱與護環
+k = Skin()
+for t in range(3): a = t * math.tau / 3 + .5; d = np.array((math.cos(a), 0, math.sin(a))); k.plate([(.05, .02), (.3, 0), (.32, .05), (.16, .2), (.12, .52), (.05, .56)], .07, "#3a4250", PLATE, "r", np.column_stack([d, (0, 1, 0), np.cross(d, (0, 1, 0))]), bevel=.014, edge="#aeb9c8"); k.block((.02, .16, .03), (1, 1, 1), GLOW, "r", np.column_stack([np.cross(d, (0, 1, 0)), (0, 1, 0), d]), d * .165 + (0, .3, 0))
+k.lathe([(0, 0), (.13, 0), (.15, .05), (.1, .12), (.09, .5), (.13, .56), (.13, .6), (0, .62)], "#262c36", METAL, "r", 20); k.lathe([(0, .62), (.055, .66), (.07, .8), (.055, .94), (0, .99)], (1, 1, 1), GLOW, "r", 8); [k.torus(R, .013, "#c9973d", METAL, "r", rot((1, 0, 0), 90) @ rot((0, 1, 0), t), (0, .8, 0), 36, 7) for R, t in ((.15, 18), (.19, -22))]; node("P_Core", k)
+# 靈鷹：身、雙翼羽片、尾羽，光質半透
+k = Skin(); FZ2 = np.array([[1, 0, 0], [0, 0, -1.], [0, 1, 0]]); k.lathe([(0, -.34), (.05, -.26), (.085, -.05), (.07, .14), (.05, .22), (.055, .28), (0, .36)], "#6f8a4a", PLATE, "r", 12, FZ2); k.lathe([(.02, 0), (0, .09)], "#d9b45a", METAL, "r", 6, FZ2, (0, -.01, .33))
+for sx in (-1, 1):
+    k.lathe([(0, 0), (.013, .002)], (1, 1, 1), GLOW, "r", 8, np.column_stack([(0, 0, 1), (sx, 0, 0), (0, 1, 0)]), (sx * .046, .02, .27))
+    for j in range(9): t = j / 8; o = np.array((sx * (.06 + .62 * t), .05 + .12 * math.sin(t * 2.4), .1 - .12 * t * t)); d = unit((sx * (.25 + .75 * t), .02, -1.1 + .55 * t)); k.plate([(-.035, 0), (.035, 0), (.045, .2), (0, .36 + .1 * math.sin(t * 3)), (-.04, .2)], .012, ["#6f8a4a", "#d9cfa8"][j % 2], CLOTH, "r", frame(d, (0, 1, 0)), o, bevel=.005, edge="#f2ecc8"); (k.plate([(-.005, .03), (.005, .03), (.004, .3), (-.004, .3)], .018, (1, 1, 1), GLOW, "r", frame(d, (0, 1, 0)), o, bevel=.001) if j % 2 == 0 else None)
+for j in range(5): k.plate([(-.03, 0), (.03, 0), (.04, .2), (0, .26), (-.04, .2)], .01, "#d9cfa8", CLOTH, "r", frame(unit(((j - 2) * .22, 0, -1)), (0, 1, 0)), (0, .02, -.28), bevel=.004, edge="#6f8a4a")
+node("P_Hawk", k)
+# 靈狼：奔跑伸展姿態
+k = Skin(); body_ = [(-.62, .62, .1, .13), (-.45, .68, .15, .19), (-.1, .66, .15, .2), (.25, .72, .19, .27), (.45, .84, .14, .19), (.62, .98, .12, .14), (.78, 1.0, .115, .12), (.92, .95, .07, .07), (1.08, .92, .045, .045)]
+k.loft([[(w * math.cos(a), y + hh * math.sin(a), z) for a in np.linspace(0, math.tau, 14, False)] for z, y, w, hh in body_], "#97a3b6", PLATE, "r")
+for sx in (-1, 1):
+    k.plate([(-.03, 0), (.03, 0), (.0, .16)], .03, "#cfd6e0", PLATE, "r", None, (sx * .07, 1.07, .68), bevel=.008); k.lathe([(0, 0), (.018, .002)], (1, 1, 1), GLOW, "r", 8, np.column_stack([(0, 0, 1), (sx, 0, 0), (0, 1, 0)]), (sx * .1, 1.03, .84))
+    for P in ([(sx * .13, .66, .32), (sx * .14, .42, .5), (sx * .13, .16, .74), (sx * .13, .1, .84)], [(sx * .12, .66, -.45), (sx * .14, .44, -.6), (sx * .13, .3, -.86), (sx * .13, .12, -1.0)]): k.tube(P, [.085, .06, .035, .045], "#8892a3", PLATE, "r", 8); k.tube([np.array(q) + (sx * .05, .02, 0) for q in P[:3]], .012, (1, 1, 1), GLOW, "r", 5)
+q_ = np.random.default_rng(6)
+for j in range(46): t = q_.uniform(0, 1); a = q_.uniform(.3, 2.84); o = np.array((.2 * math.cos(a), .72 + .22 * t + .26 * math.sin(a), .1 + .55 * t)); k.lathe([(.035, 0), (.02, .09), (0, .2)], ["#eef1f6", "#cfd6e0", "#6f7a8c"][j % 3], CLOTH, "r", 4, frame(unit((math.cos(a), .5 * math.sin(a), -1.3)), (0, 1, .1)), o)
+k.tube([(0, .68, -.6), (0, .8, -.85), (0, .82, -1.1), (0, .74, -1.32)], [.05, .085, .07, .01], "#cfd6e0", CLOTH, "r", 8); k.tube([(0, .97, .5), (0, .9, .2), (0, .87, -.2), (0, .86, -.5)], .02, (1, 1, 1), GLOW, "r", 5); node("P_Wolf", k)
+k = Skin(); k.plate([(-.02, -.34), (.02, -.34), (.07, -.1), (.06, .22), (0, .46), (-.05, .18), (-.05, -.1)], .02, "#6f8a4a", PLATE, "r", FZ2, bevel=.012, edge="#f2ecc8"); k.plate([(-.008, -.36), (.008, -.36), (.006, .4), (-.006, .4)], .03, (1, 1, 1), GLOW, "r", FZ2, bevel=.002); node("P_Feather", k)
+k = Skin(); k.plate([(-.09, -.26), (.09, -.26), (.09, .22), (0, .27), (-.09, .22)], .008, "#f0e2a8", CLOTH, "r", None, bevel=.004, edge="#b5336a"); [k.block((w, .02, .014), (1, 1, 1), GLOW, "r", None, (0, y, 0)) for w, y in ((.12, .15), (.08, .09), (.12, .03), (.06, -.12), (.11, -.18))]; k.block((.018, .36, .014), (1, 1, 1), GLOW, "r", None, (0, -.01, 0)); node("P_Talisman", k)
+for j in range(2):
+    k = Skin(); q_ = np.random.default_rng(12 + j)
+    for t in range(6): a = t * math.tau / 6 + q_.uniform(-.3, .3); h_ = q_.uniform(1.3, 2.3) * (1.15 if t == 0 else .85); P = [np.array((math.cos(a) * (.42 * (1 - u) + .12 * math.sin(u * 7 + t)), -.3 + h_ * u, math.sin(a) * (.42 * (1 - u) + .12 * math.cos(u * 6 + t)))) for u in np.linspace(0, 1, 9)]; k.tube(P, [.12 * (1 - u) ** .8 + .008 for u in np.linspace(0, 1, 9)], ["#6d5232", "#8a6a42", "#4f6b3a"][t % 3], PLATE, "r", 7); k.tube([p + (0, .0, .0) + unit((p[0], 0, p[2] + 1e-3)) * .085 * (1 - i / 9) for i, p in enumerate(P[:7])], .012, (1, 1, 1), GLOW, "r", 4)
+    node(f"P_Root{j}", k)
+k = Skin(); k.tube([(0, 0, z) for z in np.linspace(-.75, .45, 8)], .016, "#7a5a34", PLATE, "r", 7); k.plate([(-.012, .44), (.012, .44), (.05, .56), (0, .8), (-.05, .56)], .018, "#dfe9df", METAL, "r", FZ2, bevel=.012, edge="#ffffff"); k.plate([(-.004, .48), (.004, .48), (0, .72)], .024, (1, 1, 1), GLOW, "r", FZ2, bevel=.001); [k.plate([(.012, -.74), (.07, -.78), (.06, -.6), (.012, -.54)], .008, "#44734f", CLOTH, "r", rot((0, 0, 1), t * 120) @ np.column_stack([(1, 0, 0), (0, 0, 1), (0, -1, 0)]), bevel=.003) for t in range(3)]; node("P_Javelin", k)
+# 浪頭：捲曲水牆
+k = Skin(); 
+def wave(u, v): a = v * 2.5; R_ = .55 + .12 * math.cos(u * 1.4); return np.array((u, 1.0 - .95 * math.cos(a) * (.7 + .3 * v), -.55 * math.sin(a) * R_ * 1.6 + 1.25 * v ** 2 * .7)) * (1, 1 - .16 * u * u, 1)
+k.patch(wave, -1, 1, 0, 1, 14, 12, .05, "#4c86c8", PLATE, "r", edge="#e8f4ff"); [k.tube([wave(u, v) + (0, .03, .05) for v in np.linspace(.15, .98, 9)], [.012 + .014 * v for v in np.linspace(0, 1, 9)], (1, 1, 1), GLOW, "r", 5) for u in (-.8, -.45, -.1, .28, .62, .9)]; k.tube([wave(u, 1) + (0, .02 * math.sin(u * 17), .04) for u in np.linspace(-1, 1, 22)], .04, (1, 1, 1), GLOW, "r", 6); node("P_Wave", k)
 export(os.path.join(RAW, "props.glb"), export_vertex_color="ACTIVE", export_all_vertex_colors=False)

@@ -1,4 +1,4 @@
-"""六位特務：體型、裝甲、頭盔與輪廓配件。"""
+"""特務共用骨幹與前六位的外觀；第七位起的外觀在 roster.py。"""
 from kit import *
 SPEC = [
     dict(name="右鋭", sex="female", muscle=.55, weight=-.35, tall=1.74, glow="#ff2f4d", main="#d9d5d2", accent="#b3262f", suit="#3a3139", trim="#e8b9a8"),
@@ -16,6 +16,7 @@ HEAD = [
     [(0, .6, .74, .5, 0), (.12, .8, .95, .78, 0), (.3, .98, 1.08, 1.02, 0), (.55, 1.1, 1.08, 1.16, 0), (.8, 1.02, 1., 1.14, 0), (.98, .74, .74, .92, 0), (1.12, .4, .42, .6, -.02), (1.24, .04, .04, .12, -.05)],
     [(0, .66, .8, .56, 0), (.14, .88, 1., .84, 0), (.35, 1.05, 1.1, 1.05, 0), (.6, 1.14, 1.12, 1.16, 0), (.8, 1.06, 1.02, 1.1, 0), (.95, .8, .76, .86, 0), (1.05, .4, .38, .46, 0), (1.08, .04, .04, .04, 0)],
 ]
+BIG = (1, 3, 6)
 def human(i):
     s = SPEC[i]; ex = [("hands/l-hand-scale-incr", .5), ("hands/r-hand-scale-incr", .5), ("hands/l-hand-fingers-diameter-incr", .7), ("hands/r-hand-fingers-diameter-incr", .7)]
     return Human(s["sex"], s["muscle"], s["weight"], extra=ex, tall=s["tall"])
@@ -24,7 +25,7 @@ def arms(k, h, i, fp=False):
     s = SPEC[i]; b, t, n = h.bone, h.ft, h.fn
     arm = [f"{p}_{q}" for q in "lr" for p in ("upperarm", "lowerarm", "hand", "clavicle")]; fin = np.array([x[:5] in ("index", "middl", "ring_", "pinky", "thumb") for x in b])
     k.suit(h, np.isin(b, arm[:3] + arm[4:7]) | fin, tuple(min(1, c * 2.6 + .03) for c in srgb(s["suit"]))) if fp else None
-    thick = [.008, .017, .01, .02, .008, .009][i]
+    thick = [.008, .017, .01, .02, .008, .009, .018, .008, .012, .009, .008, .011, .011][i]
     for q in "lr":
         sg = 1 if q == "l" else -1; L, U, H = b == "lowerarm_" + q, b == "upperarm_" + q, b == "hand_" + q
         hd, tl = h.head["lowerarm_" + q], h.tail["lowerarm_" + q]; ax = unit(tl - hd); up = unit(np.cross(ax, np.cross((0, 1, .25), ax))); face = n @ up
@@ -36,14 +37,14 @@ def arms(k, h, i, fp=False):
         # 護臂能量條與肘節
         M = frame(ax, up); rad = np.abs((h.fc[L & (t > .5) & (t < .7)] - hd) @ up).max(); 
         for o in ((-.012, 0, .012) if i % 2 else (0,)): k.block((.007, .085, .008), (1, 1, 1), GLOW, "lowerarm_" + q, M, hd + ax * .15 + up * (rad + thick * 2 + .013) + M[:, 0] * o)
-        if i in (1, 3):
-            for a in (.36, .86): c = hd + (tl - hd) * a; r = np.median(np.linalg.norm(np.cross(h.fc[L & (abs(t - a) < .06)] - hd, ax), axis=1)); k.torus(r + thick + .008, .011, s["trim"] if i == 1 else "#3d3a37", METAL, "lowerarm_" + q, np.column_stack([M[:, 0], M[:, 2], -ax]), c, 26, 6)
+        if i in BIG:
+            for a in (.36, .86): c = hd + (tl - hd) * a; r = np.median(np.linalg.norm(np.cross(h.fc[L & (abs(t - a) < .06)] - hd, ax), axis=1)); k.torus(r + thick + .008, .011, s["trim"] if i != 3 else "#3d3a37", METAL, "lowerarm_" + q, np.column_stack([M[:, 0], M[:, 2], -ax]), c, 26, 6)
         if i == 0: k.plate([(-.012, .02), (.014, -.02), (.05, .13), (.012, .17), (-.01, .12)], .009, s["accent"], PLATE, "lowerarm_" + q, np.column_stack([up, -ax, -np.cross(up, ax)]), hd + ax * .1 + up * (rad + .008), bevel=.004, edge=s["trim"])
         if i == 2: k.block((.045, .1, .022), "#242c35", METAL, "lowerarm_" + q, M, hd + ax * .13 + up * (rad + .024) + M[:, 0] * .0); k.block((.03, .06, .004), (1, 1, 1), GLOW, "lowerarm_" + q, M, hd + ax * .13 + up * (rad + .037))
         if i == 4: k.patch(lambda u, v, hd=hd, ax=ax, M=M, rad=rad: hd + ax * (.1 + .17 * v) + (M[:, 0] * math.sin(u) + M[:, 2] * math.cos(u)) * (rad * 1.05 + .012 + .05 * v ** 2), 0, math.tau, 0, 1, 20, 5, .004, s["main"], CLOTH, "lowerarm_" + q, edge=s["accent"], wrap=True)
         if i == 5: k.torus(.062, .006, (1, 1, 1), GLOW, "lowerarm_" + q, np.column_stack([M[:, 0], M[:, 2], -ax]), hd + ax * .21, 26, 6)
 def body(k, h, i):
-    s = SPEC[i]; b, t, n, c = h.bone, h.ft, h.fn, h.fc; main, acc, trim, suit = s["main"], s["accent"], s["trim"], s["suit"]; J, T = h.head, h.tail; big = i in (1, 3); th = [.012, .026, .014, .03, .01, .012][i]
+    s = SPEC[i]; b, t, n, c = h.bone, h.ft, h.fn, h.fc; main, acc, trim, suit = s["main"], s["accent"], s["trim"], s["suit"]; J, T = h.head, h.tail; big = i in BIG; th = [.012, .026, .014, .03, .01, .012, .027, .011, .018, .013, .01, .016, .015][i]
     skip = ("head", "foot_l", "foot_r", "ball_l", "ball_r"); k.suit(h, ~np.isin(b, skip), suit); arms(k, h, i)
     sp = np.isin(b, ("spine_03", "clavicle_l", "clavicle_r")); y = c[:, 1]; cy = J["spine_03"][1]; ny = J["neck_01"][1]
     k.shell(h, sp & (y > cy + .02) & (y < ny + .005), th, main, trim=acc, smooth=8, bone="spine_03")
@@ -59,8 +60,8 @@ def body(k, h, i):
     k.block((.07, .055, .03), trim, METAL, "pelvis", None, (0, by, pz[1] + .024)); [k.block((.055, .07, .035), acc, PLATE, "pelvis", rot((0, 1, 0), a), (x * pw * 1.12, by - .045, z)) for x, z, a in ((1, .03, 80), (-1, .03, -80), (.72, -.09, 145), (-.72, -.09, -145))]
     for q in "lr":
         sg = 1 if q == "l" else -1; TH, CA = b == "thigh_" + q, b == "calf_" + q
-        if i != 4: k.shell(h, TH & (t > .2) & (t < .74) & ((n[:, 2] > -.1) | (n[:, 0] * sg > .3)), th * .8, main, trim=acc, smooth=6, bone=None)
-        if i in (0, 1, 3): k.shell(h, TH & (t > .3) & (t < .62) & (n[:, 2] > .55), .009, acc, trim=trim, smooth=6, off=th * .8 + .006)
+        if i not in (4, 10): k.shell(h, TH & (t > .2) & (t < .74) & ((n[:, 2] > -.1) | (n[:, 0] * sg > .3)), th * .8, main, trim=acc, smooth=6, bone=None)
+        if i in (0, 1, 3, 6, 8, 11): k.shell(h, TH & (t > .3) & (t < .62) & (n[:, 2] > .55), .009, acc, trim=trim, smooth=6, off=th * .8 + .006)
         k.shell(h, CA & (t > .16) & (t < .86), th * .8, main, trim=acc, smooth=6); k.shell(h, CA & (t > .24) & (t < .78) & (n[:, 2] > .45), .01, acc, trim=trim, smooth=6, off=th * .8 + .005)
         kn = J["calf_" + q]; kz = c[(CA & (t < .12)) | (TH & (t > .9)), 2].max(); R = .062 + .014 * big
         k.patch(lambda u, v: np.array((kn[0] + R * math.sin(u) * math.cos(v), kn[1] + R * 1.15 * math.sin(v), kz - R * .55 + R * math.cos(u) * math.cos(v))), -1.25, 1.25, -1.1, 1.2, 8, 6, .01, main, PLATE, {"calf_" + q: .55, "thigh_" + q: .45}, .0, edge=trim)
@@ -73,8 +74,8 @@ def body(k, h, i):
         v = [(x, yy, z) for yy in (.0, .026) for x, z in outl]; m = len(outl); k.add(v, [[p, (p + 1) % m, m + (p + 1) % m, m + p][::-1] for p in range(m)] + [list(range(m, 2 * m))[::-1], list(range(m))], "#1c1d21", DARK, [{"ball_" + q: 1.} if z > bz[2] else {"foot_" + q: 1.} for _ in (0, 1) for x, z in outl])
         k.block((w * 1.5, .035, .05), acc, PLATE, "foot_" + q, rot((1, 0, 0), 28), (a[0], .118 * (1 + .18 * big), a[2] + .062))
         # 肩甲
-        sh = J["upperarm_" + q]; sc = [(.085, .8, .02), (.17, .95, .05), (.09, .85, .02), (.15, .8, .035), (.1, .7, .02), (.085, .75, .02)][i]; r = sc[0]; wt = {"upperarm_" + q: .6, "clavicle_" + q: .4}
-        for j in range({1: 3, 3: 2}.get(i, 2)):
+        sh = J["upperarm_" + q]; sc = [(.085, .8, .02), (.17, .95, .05), (.09, .85, .02), (.15, .8, .035), (.1, .7, .02), (.085, .75, .02), (.16, .9, .045), (.095, .8, .02), (.13, .9, .03), (.105, .9, .03), (.08, .7, .015), (.12, .85, .025), (.11, .8, .025)][i]; r = sc[0]; wt = {"upperarm_" + q: .6, "clavicle_" + q: .4}
+        for j in range({1: 3, 8: 3}.get(i, 2)):
             o = np.array((sg * (.012 + .03 * j), sc[2] - .045 * j, 0)); rr = r * (1 - .1 * j)
             k.patch(lambda u, v, o=o, rr=rr: sh + o + rr * np.array((sg * math.sin(v) * (.35 + .65 * abs(math.cos(u * .9))), math.cos(v) * sc[1], math.sin(u) * math.sin(v) * 1.05)), -1.45 * sg, 1.45 * sg, .06, 1.5, 12, 7, .014 + .008 * big, main if j % 2 == 0 else acc, PLATE, wt, edge=trim)
         if big: k.torus(r * .8, .008, (1, 1, 1), GLOW, wt, np.column_stack([(0, 0, 1), (0, 1, 0), (-1, 0, 0)]) @ np.eye(3), sh + (sg * (r * .55), .02, 0), 24, 6, a0=.2, a1=math.pi - .2)
@@ -82,6 +83,7 @@ def body(k, h, i):
     H = Helm(h, HEAD[i], 2.5 if big else 2.2); hb = "head"; k.patch(H, -math.pi, math.pi, .0, float(H.sec[-1, 0]), 36, 18, .004, main if i != 4 else suit, PLATE, hb, wrap=True, back=False); nk = J["neck_01"]
     k.loft([[(x, yy, z) for x, z in superring(nk[0], (nk[2] + J["head"][2]) / 2 - .01, rr, rr, rr, 20, 2)] for yy, rr in ((ny - .02, .082 + .02 * big), (ny + .035, .07 + .02 * big), (H.y0 + .03, .066 + .02 * big))], "#24262c", SUIT, ["spine_03", "neck_01", "head"], False)
     visor = lambda a0, a1, y0, y1, nu=14, nv=2, off=.006, m=GLOW, col=(1, 1, 1), th_=.005: k.patch(H, a0, a1, y0, y1, nu, nv, th_, col, m, hb, off=off)
+    if i > 5: import roster; return roster.dress(k, h, i, H, s, dict(J=J, cy=cy, ny=ny, nk=nk, front=front, back=back, by=by, pz=pz, visor=visor))
     if i == 0:   # 斜切面罩、後掠刃翼、長圍巾
         visor(-1.12, 1.12, .3, .66, 16, 5, .004, DARK, "#15161b"); 
         for sg in (-1, 1):
@@ -124,6 +126,8 @@ def body(k, h, i):
         for a in (90, 210, 330): a = math.radians(a + 0); d = np.array((math.cos(a), math.sin(a), 0)); k.plate([(-.03, .02), (.03, .02), (.055, .14), (0, .25), (-.055, .14)], .018, main, PLATE, "w_drone", frame(d, (0, 0, 1)), np.array((0, cy + .34, q - .2)) + d * .07, bevel=.01, edge=acc); k.plate([(-.008, .05), (.008, .05), (.008, .17), (-.008, .17)], .024, (1, 1, 1), GLOW, "w_drone", frame(d, (0, 0, 1)), np.array((0, cy + .34, q - .2)) + d * .07, bevel=.002)
         skirt(k, h, .34, [(.55, 1.55), (1.62, 3.05), (-1.55, -.55), (-3.05, -1.62)], acc, CLOTH, .007, main, .1)
         k.patch(lambda u, v: np.array((.03 + math.sin(u) * (.1 + .16 * v), ny + .02 - .3 * v ** 1.2, nk[2] - .01 + math.cos(u) * (.1 + .1 * v))), -.25, 2.9, 1, 0, 16, 6, .006, acc, CLOTH, lambda u, v: {"spine_03": 1 - .45 * v, "upperarm_l": .45 * v}, edge=trim)
+import roster as _r
+SPEC += _r.SPEC; HEAD += _r.HEAD
 def FZ_(): return np.array([[1, 0, 0], [0, 0, -1.], [0, 1, 0]])
 def skirt(k, h, length, spans, col, mat, thick, edge, flare):
     """腰甲／長袍：權重由骨盆漸變到左右大腿與小腿，跟隨步伐擺動"""

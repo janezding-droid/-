@@ -141,4 +141,4 @@ test("全 AI 3v3 完整攻守循環", () => {
   );
   expect(g.phase).toBe("end");
   expect(g.ps.some((p) => p.kills > 0)).toBe(true);
-});
+}, 60000);

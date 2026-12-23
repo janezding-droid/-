@@ -14,3 +14,7 @@
 ## 換成手工模型
 
 把同名 .glb 放進 tools/raw 再打包即可。需保留：骨骼名稱（pelvis、spine_01–03、thigh_l…）、NLA 動畫名稱、掛點 `FP_Weapon_Base/Tip`、`FP_Muzzle`、`FP_LeftHand_VFX`、`FP_RightHand_VFX`、`Weapon_Base/Tip`、`Muzzle_Socket`、`VFX_Chest`、`VFX_Root`。打包腳本會比對骨骼、動畫、掛點，缺漏即中止。角色面向 Blender 的 −Y。
+
+## 示範影片
+
+`tools/film` 以固定種子重播一段衛亭一穿五並逐格錄影：clutch.ts 搜尋回合，record.mjs 錄畫面，audio.mjs 離線混音。先用 esbuild 把 entry.ts 打包成 /tmp/setup.js，並開啟 vite preview（5180 埠）。

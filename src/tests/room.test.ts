@@ -7,6 +7,7 @@ import {
 } from "firebase/database";
 import { connect, Room } from "../net/room";
 import { rules } from "../config/rules";
+import { coreRules, formats } from "../config/core";
 import { empty } from "../core/model";
 import { Game } from "../core/game";
 import { pack, unpack } from "../net/room";
@@ -93,6 +94,20 @@ test.skipIf(!process.env.TEST_RTDB)(
   20000,
 );
 
+test.skipIf(!process.env.TEST_RTDB)("RTDB 核心死鬥：新特務、場地與經濟同步", async () => {
+  const clients = ["core-a", "core-b"].map((uid) => { const app = initializeApp({ projectId: "demo-vault", databaseURL: "https://demo-vault.firebaseio.com" }, uid), db = getDatabase(app); connectDatabaseEmulator(db, "127.0.0.1", 9011, { mockUserToken: { sub: uid, user_id: uid } }); return { db, uid }; });
+  let host: Room | undefined, guest: Room | undefined, code = "", launch = () => {}, count = 0; const r = { ...rules, ...coreRules, ...formats.core6, size: 2, prep: 1 };
+  try {
+    await connect({}, "", 12, r, (m, _, go) => { code = m.split(" ")[1]; count = Number(m.split(" ")[3]); launch = go; }, (x) => (host = x), { name: "甲", rating: 1000 }, clients[0]);
+    await vi.waitFor(() => expect(code).toHaveLength(7));
+    await connect({}, code, 7, rules, () => {}, (x) => (guest = x), { name: "乙", rating: 1000 }, clients[1]);
+    await vi.waitFor(() => expect(count).toBe(2)); launch(); await vi.waitFor(() => expect(host).toBeTruthy());
+    for (let i = 0; i < 80; i++) host!.step(empty());
+    await vi.waitFor(() => expect(guest?.game.tick).toBeGreaterThan(59));
+    expect(guest!.game.r).toMatchObject({ core: true, map: "forge", swap: 5, win: 6 }); expect(guest!.game.ps.slice(0, 2).map((p) => p.a)).toEqual([12, 7]); expect(guest!.game.core.st).toBe("carry"); expect(guest!.game.ps[1].gold).toBe(host!.game.ps[1].gold);
+    for (let i = 0; i < 4; i++) guest!.step({ ...empty(), use: true }); await vi.waitFor(() => expect(host!.pending[1]?.use).toBe(true));
+  } finally { for (const { db } of clients) { goOffline(db); await deleteApp(db.app); } }
+}, 30000);
 test("快照往返後 3D 狀態一致，120 ms 延遲下跳躍與上坡預測不拉扯", () => {
   const make = () => { const g = new Game({ ...rules, size: 1, bots: 0, prep: 0.1 }, [0, 5]); return g; };
   const host = new Room(make(), true, 0), guest = new Room(make(), false, 1);

@@ -1,17 +1,19 @@
-import { Box, ramps, solids, V, limit } from "../config/maps";
+import { Box, onMap, ramps, solids, V, limit } from "../config/maps";
 import type { Effect } from "./model";
 /** 三維碰撞：軸對齊方體與斜面柱。所有高度、視線、彈道都由同一份資料判定。 */
 export const TALL = 1.78, RADIUS = 0.42, STEP = 0.5;
-const all: Box[] = [...solids, ...ramps], CELL = 4, W = 28, grid: Box[][] = Array.from({ length: W * W }, () => []);
+const CELL = 4, W = 28; let all: Box[] = [], grid: Box[][] = [];
 const cell = (v: number) => Math.max(0, Math.min(W - 1, Math.floor((v + 56) / CELL)));
-for (const b of all)
-  for (let i = cell(b.x - b.w - 1); i <= cell(b.x + b.w + 1); i++)
+onMap(() => {
+  all = [...solids, ...ramps]; grid = Array.from({ length: W * W }, () => []);
+  for (const b of all) for (let i = cell(b.x - b.w - 1); i <= cell(b.x + b.w + 1); i++)
     for (let j = cell(b.z - b.h - 1); j <= cell(b.z + b.h + 1); j++) grid[i * W + j].push(b);
+});
 const none: Box[] = [];
 /** 臨時地形（岩障）轉為碰撞方體 */
 export const extra = (fx: Effect[]): Box[] => {
   let out = none;
-  for (const e of fx) if (e.kind === "wall" && e.life > 0) (out === none ? (out = []) : out).push({ x: e.x, z: e.z, w: 0.6, h: 0.6, b: e.y - 0.4, t: e.y + 2.3 });
+  for (const e of fx) if ((e.kind === "wall" || e.kind === "gate") && e.life > 0) (out === none ? (out = []) : out).push(e.kind === "wall" ? { x: e.x, z: e.z, w: 0.6, h: 0.6, b: e.y - 0.4, t: e.y + 2.3 } : { x: e.x, z: e.z, w: e.r, h: e.vy, b: -1, t: 9 });
   return out;
 };
 const cap = (v: number, m: number) => Math.max(-m, Math.min(m, v));
@@ -76,9 +78,19 @@ export function clear(a: V, b: V, fx: Effect[] = []) {
   const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, l = Math.hypot(x, y, z);
   return l < 0.05 || !ray(a, { x: x / l, y: y / l, z: z / l }, l - 0.02, fx).hit;
 }
+/** 視線是否穿過羽障煙幕 */
+export function fogged(a: V, b: V, fx: Effect[]) {
+  for (const f of fx) {
+    if (f.kind !== "smoke" || f.wait > 0) continue;
+    const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, l = x * x + y * y + z * z || 1, c = { x: f.x, y: f.y + 1.3, z: f.z }, u = Math.max(0, Math.min(1, ((c.x - a.x) * x + (c.y - a.y) * y + (c.z - a.z) * z) / l));
+    if (Math.hypot(a.x + x * u - c.x, a.y + y * u - c.y, a.z + z * u - c.z) < f.r * 0.88) return true;
+  }
+  return false;
+}
 /** 角色之間的視線：胸口或頭部任一可見即可 */
 export const sight = (a: V, b: V, fx: Effect[] = []) => {
   const o = { x: a.x, y: a.y + 1.55, z: a.z };
+  if (fogged(o, { x: b.x, y: b.y + 1.2, z: b.z }, fx)) return false;
   return clear(o, { x: b.x, y: b.y + 1.05, z: b.z }, fx) || clear(o, { x: b.x, y: b.y + 1.62, z: b.z }, fx);
 };
 /** 腳下材質，供腳步聲選擇 */

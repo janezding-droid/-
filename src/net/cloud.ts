@@ -25,12 +25,12 @@ export async function publish(p: Profile, l?: Link) { const { db, uid } = l ?? (
 /** 全服英雄勝率：每場由房主或單機玩家累加一次 */
 export async function countHeroes(g: Game, l?: Link) {
   const { db } = l ?? (await limit(online())), u: Record<string, object> = {}, size = g.r.size;
-  for (const [a, r] of Object.entries(heroRows(g))) for (const [k, v] of Object.entries(r)) u[`${size}v/${a}/${k}`] = increment(v);
+  for (const [a, r] of Object.entries(heroRows(g))) for (const [k, v] of Object.entries(r)) u[`${size}${g.r.core ? "c" : "v"}/${a}/${k}`] = increment(v);
   if (Object.keys(u).length) await limit(update(ref(db, `${ROOT}/heroes/${SEASON}`), u));
 }
 export async function ranking(l?: Link): Promise<{ uid: string; rows: Row[] }> {
   const { db, uid } = l ?? (await limit(online())), s = await limit(get(query(ref(db, `${ROOT}/players`), orderByChild("rating"), limitToLast(100)))), rows: Row[] = [], n = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
-  s.forEach((c) => { const v = c.val(); rows.push({ uid: c.key!, name: clean(String(v?.name ?? "")), rating: n(v?.rating), xp: n(v?.xp), ov: n(v?.ov), ab: Array.isArray(v?.ab) ? v.ab.map((x: unknown) => n(x, 50)).slice(0, 6) : [], fav: Math.max(0, Math.min(5, n(v?.fav))), ts: n(v?.ts), all: Object.fromEntries(Object.entries(blank()).map(([k]) => [k, n(v?.all?.[k])])) as Sum }); });
+  s.forEach((c) => { const v = c.val(); rows.push({ uid: c.key!, name: clean(String(v?.name ?? "")), rating: n(v?.rating), xp: n(v?.xp), ov: n(v?.ov), ab: Array.isArray(v?.ab) ? v.ab.map((x: unknown) => n(x, 50)).slice(0, 6) : [], fav: Math.max(0, Math.min(12, n(v?.fav))), ts: n(v?.ts), all: Object.fromEntries(Object.entries(blank()).map(([k]) => [k, n(v?.all?.[k])])) as Sum }); });
   return { uid, rows: rows.sort((a, b) => b.rating - a.rating) };
 }
 export async function heroes(l?: Link): Promise<Record<string, Record<string, HeroRow>>> {
