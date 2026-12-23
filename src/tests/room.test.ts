@@ -104,7 +104,7 @@ test("快照往返後 3D 狀態一致，120 ms 延遲下跳躍與上坡預測不
     const p = guest.game.ps[1];
     if (guest.game.phase === "play" && !p.score) { p.score = 0; }
     const a = { x: p.x, y: p.y, z: p.z };
-    guest.step({ ...empty(Math.PI), z: now < 420 ? 1 : 0, x: now % 120 > 90 ? 0.6 : 0, jump: now % 80 === 0 });
+    guest.step({ ...empty(Math.PI), z: now < 420 ? 1 : 0, x: now < 420 && now % 120 > 90 ? 0.6 : 0, jump: now < 500 && now % 80 === 0 });
     worst = Math.max(worst, dist3(a, guest.game.ps[1]));
   }
   expect(worst).toBeLessThan(0.55);

@@ -14,6 +14,7 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 def srgb(h):
+    if not isinstance(h, str): return tuple(h)
     h = h.lstrip("#"); h = "".join(q * 2 for q in h) if len(h) == 3 else h
     c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     return tuple(v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in c)
