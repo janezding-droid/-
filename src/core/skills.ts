@@ -30,6 +30,7 @@ export function cast(g: Game, p: P, k: "A" | "Q" | "E" | "R") {
     return;
   }
   const s = agents[p.a].skills[k];
+  p.st.cast["QER".indexOf(k)]++;
   p.cd[k] = s.cd;
   t.lock = s.wind + 0.12;
   p.anim = { Q: "Skill_Q", E: "Skill_E", R: "Ult_Cast" }[k];
@@ -45,6 +46,7 @@ function release(g: Game, p: P, f: Effect) {
   const field = (kind: string, v: V, r: number, t: number, d = n, block = b) => add(g, p, kind, v, r, t, d, block, 0, y, 0, u);
   const ground = (v: V) => ({ ...v, y: floorAt(v.x, v.z, p.y + 0.3, g.fx, 0.5) });
   if (k === "A") {
+    p.st.shot++;
     const w = gait[p.a], kind = "basic";
     if (!w.speed) field(kind, p, w.range, 0.12).stage = f.stage;
     else { const e = bolt(kind, w.r, w.speed, w.range); e.stage = f.stage; if (p.a === 3) e.vy = 2.2; }
@@ -200,11 +202,11 @@ export function update(g: Game, dt: number) {
       if (q.dead || !within(f, q, k === "void" ? 5 : k === "basic" ? 3 : 2.6)) continue;
       const ally = q.team === p.team;
       if (k === "flag") {
-        if (ally) { if (pulse) heal(g, q, 20); q.t.buff = 0.15; } else q.t.weak = 0.15;
+        if (ally) { if (pulse) heal(g, q, 20, p); q.t.buff = 0.15; } else q.t.weak = 0.15;
         continue;
       }
       if (k === "stasis") {
-        if (f.life <= 0) { if (ally) heal(g, q, f.damage * 0.55); else hit(g, p, q, f.damage * 0.7, false, k); }
+        if (f.life <= 0) { if (ally) heal(g, q, f.damage * 0.55, p); else hit(g, p, q, f.damage * 0.7, false, k); }
         continue;
       }
       if (ally) continue;

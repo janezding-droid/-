@@ -9,7 +9,7 @@ import { connect, Room } from "../net/room";
 import { rules } from "../config/rules";
 import { empty } from "../core/model";
 import { Game } from "../core/game";
-import { pack } from "../net/room";
+import { pack, unpack } from "../net/room";
 import { dist3 } from "../core/model";
 test.skipIf(!process.env.TEST_RTDB)(
   "RTDB 兩人連線與換防",
@@ -46,6 +46,7 @@ test.skipIf(!process.env.TEST_RTDB)(
           launch = start;
         },
         (room) => (host = room),
+        { name: "甲", rating: 1100 },
         clients[0],
       );
       await vi.waitFor(() => expect(code).toHaveLength(7));
@@ -56,6 +57,7 @@ test.skipIf(!process.env.TEST_RTDB)(
         r,
         () => {},
         (room) => (guest = room),
+        { name: "乙<b>", rating: 900 },
         clients[1],
       );
       await vi.waitFor(() => expect(count).toBe(2));
@@ -70,6 +72,8 @@ test.skipIf(!process.env.TEST_RTDB)(
         true,
       ]);
       expect(guest!.game.ps[1].a).toBe(5);
+      expect(guest!.game.ps.slice(0, 2).map((p) => p.name)).toEqual(["甲", "乙b"]);
+      expect(guest!.rivals).toEqual([1100]);
       guest!.step({ ...empty(), x: 1, act: "Q" });
       await vi.waitFor(() => expect(host!.pending[1]?.act).toBe("Q"));
       for (let i = 0; i < 5; i++) host!.step(empty());
@@ -98,7 +102,7 @@ test("快照往返後 3D 狀態一致，120 ms 延遲下跳躍與上坡預測不
   guest.send = (v) => up.push([now + 7, () => { const i = v as ReturnType<typeof empty>, o = host.pending[1]; host.pending[1] = { ...i, act: i.act ?? o?.act, jump: i.jump || o?.jump }; host.last[1] = host.game.tick; host.game.ps[1].ack = i.seq!; }]);
   for (; now < 600; now++) {
     while (up[0]?.[0] <= now) up.shift()![1]();
-    while (down[0]?.[0] <= now) guest.receive(JSON.parse(down.shift()![1]) as Game);
+    while (down[0]?.[0] <= now) guest.receive(unpack(down.shift()![1], guest.target));
     host.step(empty());
     if (!guest.target) continue;
     const p = guest.game.ps[1];
@@ -109,5 +113,8 @@ test("快照往返後 3D 狀態一致，120 ms 延遲下跳躍與上坡預測不
   }
   expect(worst).toBeLessThan(0.55);
   expect(dist3(host.game.ps[1], guest.game.ps[1])).toBeLessThan(0.5);
-  expect(pack(host.game).length).toBeLessThan(9000);
+  const big = new Game({ ...rules, size: 5, bots: 9 }, [0]); for (let i = 0; i < 1500; i++) big.step();
+  expect(big.ps).toHaveLength(10);
+  const lite = pack(big, false).length, raw = JSON.stringify(big).length;
+  console.log("5v5 快照", raw, "→", lite); expect(lite).toBeLessThan(raw * 0.5);
 });

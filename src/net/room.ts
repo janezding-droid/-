@@ -1,8 +1,5 @@
-import { initializeApp } from "firebase/app";
-import { getAuth, signInAnonymously } from "firebase/auth";
 import {
   type Database,
-  getDatabase,
   ref,
   set,
   get,
@@ -12,10 +9,12 @@ import {
   runTransaction,
 } from "firebase/database";
 import { Game } from "../core/game";
-import { Input, V, actions } from "../core/model";
-import { Rules } from "../config/rules";
+import { Input, V, actions, player, P, Effect } from "../core/model";
+import { rules, Rules } from "../config/rules";
 import { move } from "../core/move";
-type Member = { hero: number; joined: number };
+import { online, ROOT } from "./cloud";
+import { clean } from "../career/profile";
+type Member = { hero: number; joined: number; name?: string; rating?: number };
 export async function connect(
   config: object,
   code: string,
@@ -23,10 +22,10 @@ export async function connect(
   r: Rules,
   status: (s: string, host: boolean, start: () => void) => void,
   begin: (room: Room) => void,
+  me: { name: string; rating: number } = { name: "", rating: 1000 },
   local?: { db: Database; uid: string },
 ) {
-  const db = local?.db ?? getDatabase(initializeApp(config));
-  const uid = local?.uid ?? (await signInAnonymously(getAuth(db.app))).user.uid;
+  const { db, uid } = local ?? (await online(config));
   const host = !code;
   code =
     code ||
@@ -36,7 +35,7 @@ export async function connect(
       .padStart(7, "0")
       .toUpperCase();
   if (!/^[A-Z0-9]{5,9}$/.test(code)) throw Error("房號格式錯誤");
-  const at = (s: string) => ref(db, "rooms/" + code + "/" + s);
+  const at = (s: string) => ref(db, ROOT + "/rooms/" + code + "/" + s);
   if (host) {
     if (
       !(await runTransaction(at("host"), (v) => (v === null ? uid : undefined)))
@@ -50,9 +49,9 @@ export async function connect(
     (await get(at("roster"))).exists()
   )
     throw Error("房間不存在或已開戰");
-  const size = Number((await get(at("size"))).val());
+  const size = Math.max(1, Math.min(5, Number((await get(at("size"))).val()) || 1));
   await onDisconnect(at("members/" + uid)).remove();
-  await set(at("members/" + uid), { hero, joined: Date.now() });
+  await set(at("members/" + uid), { hero, joined: Date.now(), name: clean(me.name), rating: Math.round(me.rating) });
   let roster: string[] = [],
     members: Record<string, Member> = {},
     started = false,
@@ -94,7 +93,9 @@ export async function connect(
         Math.max(0, Math.min(5, Math.floor(members[u]?.hero || 0))),
       ),
     );
+    roster.forEach((u, j) => (game.ps[j].name = clean(String(members[u]?.name ?? ""))));
     room = new Room(game, host, id);
+    room.rivals = roster.filter((_, j) => j % 2 !== id % 2).map((u) => Number(members[u]?.rating) || 1000);
     if (host) {
       roster.forEach((u, j) => {
         if (j)
@@ -123,7 +124,7 @@ export async function connect(
       onValue(at("state"), (snap) => {
         if (!snap.exists()) return;
         const first = !room.target;
-        room.receive(JSON.parse(snap.val()));
+        room.receive(unpack(snap.val(), room.target));
         if (first) begin(room);
       });
     }
@@ -136,14 +137,32 @@ export async function connect(
   });
 }
 type Spot = V & { seq: number };
-/** 快照只保留三位小數，約省四成傳輸量 */
-export const pack = (g: Game) => JSON.stringify(g, (_, v) => (typeof v === "number" && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v));
+const r3 = (v: number) => (Number.isInteger(v) ? v : Math.round(v * 1000) / 1000);
+const lean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v).map(([k, v]) => [k, typeof v === "number" ? r3(v) : v]));
+/** 精簡快照：略去零值計時器與僅房主需要的欄位；規則、統計、逐局資料每秒才附一次。10 人局約省七成流量。 */
+export function pack(g: Game, full = true) {
+  const ps = g.ps.map((p) => { const { t, cd, assist, buffer, ttl, st, history, max, hp, ...o } = p; void assist; void buffer; void ttl; const c: Record<string, unknown> = { ...o, hp: r3(hp), max, t: lean(t), cd: lean(cd) }; for (const k of ["x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "dead", "bar", "shield"]) c[k] = r3(c[k] as number); if (p.dead) c.history = history; if (full) c.st = { ...st, ...lean(st), src: st.src.map(Math.round) }; return c; });
+  const fx = g.fx.map(({ hits, ...f }) => { void hits; return lean(f); }), { r, legs, events, seed, ...o } = g; void seed;
+  return JSON.stringify({ ...o, time: r3(g.time), rotate: r3(g.rotate), spawn: 0, packs: g.packs.map((m) => (m.cd ? 1 : 0)), ps, fx, events: events.filter((e) => g.tick - e.tick < 45).map((e) => ({ ...e, x: r3(e.x), y: r3(e.y), z: r3(e.z) })), ...(full ? { r, legs } : {}) });
+}
+const zero = { t: player(0, 0, 0).t, cd: Object.fromEntries(Object.keys(player(0, 0, 0).cd).map((k) => [k, 0])) as P["cd"] };
+const fxZero: Effect = { owner: 0, kind: "", x: 0, y: 0, z: 0, yaw: 0, pitch: 0, time: 0, life: 0, r: 0, damage: 0, b: false, speed: 0, hp: 0, stage: 0, hits: [], wait: 0, period: 0, vy: 0 };
+export function unpack(s: string, old?: Game): Game {
+  const g = JSON.parse(s);
+  g.packs = old?.packs && old.packs.length === g.packs.length ? old.packs.map((m, i) => ({ ...m, cd: g.packs[i] })) : new Game({ ...rules, bots: 0 }).packs.map((m, i) => ({ ...m, cd: g.packs[i] }));
+  g.ps = g.ps.map((p: P, i: number) => ({ ...player(p.id, p.a, 0), ...(old?.ps[i] ? { st: old.ps[i].st } : {}), ...p, t: { ...zero.t, ...p.t }, cd: { ...zero.cd, ...p.cd } }));
+  g.fx = g.fx.map((f: Effect) => ({ ...fxZero, ...f }));
+  if (!g.r && old) { g.r = old.r; g.legs = old.legs; }
+  return g;
+}
 export class Room {
   pending: Record<number, Input> = {};
   last: Record<number, number> = {};
   target?: Game;
   send: (v: unknown) => void = () => {};
   ticks = 0;
+  sent = 0;
+  rivals: number[] = [];
   trail: Spot[] = [];
   fix: V = { x: 0, y: 0, z: 0 };
   constructor(public game: Game, public host: boolean, public id: number) {}
@@ -173,7 +192,7 @@ export class Room {
       for (const [j, last] of Object.entries(this.last)) if (g.tick - last > 22) delete this.pending[+j];
       g.step(this.pending);
       for (const v of Object.values(this.pending)) { delete v.act; delete v.buy; delete v.jump; }
-      if (g.tick % Math.round(g.r.hz / g.r.snapshotHz) === 0 || g.phase === "end") this.send(pack(g));
+      if (g.tick % Math.round(g.r.hz / (g.r.size > 3 ? 10 : g.r.snapshotHz)) === 0 || g.phase === "end") this.send(pack(g, this.sent++ % 12 === 0 || g.phase !== "play"));
       return;
     }
     if ((i.act && i.act !== "A") || i.jump || i.buy != null || this.ticks % 3 === 0 || (i.act === "A" && !g.ps[this.id].cd.A && this.ticks % 2 === 0))

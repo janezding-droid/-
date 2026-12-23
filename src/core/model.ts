@@ -6,6 +6,9 @@ export const actions: Action[] = ["A", "B", "D", "F", "Q", "E", "R"];
 export type Input = { x: number; z: number; yaw: number; pitch: number; act?: Action; jump?: boolean; buy?: number; seq?: number };
 export const empty = (yaw = 0): Input => ({ x: 0, z: 0, yaw, pitch: 0 });
 export const EYE = 1.55;
+/** 整場累積的個人統計；src 依序為普攻、Q、E、R、其他（反傷、改裝） */
+export const stats = () => ({ dmg: 0, taken: 0, soak: 0, heal: 0, deaths: 0, assist: 0, shot: 0, hit: 0, head: 0, parry: 0, stop: 0, loot: 0, save: 0, streak: 0, best: 0, time: 0, move: 0, src: [0, 0, 0, 0, 0], cast: [0, 0, 0] });
+export type Stats = ReturnType<typeof stats>;
 export function player(id: number, a: number, gold: number, bot = true) {
   const team = id % 2, hp = agents[a].hp;
   return {
@@ -15,7 +18,7 @@ export function player(id: number, a: number, gold: number, bot = true) {
     dead: 0, deaths: 0, kills: 0, score: 0, bag: 0, bar: 0,
     history: [] as { from: number; key: string; n: number; tick: number }[],
     mods: [] as number[], offer: [] as number[], free: 1,
-    combo: 0, stage: 0, ack: 0,
+    combo: 0, stage: 0, ack: 0, name: "", st: stats(),
     cd: { A: 0, B: 0, D: 0, Q: 0, E: 0, R: agents[a].skills.R.cd, aegis: 0 },
     t: { safe: 0, jam: 0, lock: 0, block: 0, counter: 0, dodge: 0, air: 0, mute: 0, weak: 0, bleed: 0, shield: 0, speed: 0, slow: 0, buff: 0, hit: 0, combat: 0, charge: 0, coyote: 0, chain: 0 },
     shield: 0, bleed: 0, buffer: "" as Action | "", ttl: 0, anim: "", intent: "", assist: {} as Record<number, number>,

@@ -5,10 +5,13 @@ import { has } from "../config/shop";
 import { reviveTime } from "../config/rules";
 import { shift } from "./move";
 import { add } from "./skills";
-export function heal(g: Game, p: P, n: number) {
+const slot: Record<string, number> = { basic: 0, splash: 0, whip: 1, reflect: 1, bolt: 1, spike: 1, net: 1, ring: 2, ram: 2, blast: 2, meteor: 2, shard: 2, sound: 2, chime: 2, moon: 3, quake: 3, dragon: 3, spikes: 3, void: 3, stasis: 3 };
+export function heal(g: Game, p: P, n: number, by?: P) {
   if (p.dead || n <= 0) return;
   if (g.ps.some((q) => !q.dead && q.team === p.team && q.a === 5 && dist(q, p) <= 7)) { n += 12; p.t.speed = 2; }
+  const was = p.hp;
   p.hp = Math.min(p.max, p.hp + n);
+  if (by) by.st.heal += p.hp - was;
 }
 export const rooted = (g: Game, p: P) =>
   p.a === 3 && (dist(p, exits[g.exit]) <= g.r.radius || g.fx.some((f) => f.owner === p.id && ["wall", "fire", "spikes"].includes(f.kind) && dist(p, f) < f.r + 1));
@@ -28,6 +31,7 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
     if (q.a === 1 && !a) { q.shield = 40; t.shield = 2; q.cd.E = Math.max(0, q.cd.E - 1.5); }
     if (has(q, "riposte")) add(g, q, "riposte", q, 4.2, 0.16, 32);
     if (dist(p, q) < 5) { p.t.lock = Math.max(p.t.lock, 0.55); p.t.combat = g.r.combat; }
+    q.st.parry++;
     g.emit("parry", q, p, 0, k);
     return false;
   }
@@ -49,9 +53,11 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
     for (const f of g.fx) if (f.kind === "stasis" && g.ps[f.owner].team === q.team && dist(f, q) < f.r) { f.damage += n; n *= 0.45; }
   }
   const absorbed = Math.min(n, q.shield);
-  q.shield -= absorbed;
+  q.shield -= absorbed; q.st.soak += absorbed;
   n = Math.min(q.hp, n - absorbed);
   q.hp -= n;
+  p.st.dmg += n; q.st.taken += n; p.st.src[k === "fire" ? 2 : (slot[k] ?? 4)] += n;
+  if (a) { p.st.hit++; if (head) p.st.head++; }
   t.hit = 0.16; t.combat = p.t.combat = g.r.combat;
   q.assist[p.id] = g.tick;
   p.cd.R = Math.max(0, p.cd.R - n * g.r.chargePerDamage);
@@ -64,7 +70,8 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
   if (q.hp <= 0) {
     q.deaths++;
     q.dead = q.team === g.attack ? (g.r.quick && g.time > g.r.suddenDeath ? g.r.attackRevive : -1) : reviveTime(q.deaths, g.r);
-    p.kills++; p.gold += g.r.bounty;
+    p.kills++; p.gold += g.r.bounty; q.st.deaths++; q.st.streak = 0; p.st.best = Math.max(p.st.best, ++p.st.streak); if (q.bag) p.st.stop++;
+    for (const m of g.ps) if (m !== p && m.team === p.team && q.assist[m.id] !== undefined && g.tick - q.assist[m.id] < 6 * g.r.hz) m.st.assist++;
     if (has(p, "echo")) p.cd.Q = p.cd.E = 0;
     g.emit("kill", p, q, Math.round(n), k);
     if (q.bag) g.loot.push({ x: q.x, y: q.y, z: q.z, value: q.bag, drop: true });

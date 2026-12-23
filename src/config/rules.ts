@@ -3,7 +3,7 @@ export const rules = {
   respawn: 4, increment: 3, ttk: 1,
   lootEvery: 7, firstLoot: 7, maxLoot: 12, tiers: [100, 200, 350], weights: [0.58, 0.88],
   rotate: 30, extract: 2.6, radius: 3, decay: 0.22, pickup: 2.1, magnet: 1.5,
-  med: 70, medEvery: 14, buffer: 0.18, quick: false, rookie: false,
+  med: 70, medEvery: 14, buffer: 0.18, quick: false, ai: 1,
   attackRevive: 5, suddenDeath: 18, protection: 2, bounty: 50, salvage: 40,
   extra: 250, maxMods: 6,
   block: 0.5, blockCD: 2.8, counter: 1, dodge: 0.2, dodgeSpeed: 17, dodgeCD: 3.2,

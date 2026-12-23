@@ -13,11 +13,18 @@ export class Game {
   tick = 0; leg = 0; phase = "prep"; time: number; attack = 0; exit = 0; rotate = 0; spawn = 0; seed: number; seq = 0;
   scores = [0, 0]; ps: P[] = []; fx: Effect[] = []; events: Event[] = []; loot: Loot[] = [];
   packs = meds.map((m) => ({ ...m, cd: 0 }));
-  constructor(public r: Rules = { ...rules }, heroes = [2]) {
+  constructor(public r: Rules = { ...rules }, heroes = [2], people = heroes.length) {
     this.time = r.prep; this.seed = r.seed;
     for (let j = 0; j < Math.min(r.size * 2, heroes.length + r.bots); j++)
-      this.ps.push(player(j, heroes[j] ?? (heroes[0] + 1 + (j - 1) * 2 + (j > 3 ? 1 : 0)) % 6, r.gold, j >= heroes.length));
+      this.ps.push(player(j, heroes[j] >= 0 ? heroes[j] : this.draft(j), r.gold, !(heroes[j] >= 0) || j >= people));
     this.reset();
+  }
+  /** 各局得分與擊殺，供結算逐局回顧 */
+  legs: { s: number[]; k: number[]; t: number }[] = [];
+  /** 機器人選角：同隊不重複，讓對局統計有意義 */
+  draft(id: number) {
+    const taken = this.ps.filter((p) => p.team === id % 2).map((p) => p.a), pool = [0, 1, 2, 3, 4, 5].filter((a) => !taken.includes(a));
+    return pool[Math.floor(this.rand() * pool.length)];
   }
   rand() { this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0; return this.seed / 4294967296; }
   emit(kind: string, p: P, target = p, n = 0, source = "", at: V = target) {
@@ -53,8 +60,8 @@ export class Game {
     return true;
   }
   respawn(p: P, reset = false) {
-    const { id, a, gold, mods, offer, free, bot, kills, score, deaths, ack } = p, charge = p.cd.R;
-    Object.assign(p, player(id, a, gold, bot), { mods, offer, free, kills, score, ack, deaths: reset ? 0 : deaths }, spawns[id % 2][Math.floor(id / 2) % 3]);
+    const { id, a, gold, mods, offer, free, bot, kills, score, deaths, ack, name, st } = p, charge = p.cd.R;
+    Object.assign(p, player(id, a, gold, bot), { mods, offer, free, kills, score, ack, name, st, deaths: reset ? 0 : deaths }, spawns[id % 2][Math.floor(id / 2) % 5]);
     if (!reset) p.cd.R = charge;
     if (this.r.quick) p.t.safe = this.r.protection;
     if (this.r.size === 1) p.x = 0;
@@ -79,7 +86,7 @@ export class Game {
     if (!l || dist(l, p) >= range * (has(p, "magnet") ? 2 : 1) || !clear({ x: p.x, y: p.y + 1.2, z: p.z }, { ...l, y: l.y + 0.7 }, this.fx)) return;
     this.loot.splice(this.loot.indexOf(l), 1);
     p.t.safe = 0;
-    if (p.team === this.attack) p.bag += l.value; else p.gold += this.r.salvage;
+    if (p.team === this.attack) { p.bag += l.value; p.st.loot++; } else { p.gold += this.r.salvage; p.st.save++; }
     this.emit(l.value >= 350 ? "rare" : "loot", p, p, l.value);
   }
   action(p: P, i: Input, dt: number) {
@@ -124,6 +131,7 @@ export class Game {
         continue;
       }
       const t = p.t;
+      p.st.time += dt; p.st.move += Math.hypot(p.vx, p.vz) * dt;
       for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] = Math.max(0, t[k] - dt);
       for (const k of Object.keys(p.cd) as (keyof typeof p.cd)[]) p.cd[k] = Math.max(0, p.cd[k] - dt);
       if (!t.shield) p.shield = 0;
@@ -140,6 +148,8 @@ export class Game {
     for (const p of this.ps) if (!p.dead) this.objective(p, dt);
     if (this.time <= 0 || (this.ps.some((p) => p.team === this.attack) && !this.ps.some((p) => p.team === this.attack && p.dead >= 0)) || (this.r.goal > 0 && this.scores[this.attack] >= this.r.goal)) {
       this.phase = this.leg + 1 >= this.r.rounds * 2 ? "end" : "break";
+      const last = this.legs.reduce((a, l) => ({ s: [a.s[0] + l.s[0], a.s[1] + l.s[1]], k: [a.k[0] + l.k[0], a.k[1] + l.k[1]] }), { s: [0, 0], k: [0, 0] }), kills = [0, 1].map((t) => this.ps.reduce((n, p) => n + (p.team === t ? p.kills : 0), 0));
+      this.legs.push({ s: this.scores.map((v, i) => v - last.s[i]), k: kills.map((v, i) => v - last.k[i]), t: Math.round(this.r.duration - Math.max(0, this.time)) });
       this.time = this.r.break; this.emit("over", this.ps[0]);
     }
   }

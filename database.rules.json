@@ -1,21 +1,114 @@
 {
   "rules": {
-    "rooms": {
-      "$room": {
-        ".read": "auth != null",
-        ".write": "auth != null && data.child('host').val() === auth.uid",
-        "host": {
-          ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
-        },
-        "members": {
-          "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (!data.exists() && !data.parent().parent().child('roster').exists()))",
-            ".validate": "newData.hasChildren(['hero','joined']) && newData.child('hero').isNumber() && newData.child('hero').val() >= 0 && newData.child('hero').val() < 6 && newData.child('joined').isNumber()"
+    "yinghao": {
+      "rooms": {
+        "$room": {
+          ".read": "auth != null",
+          ".write": "auth != null && data.child('host').val() === auth.uid",
+          "host": {
+            ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
+          },
+          "size": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5"
+          },
+          "members": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (!data.exists() && data.parent().parent().child('host').exists() && !data.parent().parent().child('roster').exists()))",
+              ".validate": "newData.hasChildren(['hero','joined'])",
+              "hero": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+              },
+              "joined": {
+                ".validate": "newData.isNumber()"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length <= 12"
+              },
+              "rating": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "inputs": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('members').child($uid).exists()"
+            }
           }
-        },
-        "inputs": {
-          "$uid": {
-            ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('members').child($uid).exists()"
+        }
+      },
+      "players": {
+        ".read": "auth != null",
+        ".indexOn": [
+          "rating"
+        ],
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['name','rating','xp','ov','fav','all','ts'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12"
+          },
+          "rating": {
+            ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 5000 && newData.val() <= (data.exists() ? data.val() : 1000) + 1000"
+          },
+          "xp": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
+          },
+          "ov": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 99"
+          },
+          "fav": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+          },
+          "ts": {
+            ".validate": "newData.isNumber()"
+          },
+          "ab": {
+            "$i": {
+              ".validate": "$i.matches(/^[0-5]$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 99"
+            }
+          },
+          "all": {
+            "$k": {
+              ".validate": "$k.matches(/^[a-z]{1,5}$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "heroes": {
+        ".read": "auth != null",
+        "$season": {
+          "$size": {
+            "$hero": {
+              ".write": "auth != null",
+              ".validate": "$size.matches(/^[1-5]v$/) && $hero.matches(/^[0-5]$/) && newData.hasChildren(['g','w','k','d','s','m']) && newData.child('w').val() <= newData.child('g').val()",
+              "g": {
+                ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 2"
+              },
+              "w": {
+                ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 2"
+              },
+              "k": {
+                ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 400"
+              },
+              "d": {
+                ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 400"
+              },
+              "s": {
+                ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 200000"
+              },
+              "m": {
+                ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 500000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
           }
         }
       }

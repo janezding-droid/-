@@ -1,11 +1,12 @@
 import type { Game } from "../core/game";
+import { levels } from "../config/ai";
 import { gait, throwRange } from "../config/agents";
 import { exits, V } from "../config/maps";
 import { angle, chest, dir, dist, dist3, eye, Input, lift, near, P, wrap } from "../core/model";
 import { clear, sight } from "../core/world";
 import { bearing, field, locate, nodes, travel } from "./path";
 /** 每名機器人的短期記憶：不隨快照同步，僅由房主端使用。 */
-type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number };
+type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number };
 const minds = new WeakMap<P, Mind>();
 const at = new WeakMap<object, V>();
 function still(p: P, m: object) { const v = at.get(m); at.set(m, { x: p.x, y: p.y, z: p.z }); return !!v && dist(v, p) < 0.012; }
@@ -40,9 +41,11 @@ function cover(p: P, foe: P, g: Game) {
 }
 export function decide(g: Game, p: P): Input {
   let m = minds.get(p);
-  if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0 }));
+  if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0 }));
+  const human = g.ps.find((q) => !q.bot), L = levels[human && human.team === p.team ? 1 : g.r.ai] ?? levels[1];
   const dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team), atk = p.team === g.attack, ex = exits[g.exit], melee = p.a < 2, w = gait[p.a];
-  const seen = foes.filter((q) => dist3(p, q) < 60 && sight(p, q, g.fx));
+  if (--m.look <= 0) { m.look = 5; m.view = foes.filter((q) => dist3(p, q) < 60 && sight(p, q, g.fx)); }
+  const seen = m.view.filter((q) => !q.dead);
   const foe = seen.reduce<P | undefined>((b, q) => { const c = (a: P) => dist3(p, a) - (a.bag ? 14 : 0) - (a.hp < a.max * 0.35 ? 5 : 0); return !b || c(q) < c(b) ? q : b; }, undefined);
   if (foe && foe.id === m.foe) m.seen += dt; else { m.seen = 0; m.foe = foe?.id ?? -1; }
   m.hide = Math.max(0, m.hide - dt); m.wait = Math.max(0, m.wait - dt);
@@ -50,8 +53,8 @@ export function decide(g: Game, p: P): Input {
   // 每 0.2 秒重新決策，其餘時間執行既定計畫
   if (--m.think <= 0) {
     m.think = 12 + (p.id % 3);
-    const human = g.ps.find((q) => !q.bot && !q.dead && q.team === p.team);
-    const reserve = human && !human.bag && atk && g.time > g.r.duration - 14 ? near(human, g.loot) : undefined;
+    const pal = g.ps.find((q) => !q.bot && !q.dead && q.team === p.team);
+    const reserve = pal && !pal.bag && atk && g.time > g.r.duration - 14 ? near(pal, g.loot) : undefined;
     const mates = g.ps.filter((q) => q !== p && !q.dead && q.team === p.team), carrier = mates.find((q) => q.bag), thief = foes.find((q) => q.bag);
     const cost = (v: V) => travel(p, v), pick = <T extends V>(l: T[], bonus = (_: T) => 0) => l.reduce<T | undefined>((b, v) => (!b || cost(v) - bonus(v) < cost(b) - bonus(b) ? v : b), undefined);
     const med = (hurt < 0.5 && !p.bag) || hurt < 0.25 ? pick(g.packs.filter((v) => !v.cd)) : undefined;
@@ -76,7 +79,7 @@ export function decide(g: Game, p: P): Input {
     if (!foe && m.lost && !p.bag && dist(p, m.lost) > 2 && m.plan !== "拾取") m.goal = m.lost; else if (!foe) m.lost = undefined;
     if (foe) m.lost = { x: foe.x, y: foe.y, z: foe.z };
     // 受創且技能未就緒時退入掩體，再伺機拉出
-    if (foe && !p.bag && hurt < 0.55 && !m.hide && !m.wait && (p.cd.A > 0.25 || p.cd.Q > 1) && (!melee || d > 6)) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = 1.3 + (p.id % 3) * 0.3; m.wait = 5; } }
+    if (foe && !p.bag && g.rand() < L.cover && hurt < 0.55 && !m.hide && !m.wait && (p.cd.A > 0.25 || p.cd.Q > 1) && (!melee || d > 6)) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = 1.3 + (p.id % 3) * 0.3; m.wait = 5; } }
     if (g.rand() < 0.22) m.side *= -1;
   }
   p.intent = m.hide ? "掩護" : m.plan;
@@ -96,26 +99,33 @@ export function decide(g: Game, p: P): Input {
   if (m.stall > 0.35) { const e = Math.atan2(out.x, -out.z) + m.side * (m.stall > 0.8 ? 1.5 : 0.5); out.x = Math.sin(e); out.z = -Math.cos(e); out.jump = m.stall < 0.8; if (m.stall > 1.5) { m.stall = 0; m.side *= -1; } }
   if (foe) {
     // 預判移動並加入隨機瞄準誤差，誤差隨觀察時間收斂
-    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = (g.r.rookie && p.team === 1 ? 0.13 : p.a === 2 ? 0.075 : 0.045) * (0.45 + 1 / (1 + m.seen * 1.4)) , at = { x: foe.x + foe.vx * lead * 0.8, y: foe.y + 1.05, z: foe.z + foe.vz * lead * 0.8 };
-    look = angle(p, at) + Math.sin(g.tick * 0.051 + p.id * 9) * sway;
+    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (p.a === 2 ? 1.25 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
+    // 瞄準誤差＝規律飄移＋偶發的失手偏移，每 0.4 至 1 秒換一次
+    if ((m.drift -= dt) <= 0) { m.drift = 0.4 + g.rand() * 0.6; m.off = (g.rand() + g.rand() - 1) * 1.1; }
+    look = angle(p, at) + (Math.sin(g.tick * 0.051 + p.id * 9) * 0.6 + m.off) * sway;
     tilt = lift(eye(p), at) + Math.sin(g.tick * 0.067 + p.id * 5) * sway * 0.5 + (p.a === 3 ? d * 0.0017 : 0);
   }
-  const turn = 9 * dt, a = wrap(look - m.yaw);
+  const turn = L.turn * dt, a = wrap(look - m.yaw);
   m.yaw = wrap(m.yaw + Math.max(-turn, Math.min(turn, a * 0.24)));
   m.pitch += Math.max(-turn, Math.min(turn, (tilt - m.pitch) * 0.2));
   out.yaw = m.yaw; out.pitch = m.pitch;
   if (p.bag && !p.cd.D && !p.t.lock && foe && d < 14) { out.act = "D"; return out; }
   const l = g.reach(p);
   if (l && dist(l, p) < g.r.pickup * 0.9) { out.act = "F"; return out; }
-  if (g.r.rookie && p.team === 1 && (g.time > g.r.duration - 3 || g.tick % 60 < 24)) return out;
-  if (!foe || m.hide || m.seen < (g.r.rookie ? 0.55 : 0.28)) return out;
+  // 開火節奏有停頓，不會無限連打
+  m.cast = Math.max(0, m.cast - dt); m.rest -= dt;
+  if (m.rest < -1.6 * L.duty) m.rest = 1.6 * (1 - L.duty) * (0.6 + g.rand() * 0.8);
+  if (!foe || m.hide || m.seen < L.react) return out;
   // 看見可格擋的攻勢才舉盾，且不是每次都成功
-  if (!p.cd.B && (g.tick + p.id * 7) % 7 === 0 && g.fx.some((f) => f.b && g.ps[f.owner].team !== p.team && dist3(f, p) < (f.speed ? 5 : 4.5) && (f.speed || f.kind.startsWith("cast")))) { if (g.rand() < 0.42) out.act = "B"; return out; }
-  if (!p.cd.D && g.fx.some((f) => !f.b && f.kind.startsWith("cast") && f.kind !== "castA" && g.ps[f.owner].team !== p.team && dist3(f, p) < f.r + 0.6) && g.rand() < 0.2) { out.act = "D"; const e = angle(p, foe) + m.side * 1.6; out.x = Math.sin(e); out.z = -Math.cos(e); return out; }
+  if (!p.cd.B && (g.tick + p.id * 7) % 7 === 0 && g.fx.some((f) => f.b && g.ps[f.owner].team !== p.team && dist3(f, p) < (f.speed ? 5 : 4.5) && (f.speed || f.kind.startsWith("cast")))) { if (g.rand() < L.block) out.act = "B"; return out; }
+  if (!p.cd.D && g.fx.some((f) => !f.b && f.kind.startsWith("cast") && f.kind !== "castA" && g.ps[f.owner].team !== p.team && dist3(f, p) < f.r + 0.6) && g.rand() < L.dodge) { out.act = "D"; const e = angle(p, foe) + m.side * 1.6; out.x = Math.sin(e); out.z = -Math.cos(e); return out; }
   // 近戰以閃避突進縮短距離
-  if (melee && d > w.range + 1.2 && d < 12 && !p.cd.D && !p.t.lock && g.rand() < 0.05) { out.act = "D"; return out; }
-  if (Math.abs(a) > 0.16 || p.t.lock) return out;
-  out.act = choose(g, p, foe, d, foes, hurt) ?? (d < w.range + (melee ? 0 : -4) ? "A" : undefined);
+  if (melee && d > w.range + 1.2 && d < 12 && !p.cd.D && !p.t.lock && g.rand() < 0.03 + L.dodge * 0.15) { out.act = "D"; return out; }
+  if (Math.abs(a) > 0.2 || p.t.lock) return out;
+  const skill = m.cast ? undefined : choose(g, p, foe, d, foes, hurt);
+  if (skill) m.cast = L.skill * (0.7 + g.rand() * 0.6);
+  if (!skill && m.rest > 0) return out;
+  out.act = skill ?? (d < w.range + (melee ? 0 : -4) ? "A" : undefined);
   return out;
 }
 /** 依局勢挑技能，保留大招給關鍵時刻，不照固定順序傾倒 */
