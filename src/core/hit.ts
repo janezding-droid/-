@@ -55,6 +55,9 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
     if (up) { t.air = up; q.vy = up * 9.5; q.ground = false; push(g, q, p, 1.6); }
     if (k === "chime") { t.mute = 1.2; t.weak = 2; }
     if (k === "decoy" || k === "wolf") t.slow = 1.6;
+    // 釋弘「領域卷軸」與彥帛「潮汐護體」
+    if (p.a === 4 && !a) t.slow = Math.max(t.slow, 0.9);
+    if (p.a === 8 && a) { p.shield = Math.max(p.shield, Math.min(24, p.shield + 8)); p.t.shield = Math.max(p.t.shield, 4); }
     if (k === "wave") push(g, q, p, 2);
     if (k === "surge") heal(g, p, 14);
     if (k === "spike") { t.dodge = 0; q.vx = q.vz = 0; t.lock = 0.3; }

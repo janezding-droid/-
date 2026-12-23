@@ -1,7 +1,7 @@
 import { test, expect } from "vitest";
 import { Game } from "../core/game";
 import { rules } from "../config/rules";
-import { coreRules, coreSetup, economy, formats, marks, ORB, trim } from "../config/core";
+import { coreRules, coreSetup, economy, formats, marks, orbs, trim } from "../config/core";
 import { gates, holds, ramps, siteOf, sites, solids, spawns, tact, useMap } from "../config/maps";
 import { blocked, sight } from "../core/world";
 import { locate, nodes, travel } from "../ai/path";
@@ -52,8 +52,8 @@ test("商店：只能備戰時購買、扣錢、不能重複或透支", () => {
 test("十三名特務的 Q、E、R 都能施放並產生效果", () => {
   expect(agents.length).toBe(13);
   for (let a = 0; a < 13; a++) for (const k of ["Q", "E", "R"] as const) {
-    const g = duel(a, 1); start(g); const [p, q] = [g.ps[0], g.ps[1]]; toSite(g, 0); Object.assign(q, { x: p.x, y: 0, z: p.z - 3 }); p.yaw = 0; p.load = 2; p.orb = ORB[a]; const before = JSON.stringify([p, q, g.fx.length]);
-    cast(g, p, k); for (let i = 0; i < 40; i++) update(g, 1 / 60); expect(JSON.stringify([p, q, g.fx.length]), `${agents[a].name} ${k}`).not.toBe(before); expect(k === "R" ? ORB[a] - p.orb : p.cd[k] || 2 - p.load, `${agents[a].name} ${k} 代價`).toBeGreaterThan(0);
+    const g = duel(a, 1); start(g); const [p, q] = [g.ps[0], g.ps[1]]; toSite(g, 0); Object.assign(q, { x: p.x, y: 0, z: p.z - 3 }); p.yaw = 0; p.load = 2; p.orb = orbs(a, 6); const before = JSON.stringify([p, q, g.fx.length]);
+    cast(g, p, k); for (let i = 0; i < 40; i++) update(g, 1 / 60); expect(JSON.stringify([p, q, g.fx.length]), `${agents[a].name} ${k}`).not.toBe(before); expect(k === "R" ? orbs(a, 6) - p.orb : p.cd[k] || 2 - p.load, `${agents[a].name} ${k} 代價`).toBeGreaterThan(0);
   }
 });
 test("相同種子的 AI 核心對戰結果一致", () => {

@@ -1,0 +1,47 @@
+import { agents } from "../config/agents";
+import { levels } from "../config/ai";
+import { Dossier, dossier, Fact, traits } from "../config/facts";
+import { coreMap, mapName } from "../config/maps";
+import { esc, Profile, tier } from "../career/profile";
+import type { Person, Setup, State } from "../net/room";
+import { icon } from "./icons";
+/** 大廳各頁的版面。只產生 HTML，行為由 main.ts 接上。 */
+export const modes = [
+  { id: "core4", name: "核心死鬥", sub: "先拿 4 勝", text: "安裝或拆除核心，每 3 回合換邊" },
+  { id: "core6", name: "核心死鬥", sub: "先拿 6 勝", text: "完整長局，每 5 回合換邊" },
+  { id: "quick", name: "奪寶", sub: "快速賽", text: "陣亡可復活，三回合攻守互換" },
+  { id: "classic", name: "奪寶", sub: "經典賽", text: "一局一條命，3 對 3 起" },
+  { id: "custom", name: "奪寶", sub: "自訂", text: "自己決定時間與回合，不計積分" },
+];
+export const modeOf = (id: string) => modes.find((m) => m.id === id) ?? modes[0];
+export const isCore = (id: string) => id === "core4" || id === "core6";
+export const setupText = (s: Setup) => { const m = modeOf(s.mode); return `${m.name}　${m.sub}　${s.size} 對 ${s.size}　${levels[s.ai].name} AI`; };
+const attr = (on: boolean, s: string) => (on ? s : "");
+/** 特務選擇列 */
+export const rail = (on: number, taken: number[] = []) => `<div class="rail" role="listbox" aria-label="特務">${agents.map((a) => `<button data-hero="${a.id}" style="--c:${a.color}" role="option" aria-selected="${a.id === on}" ${attr(taken.includes(a.id) && a.id !== on, 'disabled title="隊友已選"')}>${icon("A" + a.id)}<b>${a.name}</b><small>${taken.includes(a.id) && a.id !== on ? "隊友已選" : a.role}</small></button>`).join("")}</div>`;
+export const bars = (a: number, core = true) => `<div class="traits">${traits(a, core).map(([n, v, u]) => `<div><span>${n}</span><i><u style="width:${Math.round(100 * Math.min(1, u))}%"></u></i><b>${v}</b></div>`).join("")}</div>`;
+const stats = (f: Fact) => `<dl class="nums">${f.stats.map(([k, v]) => `<div class="${/傷害|爆炸|爆頭|火場|火海|碎片|每 0/.test(k) ? "hot" : ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+const fact = (key: string, art: string, f: Fact, cls = "") => `<section class="fact ${cls}"><div class="ico">${icon(art)}${key ? `<kbd>${key}</kbd>` : ""}</div><div class="say"><h4>${f.name}${f.tag ? `<em>${f.tag}</em>` : ""}</h4><p>${f.text}</p></div>${stats(f)}</section>`;
+/** 特務資料卡：屬性條、被動、普攻、三技能 */
+export function sheet(a: number, core = true, win = 4) {
+  const d: Dossier = dossier(a, core, win), h = agents[a];
+  return `<article class="dossier" style="--tone:${h.color}"><header><div class="ico">${icon("A" + a)}</div><div><h3>${h.name}</h3><span>${h.role}</span></div>${bars(a, core)}</header>${fact("被動", "star", d.passive, "passive")}${fact("普攻", "A" + a, d.basic)}${fact("Q", a + "Q", d.Q)}${fact("E", a + "E", d.E)}${fact("R", a + "R", d.R, "ultimate")}</article>`;
+}
+export const seg = (name: string, list: [string | number, string][], on: string | number) => `<div class="seg" role="radiogroup" aria-label="${name}">${list.map(([v, t]) => `<button role="radio" data-${name}="${v}" aria-checked="${String(v) === String(on)}">${t}</button>`).join("")}</div>`;
+export const sizes: [number, string][] = [1, 2, 3, 4, 5].map((n) => [n, `${n} 對 ${n}`]);
+export const aiList: [number, string][] = levels.map((l, i) => [i, l.name]);
+export const chip = (p: Profile, lv: number) => `<i>${icon("career")}</i><b>${esc(p.name) || "未命名"}</b><span>${tier(p.rating)} ${p.rating}　Lv ${lv}</span>`;
+/** 單機設定頁 */
+export const soloHtml = (s: Setup, hero: number, note: string) => `<div class="cols"><div class="stack"><h3>賽制</h3><div class="modes">${modes.map((m) => `<button data-mode="${m.id}" aria-pressed="${m.id === s.mode}"><b>${m.name}<em>${m.sub}</em></b><span>${m.text}</span></button>`).join("")}</div><h3>人數</h3>${seg("size", sizes, s.size)}<h3>AI 難度</h3>${seg("ai", aiList, s.ai)}<p class="note2">${note}</p>${attr(s.mode === "custom", '<button id="tune">調整時間與回合</button>')}</div><div class="stack"><h3>特務</h3>${rail(hero)}${mini(hero, isCore(s.mode))}</div></div>`;
+/** 精簡特務卡，附完整數值入口 */
+export const mini = (a: number, core = true) => `<div class="mini" style="--tone:${agents[a].color}"><div><h3>${agents[a].name}</h3><span>${agents[a].role}　${agents[a].passive}</span></div>${bars(a, core)}<button data-more="${a}">技能與數值</button></div>`;
+export const joinHtml = (code: string, msg: string, busy: boolean) => `<div class="keypad"><p>向房主要四位數房號。</p><div class="slots" aria-label="房號">${[0, 1, 2, 3].map((i) => `<b class="${i === code.length ? "on" : ""}">${code[i] ?? ""}</b>`).join("")}</div><p class="warn" role="alert">${esc(msg)}</p><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "清除", 0, "退格"].map((k) => `<button data-key="${k}" ${attr(busy, "disabled")}>${k}</button>`).join("")}</div></div>`;
+const seat = (p: Person, host: boolean) => `<li class="${p.me ? "me" : ""}" style="--c:${agents[p.hero].color}"><i>${icon("A" + p.hero)}</i><div><b>${esc(p.name)}${p.host ? `<s title="房主">${icon("crown")}</s>` : ""}</b><span>${agents[p.hero].name}<q>　${agents[p.hero].role}</q></span></div>${p.host ? "<em>房主</em>" : p.ready ? '<em class="ok">已準備</em>' : "<em>選角中</em>"}${host && !p.me ? `<button data-kick="${esc(p.uid)}" aria-label="移出 ${esc(p.name)}">移出</button>` : ""}</li>`;
+/** 房間頁：兩隊座位、設定、選角 */
+export function roomHtml(s: State, more: boolean) {
+  const n = s.setup.size, me = s.me, mode = modeOf(s.setup.mode), core = isCore(s.setup.mode), taken = me ? s.people.filter((p) => p.team === me.team && !p.me).map((p) => p.hero) : [], wait = s.people.filter((p) => !p.host && !p.ready).length;
+  const team = (t: number) => { const l = s.people.filter((p) => p.team === t); return `<section class="team t${t}"><h3>${t ? "先守隊" : "先攻隊"}<small>${l.length}／${n}</small>${me && me.team !== t ? `<button data-team="${t}" ${attr(l.length >= n, "disabled")}>${icon("swap")}${l.length >= n ? "已滿" : "換到這隊"}</button>` : ""}</h3><ul>${l.map((p) => seat(p, s.host)).join("")}${l.length < n ? `<li class="ai"><i>＋</i><div><b>AI 補位 ${n - l.length} 名</b></div></li>` : ""}</ul></section>`; };
+  const pick = (k: string, list: [string | number, string][], on: string | number) => `<select data-set="${k}" aria-label="${{ mode: "賽制", size: "人數", ai: "AI 難度" }[k]}">${list.map(([v, t]) => `<option value="${v}" ${attr(String(v) === String(on), "selected")}>${t}</option>`).join("")}</select>`;
+  return `<div class="cols room"><div class="stack"><div class="code"><span>房號</span><strong>${s.code}</strong><button id="copy">${icon("copy")}複製</button></div><div class="rules">${s.host ? pick("mode", modes.map((m) => [m.id, `${m.name}　${m.sub}`]), s.setup.mode) + pick("size", sizes, n) + pick("ai", aiList.map(([v, t]) => [v, t + " AI"]), s.setup.ai) : `<p>${mode.name}　${mode.sub}　${n} 對 ${n}　${levels[s.setup.ai].name} AI</p>`}<p class="note2">${core ? mapName[coreMap(n)] : mapName.arena}</p></div><div class="teams">${team(0)}${team(1)}</div></div><div class="stack">${me ? `<h3>選擇特務</h3>${rail(me.hero, taken)}${more ? sheet(me.hero, core, s.setup.mode === "core6" ? 6 : 4) + '<button data-more="-1">收合數值</button>' : mini(me.hero, core)}` : "<p>等待房主安排座位</p>"}</div></div>
+<footer><button id="quit">離開房間</button>${s.host ? `<button id="fire" class="primary" ${attr(wait > 0, "disabled")}>${wait ? `等待 ${wait} 人準備` : "開始對戰"}</button>` : `<button id="ready" class="primary" ${attr(!me, "disabled")}>${me?.ready ? "取消準備" : "準備"}</button>`}</footer>`;
+}

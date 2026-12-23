@@ -1,6 +1,6 @@
 import type { Game } from "./game";
 import { agents } from "../config/agents";
-import { charge, economy, gear, ORB, plate } from "../config/core";
+import { charge, economy, gear, orbs, plate } from "../config/core";
 import { gates, siteOf, sites, useMap } from "../config/maps";
 import { Input, P, V, dist, dist3, chest } from "./model";
 import { clear, floorAt } from "./world";
@@ -75,5 +75,5 @@ export function tickCore(g: Game, dt: number) {
   if (!atk.length) finish(g, 1 - g.attack, "全數殲滅"); else if (!def.length) finish(g, g.attack, "全數殲滅"); else if (g.time <= 0) finish(g, 1 - g.attack, "時間結束");
 }
 /** 特務能力的使用權：Q 要有充能，R 要有足夠戰績 */
-export const locked = (g: Game, p: P, k: string) => g.r.core && ((k === "Q" && p.load <= 0) || (k === "R" && p.orb < ORB[p.a]));
+export const locked = (g: Game, p: P, k: string) => g.r.core && ((k === "Q" && p.load <= 0) || (k === "R" && p.orb < orbs(p.a, g.r.win)));
 export { agents, sites };

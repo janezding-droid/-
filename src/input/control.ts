@@ -26,7 +26,7 @@ export class Control {
     const pad = document.querySelector<HTMLElement>("#controls")!, nub = document.querySelector<HTMLElement>("#nub")!, f = this.fingers;
     addEventListener("keydown", (e) => {
       if (["F3", "Tab", "Space"].includes(e.code)) e.preventDefault(); if (e.repeat) return;
-      if (["F3", "KeyB", "Tab", "Escape"].includes(e.code)) toggle(e.code, true);
+      if (["F3", "KeyB", "Tab", "Escape"].includes(e.code)) toggle(e.code, true); if (e.code === "KeyH") toggle("H", true);
       if (!this.active) return; this.down.add(e.code);
       if (e.code === "Space") this.jump(); if (keys[e.code]) this.press(keys[e.code]);
       if (e.code === "KeyX") this.cancel(); const s = skillKeys[e.code]; if (s) this.begin(s);

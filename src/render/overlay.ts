@@ -35,6 +35,7 @@ export function overlay(c: CanvasRenderingContext2D, view: View, g: Game, me: P,
   // 衝刺速度線
   if (fb.speed > 0) { c.strokeStyle = "#ffffff"; for (let i = 0; i < 26; i++) { const a = i * 2.39996 + Math.floor(t * 30), r0 = Math.min(w, h) * (0.5 + ((i * 37) % 17) / 60), r1 = r0 + 60 + ((i * 53) % 90); c.globalAlpha = fb.speed * 1.3 * (0.3 + ((i * 29) % 10) / 16); c.lineWidth = 1.2; c.beginPath(); c.moveTo(mid + Math.cos(a) * r0 * 1.35, cy + Math.sin(a) * r0); c.lineTo(mid + Math.cos(a) * r1 * 1.35, cy + Math.sin(a) * r1); c.stroke(); } c.globalAlpha = 1; }
   if (view.cine) { if (fb.medal.t > 0) medal(c, fb.medal, mid, h * 0.93 - (small ? 46 : 84), s * (small ? 0.8 : 1.05), agents[me.a].color); return; }
+  fb.ultra.draw(c, w, h, t, small, view.fpv, !view.clean);
   // 名牌：隊友常駐，敵人僅在準星附近或受傷時出現
   for (const q of g.ps) {
     if (q === p || q.dead) continue; const v = proj(q.x, q.y + 2.05, q.z), ally = q.team === me.team, d = dist3(p, q); if (!v.ok || view.clean) continue; if (!ally && q.t.cloak && d > 5) continue;

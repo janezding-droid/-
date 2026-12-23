@@ -178,7 +178,8 @@ export class Hands {
       for (const c of g.animations) { const x = this.mixer.clipAction(c); x.play(); x.setEffectiveWeight(0); x.setEffectiveTimeScale(0); this.clips[c.name] = x; }
     }).catch(console.warn);
   }
-  len(n: string) { return this.clips[n]?.getClip().duration ?? 0; }
+  /** 凱輒投槍後不再把整隻手收到畫面外取槍，改為原地重新長出標槍並接回待機 */
+  len(n: string) { const l = this.clips[n]?.getClip().duration ?? 0; return this.a === 12 && n === "Attack_1" ? Math.min(l, 0.5) : l; }
   play(n: string) { if (!this.clips[n]) return; this.prev = this.shot; this.hold = this.time; this.mix = 0; this.shot = n; this.time = 0; }
   update(dt: number, running: boolean) {
     if (!this.mixer) return;
@@ -186,7 +187,7 @@ export class Hands {
     this.sprint = damp(this.sprint, running && !this.shot ? 1 : 0, 11, dt);
     const l = this.len(this.shot);
     if (this.shot && this.time >= l) { this.shot = ""; this.prev = ""; this.mix = 1; }
-    const out = this.shot ? Math.min(1, (l - this.time) / 0.12) * this.mix : 0, old = this.prev && this.mix < 1 ? 1 - this.mix : 0;
+    const out = this.shot ? Math.min(1, (l - this.time) / (this.a === 12 && this.shot === "Attack_1" ? 0.24 : 0.12)) * this.mix : 0, old = this.prev && this.mix < 1 ? 1 - this.mix : 0;
     for (const [n, c] of Object.entries(this.clips)) {
       const base = (1 - out) * (1 - old);
       const w = n === "Idle" ? base * (1 - this.sprint) : n === "Sprint" ? base * this.sprint : n === this.shot ? out : n === this.prev ? old * (1 - out) : 0;

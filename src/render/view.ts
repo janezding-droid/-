@@ -148,7 +148,7 @@ export class View {
     if (this.level > 0) { const u = 84 / this.sun.shadow.mapSize.x, x = Math.round(this.cam.position.x / u) * u, z = Math.round(this.cam.position.z / u) * u; this.sun.target.position.set(x, 0, z); this.sun.position.set(x + SUN.x * 80, SUN.y * 80, z + SUN.z * 80); if (this.level === 1 && this.frame % (touch ? 3 : 2) === 0) this.renderer.shadowMap.needsUpdate = true; }
     this.hand.visible = this.fpv;
     if (this.composer) { this.composer.passes[1].enabled = this.fpv; this.composer.render(dt); }
-    else { this.renderer.clear(); this.renderer.render(this.scene, this.cam); if (this.fpv) { this.renderer.clearDepth(); this.renderer.render(this.hand, this.eyeCam); } }
+    else { this.renderer.clear(); this.renderer.render(this.scene, this.cam); if (this.fpv) { this.renderer.clearDepth(); this.renderer.render(this.hand, this.eyeCam); fb.ultra.grade(this.renderer); } }
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); overlay(this.ctx, this, g, me, follow, lobby);
   }
   slash(b: Ribbon, shot: string, t: number, a: number, dt: number, at: () => [T.Vector3, T.Vector3]) {
@@ -165,8 +165,8 @@ export class View {
     const c = this.cam, y = ctl.yaw, r = k.cam;
     c.position.set(v.x + Math.cos(y) * r.x, (p.ground ? k.y : v.y) + 1.55 + r.y, v.z + Math.sin(y) * r.x); c.rotation.set(ctl.pitch + r.pitch, -y + r.yaw, r.roll, "YXZ");
     const base = Math.max(66, Math.min(82, (2 * Math.atan(Math.tan((94 * Math.PI) / 360) / c.aspect) * 180) / Math.PI)), fov = base + r.fov; if (Math.abs(c.fov - fov) > 0.02) { c.fov = fov; c.updateProjectionMatrix(); }
-    h.update(adt, run && k.bob > 0.4); ghost(h.root, p.t.cloak ? 0.35 : 1);
-    const o = h.root, sp = h.sprint, ph = k.stride * Math.PI; o.position.set(k.hand.x + sp * Math.cos(ph) * 0.03, k.hand.y - sp * Math.abs(Math.sin(ph)) * 0.035, k.hand.z); o.rotation.set(k.hand.rx + sp * Math.sin(ph * 2) * 0.03, k.hand.ry + sp * Math.cos(ph) * 0.05, k.hand.rz, "YXZ"); o.updateMatrixWorld(true);
+    h.update(adt, run && k.bob > 0.4); ghost(h.root, p.t.cloak ? 0.62 : 1); const near = touch && p.a === 12 ? 1 : 0; // 觸控時右手避開攻擊鍵
+    const o = h.root, sp = h.sprint, ph = k.stride * Math.PI; o.position.set(k.hand.x - near * 0.1 + sp * Math.cos(ph) * 0.03, k.hand.y + near * 0.045 - sp * Math.abs(Math.sin(ph)) * 0.035, k.hand.z); o.rotation.set(k.hand.rx + sp * Math.sin(ph * 2) * 0.03, k.hand.ry + sp * Math.cos(ph) * 0.05, k.hand.rz, "YXZ"); o.updateMatrixWorld(true);
     // 手部光照與所在位置一致：進入陰影時同步變暗
     const e = eye(p), lit = ray(e, SUN, 70, g.fx).hit ? 0.16 : 1; this.shade = damp(this.shade, lit, 7, dt); this.vmSun.intensity = 0.7 + 2.3 * this.shade; this.vmSky.intensity = 1.7 + 0.5 * this.shade; this.vmSun.position.copy(SUN).applyQuaternion(c.quaternion.clone().invert());
     if (melee(p.a)) { this.ribbon.color.set(agents[p.a].color); this.slash(this.ribbon, h.shot, h.time, p.a, adt, () => [h.at("FP_Weapon_Base"), h.at("FP_Weapon_Tip")]); } else this.ribbon.update(dt);

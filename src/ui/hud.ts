@@ -1,7 +1,7 @@
 import type { Game } from "../core/game";
 import { agents } from "../config/agents";
 import { shop } from "../config/shop";
-import { charge, fuseText, gear, ORB } from "../config/core";
+import { charge, fuseText, gear, orbs } from "../config/core";
 import { locked as spent, owned, price } from "../core/core";
 import { siteOf } from "../config/maps";
 import { dist, eye } from "../core/model";
@@ -59,10 +59,10 @@ export function hud(g: Game, id: number, c: Control) {
   document.body.classList.toggle("prep", prep); document.body.classList.toggle("core", core);
   el("go").hidden = !prep || !el("go").dataset.solo;
   for (const k of keys) {
-    const orb = ORB[p.a] - p.orb, short = core && ((k === "R" && orb > 0) || (k === "Q" && !p.load));
-    const b = touch ? document.querySelector<HTMLElement>(`[data-k=${k}]`)! : el("key" + k), left = p.cd[k], max = k === "B" ? g.r.blockCD : k === "D" ? g.r.dodgeCD : a.skills[k].cd, v = short ? (k === "R" ? `${p.orb}/${ORB[p.a]}` : "0") : left ? (left < 1 ? left.toFixed(1) : String(Math.ceil(left))) : core && k === "Q" ? "×" + p.load : "";
+    const need = orbs(p.a, g.r.win), orb = need - p.orb, short = core && ((k === "R" && orb > 0) || (k === "Q" && !p.load));
+    const b = touch ? document.querySelector<HTMLElement>(`[data-k=${k}]`)! : el("key" + k), left = p.cd[k], max = k === "B" ? g.r.blockCD : k === "D" ? g.r.dodgeCD : a.skills[k].cd, v = short ? (k === "R" ? `${p.orb}/${need}` : "0") : left ? (left < 1 ? left.toFixed(1) : String(Math.ceil(left))) : core && k === "Q" ? "×" + p.load : "";
     if (b.dataset.v !== v) { if (!v && b.dataset.v) { b.animate([{ boxShadow: `0 0 0 3px ${a.color}` }, { boxShadow: "0 0 0 14px transparent" }], { duration: 420 }); if ("QER".includes(k) && live) play("ready", k === "R" ? 1 : 0.6); } b.dataset.v = v; b.classList.toggle("cool", !!left || short); b.classList.toggle("tally", core && (k === "Q" || k === "R") && !left); b.querySelector("em")!.textContent = v; }
-    b.style.setProperty("--cd", String(core && k === "R" ? Math.min(1, p.orb / ORB[p.a]) : 1 - Math.min(1, left / (core && k === "E" ? 40 : core && k === "Q" ? 1 : max)))); b.classList.toggle("armed", c.aim === k); b.classList.toggle("lock", !!p.t.mute || (!!p.t.seal && k !== "B")); void spent; void charge;
+    b.style.setProperty("--cd", String(core && k === "R" ? Math.min(1, p.orb / need) : 1 - Math.min(1, left / (core && k === "E" ? 40 : core && k === "Q" ? 1 : max)))); b.classList.toggle("armed", c.aim === k); b.classList.toggle("lock", !!p.t.mute || (!!p.t.seal && k !== "B")); void spent; void charge;
   }
   el("cancel").hidden = !(touch && c.aim); el("help").hidden = touch || prep || !!document.pointerLockElement || !!p.dead || !c.active;
   document.querySelector<HTMLElement>("[data-k=F]")!.hidden = core ? !hint || (k0.st === "carry" && siteOf(p) < 0) || k0.st === "drop" : !pick || g.r.quick || !!p.dead; void eye;

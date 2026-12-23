@@ -11,133 +11,93 @@ import {
 import { Game } from "../core/game";
 import { Input, V, actions, player, P, Effect } from "../core/model";
 import { rules, Rules } from "../config/rules";
-import { agents } from "../config/agents";
 import { useMap } from "../config/maps";
 import { move } from "../core/move";
 import { online, ROOT } from "./cloud";
 import { clean } from "../career/profile";
-type Member = { hero: number; joined: number; name?: string; rating?: number };
-export async function connect(
-  config: object,
-  code: string,
-  hero: number,
-  r: Rules,
-  status: (s: string, host: boolean, start: () => void) => void,
-  begin: (room: Room) => void,
-  me: { name: string; rating: number } = { name: "", rating: 1000 },
-  local?: { db: Database; uid: string },
-) {
-  const { db, uid } = local ?? (await online(config));
-  const host = !code;
-  code =
-    code ||
-    crypto
-      .getRandomValues(new Uint32Array(1))[0]
-      .toString(36)
-      .padStart(7, "0")
-      .toUpperCase();
-  if (!/^[A-Z0-9]{5,9}$/.test(code)) throw Error("房號格式錯誤");
-  const at = (s: string) => ref(db, ROOT + "/rooms/" + code + "/" + s);
+import { arrange, lineup, Member, Seats, Wish } from "./seats";
+/** 房間設定，只有房主能改 */
+export type Setup = { mode: string; size: number; ai: number };
+export type Person = { uid: string; name: string; rating: number; team: number; hero: number; ready: boolean; host: boolean; me: boolean };
+export type State = { code: string; host: boolean; setup: Setup; people: Person[]; me?: Person };
+export type Hooks = { change: (s: State) => void; begin: (room: Room) => void; closed: (why: string) => void };
+export type Party = { code: string; host: boolean; wish: (w: Partial<Pick<Wish, "hero" | "team" | "ready">>) => void; setup: (s: Setup) => void; start: (r: Rules) => Promise<void>; kick: (uid: string) => void; leave: () => Promise<void> };
+/** 房號四位數字：手機可直接用數字鍵盤輸入 */
+export const CODE = /^\d{4}$/;
+const roll = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
+/** 建立（code 留空）或加入房間。進房後才選特務與隊伍。 */
+export async function connect(config: object, code: string, me: { name: string; rating: number; hero: number }, setup: Setup, hooks: Hooks, local?: { db: Database; uid: string }): Promise<Party> {
+  const { db, uid } = local ?? (await online(config)), host = !code, node = (s = "") => ref(db, `${ROOT}/rooms/${code}/${s}`), subs: (() => void)[] = [];
   if (host) {
-    if (
-      !(await runTransaction(at("host"), (v) => (v === null ? uid : undefined)))
-        .committed
-    )
-      throw Error("房號占用");
-    await onDisconnect(at("")).remove();
-    await set(at("size"), r.size);
-  } else if (
-    !(await get(at("host"))).exists() ||
-    (await get(at("roster"))).exists()
-  )
-    throw Error("房間不存在或已開戰");
-  const size = Math.max(1, Math.min(5, Number((await get(at("size"))).val()) || 1));
-  await onDisconnect(at("members/" + uid)).remove();
-  await set(at("members/" + uid), { hero, joined: Date.now(), name: clean(me.name), rating: Math.round(me.rating) });
-  let roster: string[] = [],
-    members: Record<string, Member> = {},
-    started = false,
-    room: Room;
-  onValue(at("members"), (s) => {
+    let got = false;
+    for (let i = 0; i < 24 && !got; i++) { code = roll(); got = (await runTransaction(node("host"), (v) => (v === null ? uid : undefined))).committed; }
+    if (!got) throw Error("目前房間過多，請稍後再試");
+    await onDisconnect(node()).remove(); await set(node("size"), setup.size);
+  } else {
+    if (!CODE.test(code)) throw Error("房號是四位數字");
+    if (!(await get(node("host"))).exists()) throw Error("找不到這個房間");
+    if ((await get(node("roster"))).exists()) throw Error("這個房間已經開戰");
+    const size = Number((await get(node("size"))).val()) || 1; if (Object.keys((await get(node("members"))).val() ?? {}).length >= size * 2) throw Error("房間已滿");
+  }
+  await onDisconnect(node("members/" + uid)).remove();
+  await set(node("members/" + uid), { hero: me.hero, joined: Date.now(), name: clean(me.name), rating: Math.round(Math.max(0, Math.min(5000, me.rating))) });
+  await remove(node("inputs/" + uid));
+  let members: Record<string, Member> = {}, wishes: Record<string, Partial<Wish>> = {}, seats: Seats = {}, rule = setup, started = false, gone = false, room: Room | undefined, order: string[] = [], seen = false;
+  let mine: Wish = { hero: me.hero, team: -1, ready: false, n: Date.now() };
+  const stop = () => { for (const f of subs.splice(0)) f(); }, close = (why: string) => { if (gone) return; gone = true; stop(); hooks.closed(why); };
+  const show = () => {
+    if (started || gone) return;
+    const people = Object.entries(seats).filter(([u]) => members[u]).map(([u, s]): Person => ({ uid: u, name: clean(String(members[u].name ?? "")) || "無名特務", rating: Number(members[u].rating) || 1000, team: s.t, hero: s.h, ready: s.ok, host: u === boss, me: u === uid }));
+    hooks.change({ code, host, setup: rule, people, me: people.find((p) => p.me) });
+  };
+  let boss = host ? uid : "";
+  /** 房主：重新排座位並公布 */
+  const settle = () => { if (!host || started || gone) return; seats = arrange(uid, members, wishes, rule.size, seats); void set(node("lobby"), { setup: rule, seats }); show(); };
+  subs.push(onValue(node("members"), (s) => {
     members = s.val() || {};
-    if (started) {
-      if (host && room)
-        roster.forEach((id, j) => (room.game.ps[j].bot = !members[id]));
-      return;
-    }
-    const ids = Object.keys(members).sort(
-      (a, b) => members[a].joined - members[b].joined || a.localeCompare(b),
-    );
-    if (host) ids.unshift(...ids.splice(ids.indexOf(uid), 1));
-    status(
-      "房號 " + code + " ｜ " + ids.length + " / " + size * 2,
-      host,
-      async () => {
-        if (!host || !members[uid]) return;
-        roster = ids.slice(0, size * 2);
-        await set(at("roster"), roster);
-      },
-    );
-  });
-  onValue(at("roster"), async (s) => {
-    if (!s.exists() || started) return;
-    roster = s.val();
-    started = true;
-    const id = roster.indexOf(uid);
-    if (id < 0) {
-      status("房間已滿", false, () => {});
-      await remove(at("members/" + uid));
-      return;
-    }
-    const game = new Game(
-      { ...r, size, bots: 2 * size - roster.length },
-      roster.map((u) =>
-        Math.max(0, Math.min(agents.length - 1, Math.floor(members[u]?.hero || 0))),
-      ),
-    );
-    roster.forEach((u, j) => (game.ps[j].name = clean(String(members[u]?.name ?? ""))));
-    room = new Room(game, host, id);
-    room.rivals = roster.filter((_, j) => j % 2 !== id % 2).map((u) => Number(members[u]?.rating) || 1000);
-    if (host) {
-      roster.forEach((u, j) => {
-        if (j)
-          onValue(at("inputs/" + u), (snap) => {
-            const v = snap.val();
-            if (!v || ![v.x, v.z, v.yaw, v.pitch].every(Number.isFinite))
-              return;
-            const act = actions.find((a) => a === v.act), old = room.pending[j];
-            room.pending[j] = {
-              x: Math.max(-1, Math.min(1, v.x)),
-              z: Math.max(-1, Math.min(1, v.z)),
-              yaw: v.yaw,
-              pitch: Math.max(-1.45, Math.min(1.45, v.pitch)),
-              act: act || old?.act,
-              jump: v.jump === true || old?.jump,
-              use: v.use === true,
-              buy: Number.isInteger(v.buy) ? v.buy : old?.buy,
-            };
-            game.ps[j].ack = Number(v.seq) || 0;
-            room.last[j] = game.tick;
-          });
+    if (started) { if (host && room) order.forEach((u, j) => { if (u) room!.game.ps[j].bot = !members[u]; }); return; }
+    if (members[uid]) seen = true; else if (seen && !host) return close("你已被房主移出房間");
+    if (host) settle(); else show();
+  }));
+  if (host) subs.push(onValue(node("inputs"), (s) => { if (started) return; const v = s.val() || {}; wishes = { ...v, [uid]: mine }; settle(); }));
+  else {
+    subs.push(onValue(node("lobby"), (s) => { const v = s.val(); if (!v || started) return; rule = { ...rule, ...v.setup }; seats = v.seats ?? {}; show(); }));
+    subs.push(onValue(node("host"), (s) => { boss = s.val() ?? ""; if (!s.exists()) close("房主已離開，房間關閉"); else show(); }));
+  }
+  const play = (game: Game) => {
+    const id = order.indexOf(uid); room = new Room(game, host, id); order.forEach((u, j) => { if (u) game.ps[j].name = clean(String(members[u]?.name ?? "")); });
+    room.rivals = order.filter((u, j) => u && j % 2 !== id % 2).map((u) => Number(members[u]?.rating) || 1000); return room;
+  };
+  subs.push(onValue(node("roster"), (s) => {
+    if (!s.exists() || started || host) return;
+    started = true; order = s.val().who; if (order.indexOf(uid) < 0) return close("房間已滿");
+    const heroes: number[] = s.val().heroes, now = play(new Game({ ...rules, size: order.length / 2, bots: 0 }, heroes.map((h) => (h < 0 ? 0 : h)), heroes.length));
+    now.send = (v) => void set(node("inputs/" + uid), v);
+    subs.push(onValue(node("state"), (snap) => { if (!snap.exists()) return; const first = !now.target, next = unpack(snap.val(), now.target); if (!next.r) return; now.receive(next); // 第一份必須帶完整規則
+      if (first) hooks.begin(now); }));
+  }));
+  return {
+    code, host,
+    wish(w) { const s = seats[uid]; mine = { hero: s?.h ?? mine.hero, team: s?.t ?? -1, ready: s?.ok ?? false, ...w, n: mine.n + 1 }; if (host) { wishes = { ...wishes, [uid]: mine }; settle(); } else void set(node("inputs/" + uid), mine); },
+    setup(s) { if (!host || started) return; rule = { ...s, size: Math.max(s.size, Math.ceil(Object.keys(members).length / 2)) }; void set(node("size"), rule.size); settle(); },
+    kick(u) { if (host && u !== uid) void remove(node("members/" + u)); },
+    async start(r) {
+      if (!host || started || !members[uid]) return;
+      started = true; const l = lineup(seats, rule.size); order = l.who; await set(node("roster"), l);
+      const now = play(new Game({ ...r, size: rule.size, bots: 0, ai: rule.ai }, l.heroes, l.heroes.length));
+      order.forEach((u, j) => {
+        if (!u || u === uid) return;
+        subs.push(onValue(node("inputs/" + u), (snap) => {
+          const v = snap.val(); if (!v || ![v.x, v.z, v.yaw, v.pitch].every(Number.isFinite)) return;
+          const act = actions.find((a) => a === v.act), old = now.pending[j];
+          now.pending[j] = { x: Math.max(-1, Math.min(1, v.x)), z: Math.max(-1, Math.min(1, v.z)), yaw: v.yaw, pitch: Math.max(-1.45, Math.min(1.45, v.pitch)), act: act || old?.act, jump: v.jump === true || old?.jump, use: v.use === true, buy: Number.isInteger(v.buy) ? v.buy : old?.buy };
+          now.game.ps[j].ack = Number(v.seq) || 0; now.last[j] = now.game.tick;
+        }));
       });
-      room.send = (v) => set(at("state"), v);
-      begin(room);
-    } else {
-      room.send = (v) => set(at("inputs/" + uid), v);
-      onValue(at("state"), (snap) => {
-        if (!snap.exists()) return;
-        const first = !room.target;
-        room.receive(unpack(snap.val(), room.target));
-        if (first) begin(room);
-      });
-    }
-  });
-  onValue(at("host"), (snap) => {
-    if (!snap.exists() && !host) {
-      alert("房主已離線");
-      location.reload();
-    }
-  });
+      now.send = (v) => void set(node("state"), v); hooks.begin(now);
+    },
+    async leave() { if (gone) return; gone = true; stop(); await onDisconnect(node(host ? "" : "members/" + uid)).cancel(); await remove(node(host ? "" : "members/" + uid)); },
+  };
 }
 type Spot = V & { seq: number };
 const r3 = (v: number) => (Number.isInteger(v) ? v : Math.round(v * 1000) / 1000);
@@ -192,7 +152,7 @@ export class Room {
     const g = this.game;
     this.ticks++;
     if (this.host) {
-      this.pending[0] = i;
+      this.pending[this.id] = i;
       for (const [j, last] of Object.entries(this.last)) if (g.tick - last > 22) delete this.pending[+j];
       g.step(this.pending);
       for (const v of Object.values(this.pending)) { delete v.act; delete v.buy; delete v.jump; }

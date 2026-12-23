@@ -3,10 +3,11 @@ import { agents } from "./config/agents";
 import { rules, sprint, Rules } from "./config/rules";
 import { coreRules, formats } from "./config/core";
 import { levels } from "./config/ai";
-import { clean, esc, load, save, settle } from "./career/profile";
+import { clean, esc, level, load, save, settle } from "./career/profile";
 import { stages, stageRules, starsOf } from "./career/stages";
 import { bindTabs, clock, report } from "./ui/report";
-import { bindCareer, careerHtml } from "./ui/career";
+import { bindCareer, bindRank, careerHtml, rankHtml } from "./ui/career";
+import { chip, isCore, joinHtml, modeOf, rail, roomHtml, seg, setupText, sheet, soloHtml } from "./ui/lobby";
 import { Game } from "./core/game";
 import { hit } from "./core/hit";
 import { dist3, angle, wrap } from "./core/model";
@@ -20,7 +21,7 @@ import { Control, touch } from "./input/control";
 import { el, hud, board } from "./ui/hud";
 import { icon } from "./ui/icons";
 import { unlock, play, voice, ambience, mute, tap, bounce } from "./audio/sfx";
-import type { Room } from "./net/room";
+import type { Party, Room, Setup, State } from "./net/room";
 import { Highlights } from "./ui/highlights";
 import { Tape } from "./replay/tape";
 import { Director } from "./replay/director";
@@ -44,95 +45,127 @@ async function idle() {
 /** 大廳背景使用選定賽制的場地，下載一次兩邊都用得到 */
 const scene = () => { if (lobby) { useMap(r.map); void view.field(r.map, 4).catch(() => {}); } };
 async function boot() {
-  for (const k of ["solo", "net", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
+  for (const k of ["solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
   const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
-  for (const k of ["solo", "net", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming();
+  for (const k of ["solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming();
 }
 /** 第一次進入必須取名；多人房名牌與排名都會用到 */
 function naming() {
   show("naming", "輸入暱稱", `<p>多人房與排名會顯示這個名字，之後可在生涯頁修改。</p><form id="who"><label>暱稱<input id="alias" maxlength="12" autocomplete="nickname" enterkeyhint="done" placeholder="1 至 12 個字"></label><p id="warn" role="alert"></p><button class="primary">確定</button></form>`, false);
   const box = el("alias") as HTMLInputElement; if (!touch) box.focus();
-  el("who").onsubmit = (e) => { e.preventDefault(); const n = clean(box.value); if (!n) { el("warn").textContent = "請輸入暱稱。"; box.focus(); return; } profile.name = n; save(profile); close(); };
+  el("who").onsubmit = (e) => { e.preventDefault(); const n = clean(box.value); if (!n) { el("warn").textContent = "請輸入暱稱。"; box.focus(); return; } profile.name = n; save(profile); card(); close(); };
 }
 /** 顯示卡被系統收回（手機切換程式或記憶體不足）時說明狀況，恢復後重新整理場景 */
 world.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; el("boot").hidden = false; el("boot").style.opacity = "1"; el("goal").textContent = "顯示卡暫停"; el("steps").innerHTML = ""; el("loading").textContent = "系統收回了顯示記憶體。若五秒內沒有恢復，請重新載入，並在設定改用「流暢」畫質。"; const b = el("retry") as HTMLButtonElement; b.hidden = false; b.textContent = "重新載入"; b.onclick = () => location.reload(); });
 world.addEventListener("webglcontextrestored", () => { lost = false; (el("retry") as HTMLButtonElement).textContent = "重新嘗試"; view.renderer.shadowMap.needsUpdate = true; hideLoading(); });
 addEventListener("pointerdown", () => { try { unlock(); } catch {} });
 document.addEventListener("click", (e) => { if ((e.target as Element)?.closest?.("button")) play("ui", 0.6); });
-const notes = [
-  "三段連斬疊加流血，鎖定殘血目標一口氣收割。", "全場最厚的盾。第三擊與山崩無法格擋，專門破陣。", "遠距重弩一箭定生死，爆頭加成最高。適合佔高台架點。",
-  "擲出帶弧度的熔岩巨礫，用岩牆改變地形。", "鐘波逼退敵人，鎖鏈與黑洞控制撤離點。", "高速光輪持續輸出，王旗與聖域守住隊友。",
-  "血越少打越痛的重錘手。躍進人堆，把腳下變成火海。", "放鷹找人，用羽幕切斷視線，閃避後還能再加速。", "長戟距離最長的近戰。以浪推人，突進命中可回血。", "閃光替隊友開路，護盾撐住第一波交火，自己不會被致盲。", "布下看不見的符陣，瞬移換位，把整個區域的技能封住。", "落單時更強。衝鋒撞開缺口，狼群會繞過轉角追人。", "擲槍精準而沉重。藤網封路，隱身轉點，樹根能穿牆。",
-];
-const kit = [
-  ["十字鞭斬，引爆流血並回血", "牆面彈射的旋環，越彈越痛", "兩道巨型月牙劍氣"], ["環身劍陣，反射所有飛行物", "推倒一路敵人與岩牆", "前後墜落巨劍，擊飛敵人"], ["架設自動弩塔", "投擲延時爆桶", "三連貫穿巨矢"],
-  ["隆起岩牆阻擋去路與視線", "沿地形滾動的火球，留下火徑", "萬釘反覆穿刺地面"], ["鎖鏈天網拉住區域內敵人", "三響鐘波，末響沉默", "持續吸引後內爆"], ["隨身王旗，治療並強化隊友", "聖域緩速並推開入侵者", "吸收傷害後一次返還"],
-  ["火環向外擴散，原地留下火海", "躍起後重砸落點，震退四周", "火柱沿十字方向連續噴發"], ["靈鷹直飛，標記途中的敵人", "羽幕遮蔽視線九秒半", "雁群俯衝指定區域，減速並標記"], ["貼地浪刃推開敵人", "持戟突進，命中可回血", "巨浪向前推進，擊飛沿途敵人"],
-  ["光球炸開，看見的人會被致盲", "為身邊隊友加上 60 點護盾", "日柱緩慢追蹤最近的敵人"], ["隱形符陣，踩中會定身並現形", "瞬移到準星落點", "結界內的敵人無法使用技能"], ["隨狼影衝鋒，撞飛第一名敵人", "強化隊友，減速附近敵人", "三匹靈狼自動追獵，會繞過轉角"],
-  ["藤網緩速並持續刺傷", "隱身六秒，攻擊或受傷會現形", "樹根沿直線竄出，可穿牆"],
-];
 function choose(i: number) {
   hero = i; localStorage.yhHero = i; view.preview = 0; g = new Game({ ...r, bots: 0, size: 1 }, [i]); const a = agents[i]; if (started) { void view.manager.get("agents/" + i, 3).catch(() => {}); void view.manager.get(`agents/${i}_fp`, 4).then(() => view.pre(i)).catch(() => {}); }
-  el("heroes").innerHTML = agents.map((h) => `<button style="--c:${h.color}" class="${i === h.id ? "active" : ""}" aria-pressed="${i === h.id}">${icon("A" + h.id)}${h.name}<small>${h.role}</small></button>`).join("");
-  [...el("heroes").children].forEach((b, j) => ((b as HTMLElement).onclick = () => choose(j)));
-  document.documentElement.style.setProperty("--tone", a.color); el("title").innerHTML = `${a.name}<span>${a.weapon}　${a.hp} 生命</span>`; el("info").textContent = notes[i];
-  el("kit").innerHTML = (["Q", "E", "R"] as const).map((k, j) => `<li>${icon(i + k)}<b>${k}</b><div>${a.skills[k].name}<span>${kit[i][j]}</span></div></li>`).join("");
+  document.documentElement.style.setProperty("--tone", a.color); el("title").innerHTML = `<i>${icon("A" + i)}</i><div><b>${a.name}</b><span>${a.role}　${a.passive}</span></div>`;
 }
 let started = false;
 el("preview").onclick = () => { unlock(); if (lobby) { view.preview = 2.4; play("ult_" + hero); setTimeout(() => lobby && play(`cast_${hero}R`), agents[hero].skills.R.wind * 1000); } };
-const size = el("size") as HTMLSelectElement, mode = el("mode") as HTMLSelectElement, ai = el("ai") as HTMLSelectElement, profile = load();
+const profile = load();
 const director = new Director(); let endAt = 0, bannerOf: unknown;
 let stage = -1, tape = new Tape(0), show_: Highlights | undefined;
 type Custom = Pick<Rules, "rounds" | "duration" | "prep" | "respawn" | "gold" | "quick">;
 const own: Custom = { rounds: 3, duration: 120, prep: 8, respawn: 4, gold: 200, quick: true, ...(() => { try { return JSON.parse(localStorage.yhCustom ?? "{}"); } catch { return {}; } })() };
-/** 依賽制重建規則。快速賽與經典賽為標準賽制，計入積分與英雄勝率；自訂不計。 */
-function apply() {
-  const m = mode.value, n = +size.value; const core = m === "core4" || m === "core6"; Object.assign(r, rules, core ? { ...coreRules, ...formats[m], ...coreSetup(n) } : m === "quick" ? sprint : m === "custom" ? own : {}, { std: m !== "custom", size: n, bots: n * 2 - 1, ai: +ai.value });
-  localStorage.yhMode = JSON.stringify([m, n, r.ai]); if (started) { scene(); void idle(); }
-  (el("custom") as HTMLButtonElement).hidden = core;
-  if (core) { el("hint").textContent = `${mapName[r.map]}${n > 3 ? "（大型）" : ""}，每 ${r.swap} 回合換邊，先拿 ${r.win} 勝。${levels[r.ai].note}。`; return; }
-  el("hint").textContent = `${r.rounds * 2} 局，每局 ${r.duration} 秒，最長約 ${Math.ceil((r.rounds * 2 * (r.duration + r.prep + r.break)) / 60)} 分鐘。${levels[r.ai].note}。${r.std ? "" : "自訂賽制不計積分。"}`;
+/** 依賽制產生規則。快速賽與經典賽為標準賽制，計入積分與英雄勝率；自訂不計。 */
+const setup: Setup = { mode: "core4", size: 5, ai: 1 };
+const tidy = (s: Setup): Setup => ({ mode: modeOf(s.mode).id, size: Math.max(s.mode === "classic" ? 3 : 1, Math.min(5, Math.round(+s.size) || 5)), ai: Math.max(0, Math.min(2, Math.round(+s.ai) || 0)) });
+const rulesOf = (s: Setup): Rules => ({ ...rules, ...(isCore(s.mode) ? { ...coreRules, ...formats[s.mode as "core4"], ...coreSetup(s.size) } : s.mode === "quick" ? sprint : s.mode === "custom" ? own : {}), std: s.mode !== "custom", size: s.size, bots: s.size * 2 - 1, ai: s.ai });
+const noteOf = (s: Setup) => { const x = rulesOf(s); return x.core ? `${mapName[x.map]}${s.size > 3 ? "（大型）" : ""}。安裝 ${x.plant} 秒，拆除 ${x.defuse} 秒，引爆倒數 ${x.fuse} 秒，大招 ${x.win > 4 ? "3 或 4" : "2 或 3"} 點。${levels[s.ai].note}。` : `${x.rounds * 2} 局，每局 ${x.duration} 秒，最長約 ${Math.ceil((x.rounds * 2 * (x.duration + x.prep + x.break)) / 60)} 分鐘。${levels[s.ai].note}。`; };
+function apply(next: Partial<Setup> = {}) {
+  Object.assign(setup, tidy({ ...setup, ...next })); Object.assign(r, rulesOf(setup)); localStorage.yhMode = JSON.stringify([setup.mode, setup.size, setup.ai]); el("soloNote").textContent = setupText(setup); if (started) { scene(); void idle(); }
 }
-mode.onchange = () => { if (mode.value === "classic" && +size.value < 3) size.value = "3"; apply(); }; size.onchange = ai.onchange = apply;
-try { const [m, n, a] = JSON.parse(localStorage.yhMode ?? "[]"); if (m && [...mode.options].some((o) => o.value === m)) { mode.value = m; size.value = String(n); ai.value = String(a); } } catch {}
-apply(); choose(hero); started = true; void boot();
+try { const [mode, size, ai] = JSON.parse(localStorage.yhMode ?? "[]"); if (mode) Object.assign(setup, tidy({ mode, size, ai })); } catch {}
+for (const [k, i] of [["solo", "solo"], ["create", "create"], ["join", "join"], ["agents", "agents"], ["career", "career"], ["rank", "rank"], ["options", "gear"]]) el(k).insertAdjacentHTML("afterbegin", icon(i)); el("options").insertAdjacentHTML("beforeend", "<span>設定</span>");
+const card = () => (el("me").innerHTML = chip(profile, level(profile.xp).n));
+apply(); choose(hero); card(); started = true; void boot();
 function customize() {
   const f: [keyof Custom, string, number, number, number, (v: number) => string][] = [["duration", "每局時間", 30, 600, 10, (v) => (v < 60 ? v + " 秒" : clock(v))], ["rounds", "回合數", 1, 15, 1, (v) => `${v} 回合（${v * 2} 局）`], ["prep", "備戰時間", 3, 60, 1, (v) => v + " 秒"], ["respawn", "復活時間", 1, 30, 1, (v) => v + " 秒"], ["gold", "起始金幣", 0, 2000, 50, (v) => v + " G"]], v: Custom = { ...own };
   show("custom", "時間與回合", f.map(([k, n, a, b, s, t]) => `<label>${n}<output id="o${k}">${t(+v[k])}</output><input type="range" id="c${k}" min="${a}" max="${b}" step="${s}" value="${+v[k]}"></label>`).join("") + `<label>攻方陣亡<select id="cquick"><option value="1">可復活</option><option value="0" ${v.quick ? "" : "selected"}>每局一條命</option></select></label><p id="len"></p><button class="primary" id="use">套用自訂</button>`);
   const len = () => (el("len").textContent = `一回合是雙方各攻守一次。全場最長約 ${Math.ceil((v.rounds * 2 * (v.duration + v.prep + 4)) / 60)} 分鐘。`); len();
   for (const [k, , , , , t] of f) el("c" + k).oninput = (e) => { Object.assign(v, { [k]: +(e.target as HTMLInputElement).value }); el("o" + k).textContent = t(+v[k]); len(); };
-  el("cquick").onchange = (e) => (v.quick = (e.target as HTMLSelectElement).value === "1"); el("use").onclick = () => { Object.assign(own, v); localStorage.yhCustom = JSON.stringify(own); mode.value = "custom"; apply(); close(); };
+  el("cquick").onchange = (e) => (v.quick = (e.target as HTMLSelectElement).value === "1"); el("use").onclick = () => { Object.assign(own, v); localStorage.yhCustom = JSON.stringify(own); apply({ mode: "custom" }); if (party?.host) party.setup({ ...setup }); soloPage(); };
 }
-el("custom").onclick = customize;
-function career(on = 0) { show("career", "生涯", careerHtml(profile, on)); panel.classList.add("large"); bindCareer(panel, profile, runStage, on); }
-el("career").onclick = () => career();
+/** 整頁介面：上方返回列，內容可捲動。重畫時保留捲動位置 */
+function page(k: string, title: string, body: string, back: () => void = close) {
+  const same = modal === k, was = same ? [...panel.querySelectorAll(".stack, .body")].map((x) => x.scrollTop) : []; modal = k; ctl.reset(); ctl.active = false; document.exitPointerLock?.(); panel.className = "page " + k;
+  panel.innerHTML = `<header class="head"><button id="back" aria-label="返回">${icon("back")}<span>${k === "room" ? "離開" : "返回"}</span></button><h2>${title}</h2></header><div class="body">${body}</div>`; el("back").onclick = back; if (!panel.open) panel.showModal();
+  [...panel.querySelectorAll(".stack, .body")].forEach((x, i) => (x.scrollTop = was[i] ?? 0)); if (!same) panel.querySelector(".body")!.scrollTop = 0;
+}
+const on = (key: string, f: (v: string, b: HTMLElement) => void) => panel.querySelectorAll<HTMLElement>(`[data-${key}]`).forEach((b) => (b.onclick = () => f(b.dataset[key]!, b)));
+function soloPage() {
+  page("solo", "單機出擊", soloHtml(setup, hero, noteOf(setup)) + '<footer><button id="launch" class="primary">開始對戰</button></footer>');
+  on("mode", (v) => { apply({ mode: v }); soloPage(); }); on("size", (v) => { apply({ size: +v }); soloPage(); }); on("ai", (v) => { apply({ ai: +v }); soloPage(); }); on("hero", (v) => { choose(+v); soloPage(); }); on("more", () => intel(hero, soloPage));
+  const t = document.getElementById("tune"); if (t) t.onclick = customize;
+  el("launch").onclick = () => { unlock(); full(); begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])); };
+}
+const full = () => { if (touch) document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (s: string) => Promise<void> }).lock?.("landscape")).catch(() => {}); };
+/** 特務資料：大廳可直接換人；對戰中列出場上特務 */
+let view_ = 0;
+function intel(a = hero, back: () => void = close) {
+  const rule = lobby ? setup.mode : g.r.core ? (g.r.win > 4 ? "core6" : "core4") : "quick"; let m = rule;
+  const draw = () => { view_ = a; page("intel", "特務資料", `<div class="cols"><div class="stack">${rail(a)}${lobby ? seg("rule", [["core4", "死鬥 4 勝"], ["core6", "死鬥 6 勝"], ["quick", "奪寶"]], isCore(m) ? m : "quick") + `<button id="use" class="primary" ${a === hero ? "disabled" : ""}>${a === hero ? "使用中" : "使用" + agents[a].name}</button>` : ""}</div><div class="stack">${sheet(a, isCore(m), m === "core6" ? 6 : 4)}</div></div>`, back); on("hero", (v) => { a = +v; draw(); }); on("rule", (v) => { m = v; draw(); }); const u = document.getElementById("use"); if (u) u.onclick = () => { choose(a); draw(); }; };
+  draw();
+}
+/** 房間：進房後才選特務、換隊、準備 */
+let party: Party | undefined, more = false, state_: State | undefined;
+const gate = async () => { const { connect } = await import("./net/room"), config = await fetch("./firebase.json", { cache: "no-store" }).then((x) => x.json()); if (!config.databaseURL || !config.apiKey || !config.projectId) throw Error("多人房設定載入失敗"); return (code: string) => connect(config, code, { name: profile.name, rating: profile.rating, hero }, { ...setup }, { change: roomPage, begin: (n) => begin(n.game, n), closed: (why) => { party = undefined; lobby ? show("closed", "房間已關閉", `<p>${why}</p>`) : show("closed", "連線中斷", `<p>${why}</p>${home}`, false); } }); };
+/** 連線中按返回或逾時就作廢，晚到的房間會自動離開 */
+let ticket = 0;
+const enter = async (code: string) => { more = false; const me = ++ticket, go = (async () => { const p = await (await gate())(code); if (me !== ticket) { await p.leave(); return; } party = p; if (state_ && state_.code === p.code) roomPage(state_); })(); go.catch(() => {}); await Promise.race([go, new Promise<never>((_, no) => setTimeout(() => { if (me === ticket && !party) { ticket++; no(Error("連線逾時，請確認網路後再試")); } }, 25000))]); };
+const exit = async () => { const p = party; party = undefined; ticket++; close(); try { await p?.leave(); } catch {} };
+function roomPage(s: State) {
+  if (!lobby) return; const fresh = modal !== "room"; state_ = s; if (!party) return; if (s.me && s.me.hero !== hero) choose(s.me.hero); page("room", s.host ? "你的房間" : "房間", roomHtml(s, more), () => void exit()); if (fresh) play("ready", 0.6);
+  on("hero", (v) => party?.wish({ hero: +v })); on("team", (v) => party?.wish({ team: +v })); on("kick", (v) => party?.kick(v)); on("more", (v) => { more = +v >= 0; roomPage(state_!); });
+  panel.querySelectorAll<HTMLSelectElement>("[data-set]").forEach((x) => (x.onchange = () => { const k = x.dataset.set as "mode"; const n = tidy({ ...s.setup, ...(k === "mode" ? { mode: x.value } : { [k]: +x.value }) }); apply(n); party?.setup(n); }));
+  el("copy").onclick = () => { void navigator.clipboard?.writeText(s.code).then(() => (el("copy").lastChild!.textContent = "已複製")).catch(() => {}); }; el("quit").onclick = () => void exit();
+  const f = document.getElementById("fire"), q = document.getElementById("ready"); if (f) f.onclick = () => { unlock(); full(); void party?.start(rulesOf(tidy(s.setup))); }; if (q) q.onclick = () => { unlock(); full(); party?.wish({ ready: !s.me?.ready }); };
+}
+const oops = (e: unknown) => { const s = String(e); return /admin-restricted-operation|ADMIN_ONLY_OPERATION|operation-not-allowed|configuration-not-found/.test(s) ? "Firebase 尚未開放匿名登入。" : /permission.denied/i.test(s) ? "資料庫未授權此房間，請檢查 rooms 規則。" : /network|fetch/i.test(s) ? "目前連不上伺服器。" : s.replace(/^Error: /, ""); };
+el("create").onclick = async () => { unlock(); page("busy", "創立房間", '<p class="wait">建立房間中</p>', () => { ticket++; close(); }); try { await enter(""); } catch (e) { if (modal === "busy") page("busy", "創立房間", '<p class="wait" id="err"></p>'); const x = document.getElementById("err"); if (x) x.textContent = oops(e); } };
+let typed = "", type = (_k: string) => {};
+function joinPage(msg = "", busy = false) {
+  page("join", "加入房間", joinHtml(typed, busy ? "連線中" : msg, busy), () => { ticket++; close(); }); type = (k) => { if (busy) return; typed = k === "清除" ? "" : k === "退格" ? typed.slice(0, -1) : (typed + k).slice(0, 4); if (typed.length < 4) return joinPage(); joinPage("", true); const code = typed; enter(code).catch((e) => { typed = ""; if (modal === "join") joinPage(oops(e)); }); }; on("key", (k) => type(k));
+}
+el("join").onclick = () => { unlock(); typed = ""; joinPage(); };
+addEventListener("keydown", (e) => { if (modal !== "join") return; if (/^\d$/.test(e.key)) type(e.key); else if (e.key === "Backspace") type("退格"); });
+addEventListener("paste", (e) => { if (modal !== "join") return; const m = e.clipboardData?.getData("text").match(/\d{4}/); if (m) { typed = m[0].slice(0, 3); type(m[0][3]); } });
+el("agents").onclick = el("swap").onclick = () => intel(); el("solo").onclick = () => { unlock(); soloPage(); };
+function career(on = 0) { page("career", "生涯", careerHtml(profile, on), () => { close(); card(); }); bindCareer(panel, profile, runStage); }
+el("career").onclick = el("me").onclick = () => career(); el("rank").onclick = () => { page("rank", "排行榜", rankHtml(profile)); bindRank(panel, profile); };
 /** 關卡：指定隊友與敵人，未指定者由 AI 補位 */
 function runStage(i: number) { unlock(); const s = stages[i], h = Array.from({ length: s.size * 2 }, (_, j) => (j === 0 ? hero : (j % 2 ? s.foes?.[(j - 1) / 2] : s.allies?.[j / 2 - 1]) ?? -1)); begin(new Game({ ...stageRules(s), seed: Math.floor(Math.random() * 1e6) }, h, 1), undefined, i); }
 function lock() { if (!touch && !document.pointerLockElement) try { (world.requestPointerLock() as unknown as Promise<void>)?.catch?.(() => {}); } catch {} }
 function close() { panel.close(); const was = modal; modal = ""; ctl.active = !lobby && !ended; ctl.reset(); if (ctl.active && was !== "Tab") lock(); }
-panel.oncancel = (e) => { e.preventDefault(); if (!ended && modal !== "waiting" && modal !== "naming") close(); };
+panel.oncancel = (e) => { e.preventDefault(); if (!ended && !stuck()) close(); };
+const stuck = () => ["naming", "room", "closed"].includes(modal);
 function show(k: string, title: string, body: string, can = true) {
-  modal = k; ctl.reset(); ctl.active = false; document.exitPointerLock?.(); panel.classList.remove("large"); panel.scrollTop = 0;
+  modal = k; ctl.reset(); ctl.active = false; document.exitPointerLock?.(); panel.className = ""; panel.scrollTop = 0;
   panel.innerHTML = `<h2>${title}</h2>${body}${can ? '<button id="close">返回</button>' : ""}`; if (can) el("close").onclick = close; if (!panel.open) panel.showModal();
 }
 const home = '<button onclick="location.reload()">回到大廳</button>';
 function settings(k: string, title: string, extra = "") {
   const q = ["流暢", "均衡", "精緻"];
   show(k, title, `<label>畫質<select id="sq">${q.map((n, i) => `<option value="${i}" ${quality() === i ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>視角靈敏度<input id="ss" type="range" min="0.3" max="2.5" step="0.05" value="${ctl.sens}"></label><label>鏡頭晃動<input id="sm" type="range" min="0" max="1.2" step="0.1" value="${view.kin.amount}"></label><label>輔助瞄準<select id="sa">${["關閉", "標準", "強力"].map((n, i) => `<option value="${i}" ${ctl.assist === i ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-<dl>${touch ? "<dt>左側</dt><dd>拖曳移動，推到底收武衝刺</dd><dt>右側</dt><dd>拖曳轉向；按住技能可拖曳瞄準，移到取消圈放棄</dd>" : "<dt>WASD　滑鼠</dt><dd>移動與瞄準，反向鍵急停</dd><dt>左鍵　右鍵</dt><dd>普攻　格擋金光攻擊</dd><dt>空白　Shift</dt><dd>跳躍　閃避</dd><dt>Q　E　R</dt><dd>按住預覽落點，放開施放，右鍵取消</dd><dt>F　Tab</dt><dd>拾取，核心死鬥中長按安裝或拆除　戰況</dd><dt>1 至 5</dt><dd>採買階段購買裝備</dd>"}</dl><button id="fps">${showFPS ? "隱藏" : "顯示"}幀率</button><button id="snd">音效開關</button>${extra}`);
+<dl>${touch ? "<dt>左側</dt><dd>拖曳移動，推到底收武衝刺</dd><dt>右側</dt><dd>拖曳轉向；按住技能可拖曳瞄準，移到取消圈放棄</dd>" : "<dt>WASD　滑鼠</dt><dd>移動與瞄準，反向鍵急停</dd><dt>左鍵　右鍵</dt><dd>普攻　格擋金光攻擊</dd><dt>空白　Shift</dt><dd>跳躍　閃避</dd><dt>Q　E　R</dt><dd>按住預覽落點，放開施放，右鍵取消</dd><dt>F　Tab</dt><dd>拾取，核心死鬥中長按安裝或拆除　戰況</dd><dt>1 至 5</dt><dd>採買階段購買裝備</dd><dt>H</dt><dd>技能與數值</dd>"}</dl><button id="fps">${showFPS ? "隱藏" : "顯示"}幀率</button><button id="snd">音效開關</button>${extra}`);
   (el("sq") as HTMLSelectElement).onchange = (e) => { localStorage.yhQuality = (e.target as HTMLSelectElement).value; view.resize(); };
   el("ss").oninput = (e) => (localStorage.yhSens = ctl.sens = +(e.target as HTMLInputElement).value); el("sm").oninput = (e) => (localStorage.yhMotion = view.kin.amount = +(e.target as HTMLInputElement).value);
   el("sa").onchange = (e) => { ctl.assist = +(e.target as HTMLSelectElement).value; localStorage.yhAim = ctl.assist; };
   el("fps").onclick = () => { showFPS = !showFPS; el("perf").textContent = ""; el("fps").textContent = (showFPS ? "隱藏" : "顯示") + "幀率"; }; el("snd").onclick = () => (el("snd").textContent = mute() ? "開啟音效" : "關閉音效");
 }
 function toggle(k: string, on = true) {
-  if (ended || modal === "waiting" || modal === "naming") return;
-  if (k === "Tab") { if (lobby) return; if (on && !modal) { modal = "Tab"; panel.classList.add("large"); panel.innerHTML = board(g, id); panel.show(); } else if (modal === "Tab" && (!on || touch)) close(); return; }
+  if (ended || stuck()) return;
+  if (k === "H") { if (lobby) return; if (modal === "intel") close(); else if (!modal) intel(g.ps[id].a); return; }
+  if (k === "Tab") { if (lobby) return; if (on && !modal) { modal = "Tab"; panel.className = "large"; panel.innerHTML = board(g, id); panel.show(); } else if (modal === "Tab" && (!on || touch)) close(); return; }
   if (modal === k || (modal && k === "Escape")) return close();
-  if (k === "F3") { if (lobby) customize(); } else if (k === "Escape" && !lobby) settings(k, room ? "選單" : "暫停", home);
+  if (k === "Escape" && !lobby) settings(k, room ? "選單" : "暫停", home);
 }
 el("options").onclick = () => settings("options", "設定"); panel.addEventListener("click", () => { if (modal === "Tab") close(); });
-el("board").onclick = () => toggle("Tab", modal !== "Tab"); el("menu").onclick = () => toggle("Escape");
+el("board").onclick = () => toggle("Tab", modal !== "Tab"); el("menu").onclick = () => toggle("Escape"); el("intel").onclick = () => toggle("H");
 document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && ctl.active && !modal && !ended && !touch) toggle("Escape"); });
 addEventListener("keydown", (e) => { const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].indexOf(e.code); if (n >= 0 && !lobby && g.r.core && g.phase === "prep") { ctl.buy = n; play("buy"); return; } if (n >= 0 && !lobby && g.phase === "prep" && g.ps[id].offer[n] >= 0) { ctl.buy = n; play("pick"); } });
 el("go").onclick = () => { if (!room && g.phase === "prep") g.time = Math.min(g.time, g.r.core ? 1 : 0); };
@@ -148,21 +181,6 @@ async function begin(game: Game, net?: Room, at = -1) {
   acc = 0; last = performance.now(); holding = false; hideLoading(); ctl.active = true; ctl.reset(); lock();
 }
 function aimHome() { const p = g.ps[id]; ctl.yaw = g.r.core ? p.yaw : p.team ? Math.PI : 0; ctl.pitch = 0; view.kin.reset(p); }
-el("solo").onclick = () => { unlock(); if (touch) document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (s: string) => Promise<void> }).lock?.("landscape")).catch(() => {}); begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])); };
-el("net").onclick = () => {
-  show("net", "多人房", '<p>留空建立新房，或輸入七碼房號加入。</p><input placeholder="房號" aria-label="房號" maxlength="7" id="code"><button id="connect" class="primary">連線</button>');
-  el("connect").onclick = async () => {
-    unlock();
-    try {
-      const config = await fetch("./firebase.json", { cache: "no-store" }).then((r) => r.json()); if (!config.databaseURL || !config.apiKey || !config.projectId) throw Error("多人房設定載入失敗");
-      const code = (el("code") as HTMLInputElement).value.trim().toUpperCase(); show("waiting", "連線中", home, false); const { connect } = await import("./net/room");
-      await connect(config, code, hero, { ...r }, (msg, host, start) => { show("waiting", msg, host ? '<p>空位由 AI 補上。</p><button id="launch" class="primary">開始對戰</button>' + home : "<p>等待房主開始。</p>" + home, false); if (host) el("launch").onclick = start; }, (n) => begin(n.game, n), { name: profile.name, rating: profile.rating });
-    } catch (e) {
-      show("error", "連線失敗", '<p id="err"></p>' + home); const s = String(e);
-      el("err").textContent = /admin-restricted-operation|ADMIN_ONLY_OPERATION|operation-not-allowed|configuration-not-found/.test(s) ? "Firebase 尚未開放匿名登入。" : /permission.denied/i.test(s) ? "資料庫未授權此房間，請檢查 rooms 規則。" : s.replace(/^Error: /, "");
-    }
-  };
-};
 /** 腳步聲：每名角色依實際位移與腳下材質發聲 */
 function steps(dt: number) {
   const me = g.ps[id], k = view.kin;
@@ -212,4 +230,4 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 /** 僅供自動化測試讀取狀態 */
-Object.assign(window, { __yh: { get g() { return g; }, get id() { return id; }, set id(v: number) { id = v; }, ctl, view, begin, get tape() { return tape; }, director, hit, get show() { return show_; }, Game, rules, coreRules, formats, tap, bounce } });
+Object.assign(window, { __yh: { get g() { return g; }, get id() { return id; }, set id(v: number) { id = v; }, ctl, view, begin, get tape() { return tape; }, director, hit, roomPage, get show() { return show_; }, Game, rules, coreRules, formats, tap, bounce } });
