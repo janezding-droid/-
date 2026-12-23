@@ -23,16 +23,16 @@ def arms(k, h, i, fp=False):
     """雙臂：布料、上臂甲、護臂、手背甲。FP 與 TP 共用，FP 使用較高密度的細節。"""
     s = SPEC[i]; b, t, n = h.bone, h.ft, h.fn
     arm = [f"{p}_{q}" for q in "lr" for p in ("upperarm", "lowerarm", "hand", "clavicle")]; fin = np.array([x[:5] in ("index", "middl", "ring_", "pinky", "thumb") for x in b])
-    k.suit(h, np.isin(b, arm[:3] + arm[4:7]) | fin, s["suit"]) if fp else None
+    k.suit(h, np.isin(b, arm[:3] + arm[4:7]) | fin, tuple(min(1, c * 2.6 + .03) for c in srgb(s["suit"]))) if fp else None
     thick = [.008, .017, .01, .02, .008, .009][i]
     for q in "lr":
         sg = 1 if q == "l" else -1; L, U, H = b == "lowerarm_" + q, b == "upperarm_" + q, b == "hand_" + q
         hd, tl = h.head["lowerarm_" + q], h.tail["lowerarm_" + q]; ax = unit(tl - hd); up = unit(np.cross(ax, np.cross((0, 1, .25), ax))); face = n @ up
         k.shell(h, L & (t > .3) & (t < .9), thick, s["main"], trim=s["accent"], smooth=5)
         k.shell(h, L & (t > .38) & (t < .8) & (face > .25), thick * 1.1 + .006, s["accent"], trim=s["trim"], smooth=6, off=thick + .003)
-        k.shell(h, L & (t > .84), .007, s["accent"], METAL, smooth=3, off=.007); k.shell(h, U & (t > .5) & (t < .84), thick * .7, s["main"], trim=s["accent"], smooth=5)
-        k.shell(h, H & (t < 2.2) & (n @ up > .15), .007, s["main"], trim=s["trim"], smooth=4, bone="hand_" + q)
-        for f in ("index", "middle", "ring", "pinky"): k.shell(h, (b == f"{f}_01_{q}") & (n @ up > .25), .0045, s["main"], smooth=1); k.shell(h, (b == f"{f}_02_{q}") & (n @ up > .3), .0035, s["accent"], smooth=1)
+        k.shell(h, L & (t > .84), .007, s["accent"], METAL, smooth=9, off=.008); k.shell(h, U & (t > .5) & (t < .84), thick * .7, s["main"], trim=s["accent"], smooth=5)
+        k.shell(h, H & (t < 2.2) & (n @ up > .15), .007, s["main"], trim=s["trim"], smooth=6 if fp else 4, bone="hand_" + q)
+        for f in ("index", "middle", "ring", "pinky"): (None if fp else k.shell(h, (b == f"{f}_01_{q}") & (n @ up > .25), .0045, s["main"], smooth=1))
         # 護臂能量條與肘節
         M = frame(ax, up); rad = np.abs((h.fc[L & (t > .5) & (t < .7)] - hd) @ up).max(); 
         for o in ((-.012, 0, .012) if i % 2 else (0,)): k.block((.007, .085, .008), (1, 1, 1), GLOW, "lowerarm_" + q, M, hd + ax * .15 + up * (rad + thick * 2 + .013) + M[:, 0] * o)

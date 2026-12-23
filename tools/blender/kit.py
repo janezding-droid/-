@@ -27,10 +27,20 @@ class Skin:
     def suit(s, h, mask, col, mat=SUIT):
         fs = [FACES[i] for i in np.flatnonzero(mask)]; ids = sorted({i for f in fs for i in f}); mp = {i: k for k, i in enumerate(ids)}
         w = [{ORDER[b]: h.w[i, b] for b in np.flatnonzero(h.w[i] > .01)} for i in ids]
-        s.add(h.v[ids], [[mp[i] for i in f] for f in fs], col, mat, w, [[tuple(VT[t] * 14) for t in FT[i]] for i in np.flatnonzero(mask)])
+        s.add(h.v[ids], [[mp[i] for i in f] for f in fs], col, mat, w, [[tuple(VT[t] * 44) for t in FT[i]] for i in np.flatnonzero(mask)])
     def shell(s, h, mask, thick, col, mat=PLATE, trim=None, smooth=4, off=.005, bone=None, trimmat=None):
         idx = np.flatnonzero(mask)
         if not len(idx): return
+        # 只保留主要連通區塊，剔除選面產生的零碎小片
+        own = {}; par = list(range(len(idx)))
+        def root(a):
+            while par[a] != a: par[a] = par[par[a]]; a = par[a]
+            return a
+        for a, i in enumerate(idx):
+            for q in FACES[i]:
+                if q in own: par[root(a)] = root(own[q])
+                else: own[q] = a
+        rt = np.array([root(a) for a in range(len(idx))]); u_, c_ = np.unique(rt, return_counts=True); idx = idx[np.isin(rt, u_[c_ >= c_.max() * .4])]
         fs = [FACES[i] for i in idx]; ids = sorted({i for f in fs for i in f}); mp = {i: k for k, i in enumerate(ids)}; F = np.array([[mp[i] for i in f] for f in fs]); V = h.v[ids]
         ed = {}
         for f in F:
@@ -150,7 +160,7 @@ def build(skin, name, mats, arm):
             r = tree.ray_cast(Vector(c), Vector(T * x + U * y + nn * z), .22)
             if r[0] is not None: h += 1 - r[3] / .22
         ao[f] += 1 - h / 14; cnt[f] += 1
-    ao = np.clip(ao / np.maximum(cnt, 1), .3, 1); ao[cnt == 0] = 1
+    ao = np.clip(ao / np.maximum(cnt, 1), .3 if not name.startswith("FP") else .62, 1); ao[cnt == 0] = 1
     cl = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); cl.data.foreach_set("color", np.array([(*(np.array(c) * (ao[i] if m != GLOW else 1)), 1) for f, c, m in zip(skin.f, skin.c, skin.m) for i in f], np.float32).ravel())
     for m in mats: me.materials.append(m)
     me.polygons.foreach_set("material_index", skin.m); me.polygons.foreach_set("use_smooth", [True] * len(skin.f)); me.set_sharp_from_angle(angle=math.radians(38))

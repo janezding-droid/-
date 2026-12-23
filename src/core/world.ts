@@ -81,3 +81,9 @@ export const sight = (a: V, b: V, fx: Effect[] = []) => {
   const o = { x: a.x, y: a.y + 1.55, z: a.z };
   return clear(o, { x: b.x, y: b.y + 1.05, z: b.z }, fx) || clear(o, { x: b.x, y: b.y + 1.62, z: b.z }, fx);
 };
+/** 腳下材質，供腳步聲選擇 */
+export function surface(x: number, z: number, y: number) {
+  let k = "stone", best = -9;
+  for (const b of near(x, z)) if (Math.abs(x - b.x) <= b.w + 0.2 && Math.abs(z - b.z) <= b.h + 0.2) { const t = top(b, x, z); if (t <= y + 0.3 && t > best) { best = t; k = b.k ?? "ramp"; } }
+  return ["deck", "container", "crate", "ramp"].includes(k) ? "metal" : k === "tunnel" ? "wet" : k === "planter" ? "soft" : "stone";
+}

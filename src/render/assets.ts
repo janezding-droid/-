@@ -1,123 +1,174 @@
 import * as T from "three";
-import { GLTFLoader, GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GLTF, GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { clone as skinClone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { agents } from "../config/agents";
-import { walls } from "../config/maps";
+/** 下半身骨骼：與上半身分層混合，移動中施法時雙腿仍照步伐擺動 */
+const legs = /^(Root|pelvis|thigh|calf|foot|ball)/;
+/** 每個循環的實際步幅（公尺），取自 tools/blender/make_agents.py 的 gait()，用來把步頻鎖定到移速 */
+const stride: Record<string, number> = { Run_F: 3.33, Run_B: 2, Strafe_L: 2.22, Strafe_R: 2.22 };
+const locomotion = ["Idle", "Run_F", "Run_B", "Strafe_L", "Strafe_R", "Jump_Air"];
+export const damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
+/** 邊緣光：敵紅友青，讓角色從沉穩的場景明度中跳出來 */
+function rim(m: T.MeshStandardMaterial, color: T.Color, power: { value: number }, flash: { value: number }) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.rimC = { value: color }; s.uniforms.rimP = power; s.uniforms.hitF = flash;
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 rimC;uniform float rimP;uniform float hitF;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nfloat rimK=pow(1.-saturate(dot(normalize(vViewPosition),normal)),3.);totalEmissiveRadiance+=rimC*rimK*rimP+vec3(1.,.82,.7)*hitF*(.35+rimK);");
+  };
+  m.customProgramCacheKey = () => "rim";
+}
 export class AssetManager {
-  loader = new GLTFLoader().setDRACOLoader(
-    new DRACOLoader().setDecoderPath("./draco/"),
-  );
+  loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath("./draco/"));
   cache = new Map<string, Promise<GLTF>>();
+  props = new Map<string, T.Object3D>();
+  missing: string[] = [];
   get(path: string) {
-    if (!this.cache.has(path))
-      this.cache.set(
-        path,
-        this.loader.loadAsync("./assets/models/" + path + ".glb"),
-      );
+    if (!this.cache.has(path)) this.cache.set(path, this.loader.loadAsync("./assets/models/" + path + ".glb").catch((e) => { this.missing.push(path); throw e; }));
     return this.cache.get(path)!;
   }
-  map(scene: T.Scene) {
-    const fallback = new T.Group();
-    scene.add(fallback);
-    for (const { x, z, w, h } of [...walls, { x: 0, z: 0, w: 18, h: 18 }]) {
-      const box = new T.Mesh(
-        new T.BoxGeometry(2 * w, 2, 2 * h),
-        new T.MeshStandardMaterial({ color: 0x405268 }),
-      );
-      box.position.set(x, w === 18 ? -1 : 1, z);
-      fallback.add(box);
-    }
-    this.get("maps/urban_arena")
-      .then((m) => {
-        scene.remove(fallback);
-        scene.add(m.scene);
-      })
-      .catch(console.warn);
+  map(scene: T.Scene, ready: (o: T.Object3D) => void) {
+    this.get("maps/urban_arena").then((m) => {
+      m.scene.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return;
+        const a = o.material as T.MeshStandardMaterial, glow = a.name.startsWith("Glow") || a.name === "Signs";
+        o.castShadow = !glow && !["Paint", "Skyline"].includes(a.name); o.receiveShadow = !glow && a.name !== "Skyline";
+        if (a.name === "Paint" || glow) { a.polygonOffset = true; a.polygonOffsetFactor = -4; a.polygonOffsetUnits = -4; if (a.name.startsWith("Glow")) a.emissiveIntensity *= 0.55; if (a.name === "Signs") a.emissiveIntensity *= 0.8; }
+        for (const t of [a.map, a.normalMap, a.roughnessMap]) if (t) t.anisotropy = 8;
+        if (a.name === "Skyline") a.fog = true;
+      });
+      scene.add(m.scene); ready(m.scene);
+    }).catch(console.warn);
+    this.get("props/props").then((m) => { for (const c of m.scene.children) this.props.set(c.name, c); }).catch(console.warn);
   }
-  actor(a: number) {
-    const root = new T.Group(),
-      temp = new T.Mesh(
-        new T.OctahedronGeometry(0.49),
-        new T.MeshStandardMaterial({ color: agents[a].color }),
-      );
-    temp.position.y = 0.95;
-    const fallback = new T.Group();
-    fallback.add(temp);
-    for (const [x, y, w, h] of [
-      [0, 1.66, 0.38, 0.42],
-      [-0.41, 1.19, 0.21, 0.67],
-      [0.41, 1.19, 0.21, 0.67],
-      [-0.17, 0.44, 0.21, 0.84],
-      [0.17, 0.44, 0.21, 0.84],
-    ]) {
-      const part = new T.Mesh(new T.BoxGeometry(w, h, 0.32), temp.material);
-      part.position.set(x, y, 0);
-      fallback.add(part);
-    }
-    root.add(fallback);
-    const mixer = new T.AnimationMixer(root),
-      clips: Record<string, T.AnimationAction> = {},
-      mats: T.MeshStandardMaterial[] = [];
-    this.get("agents/" + a)
-      .then((m) => {
-        const obj = m.scene.clone();
-        root.clear();
-        root.add(obj);
-        obj.traverse((o) => {
-          if (o instanceof T.Mesh) {
-            o.material = o.material.clone();
-            o.material.userData.base = o.material.emissive.clone();
-            mats.push(o.material);
-          }
-        });
-        for (const c of m.animations) {
-          clips[c.name] = mixer.clipAction(c);
-          if (
-            ["Attack", "Block", "Skill_Q", "Skill_E", "Hit"].includes(c.name)
-          ) {
-            const legs = /^(Shin|Thigh|Foot)/;
-            const run = m.animations.find((a) => a.name === "Run")!;
-            const stride = run.tracks
-              .filter((t) => legs.test(t.name))
-              .map((t) => t.clone().scale(c.duration / run.duration));
-            clips[c.name + "Move"] = mixer.clipAction(
-              new T.AnimationClip(c.name + "Move", c.duration, [
-                ...c.tracks.filter((t) => !legs.test(t.name)),
-                ...stride,
-              ]),
-            );
-          }
-        }
-      })
-      .catch(console.warn);
-    let active: T.AnimationAction | undefined,
-      prev = "";
-    return {
-      root,
-      update(n: string, dt: number, flash: boolean, period = 1, speed = 0) {
-        const action = (speed > 1 ? clips[n + "Move"] : null) ?? clips[n];
-        if (action && action !== active) {
-          active?.fadeOut(0.065);
-          active = action;
-          active
-            .reset()
-            .fadeIn(n === "Attack" || n === "Hit" ? 0.022 : 0.054)
-            .play();
-          prev = n;
-        }
-        if (active) {
-          active.setDuration(period);
-          if (prev === "Death" || prev === "Ult_Cast" || prev === "Block") {
-            active.setLoop(T.LoopOnce, 1);
-            active.clampWhenFinished = true;
-          }
-        }
-        mixer.update(dt);
-        for (const m of mats)
-          if (flash && m.userData.base.r < 0.1 && m.userData.base.g < 0.1)
-            m.emissive.setRGB(0.57, 0.28, 0.17);
-          else m.emissive.copy(m.userData.base);
-      },
-    };
+  /** 技能道具實例；發光件可逐一上色 */
+  prop(name: string) {
+    const src = this.props.get(name), g = new T.Group(), glow: T.MeshStandardMaterial[] = [];
+    if (!src) return { g, glow };
+    const c = src.clone(true);
+    c.traverse((o) => { if (o instanceof T.Mesh) { o.castShadow = true; if ((o.material as T.Material).name.startsWith("Glow")) { o.material = (o.material as T.MeshStandardMaterial).clone(); glow.push(o.material); o.castShadow = false; } } });
+    g.add(c);
+    return { g, glow };
   }
+  actor(a: number) { return new Actor(this, a); }
+  hands(a: number) { return new Hands(this, a); }
+}
+/** 缺資產時的隔離佔位：洋紅線框膠囊與標記，明確表示這不是正式模型 */
+function placeholder(tag: string) {
+  const g = new T.Group(), m = new T.Mesh(new T.CapsuleGeometry(0.36, 1, 4, 12), new T.MeshBasicMaterial({ color: 0xff00ff, wireframe: true }));
+  m.position.y = 0.86; g.add(m); g.name = "PLACEHOLDER_" + tag; return g;
+}
+type Pair = { low: T.AnimationAction; up: T.AnimationAction; len: number };
+export class Actor {
+  root = new T.Group();
+  mixer?: T.AnimationMixer;
+  clips: Record<string, Pair> = {};
+  bones: Record<string, T.Object3D> = {};
+  sockets: Record<string, T.Object3D> = {};
+  rimColor = new T.Color(); rimPower = { value: 0.5 }; flash = { value: 0 };
+  phase = 0; idle = 0; shot = ""; time = 0; weight = 0; air = 0; w: Record<string, number> = { Idle: 1 };
+  lean = 0; hold = false;
+  constructor(m: AssetManager, public a: number) {
+    const temp = placeholder(agents[a].name);
+    this.root.add(temp);
+    m.get("agents/" + a).then((g) => {
+      const o = skinClone(g.scene);
+      this.root.remove(temp); this.root.add(o);
+      o.traverse((c) => {
+        this.bones[c.name] = c;
+        if (/^(Weapon_|Muzzle|VFX_)/.test(c.name)) this.sockets[c.name] = c;
+        if (c instanceof T.SkinnedMesh) {
+          c.castShadow = true; c.receiveShadow = true; c.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 2.4);
+          const k = (c.material as T.MeshStandardMaterial).clone(); c.material = k;
+          if (!k.name.startsWith("Glow")) rim(k, this.rimColor, this.rimPower, this.flash);
+        }
+      });
+      this.mixer = new T.AnimationMixer(o);
+      for (const c of g.animations) {
+        const cut = (f: boolean) => { const x = this.mixer!.clipAction(new T.AnimationClip(c.name + (f ? "_L" : "_U"), c.duration, c.tracks.filter((t) => legs.test(t.name) === f))); x.play(); x.setEffectiveWeight(0); x.setEffectiveTimeScale(0); return x; };
+        this.clips[c.name] = { low: cut(true), up: cut(false), len: c.duration };
+      }
+    }).catch(console.warn);
+  }
+  play(name: string, hold = false) { if (!this.clips[name]) return; if (this.shot && this.shot !== name) this.fade(this.shot); this.shot = name; this.time = 0; this.hold = hold; }
+  private fade(n: string) { const c = this.clips[n]; c.low.setEffectiveWeight(0); c.up.setEffectiveWeight(0); }
+  /** 在模型空間對骨骼追加旋轉 */
+  private twist(name: string, q: T.Quaternion) {
+    const b = this.bones[name]; if (!b) return;
+    const p = new T.Quaternion(); for (let n = b.parent; n && n !== this.root; n = n.parent) p.premultiply(n.quaternion);
+    b.quaternion.premultiply(p.clone().invert().multiply(q).multiply(p));
+  }
+  /** f／s：沿視線與右側的速度。八方向由四個循環依速度比例混合，步頻鎖定位移。 */
+  update(dt: number, f: number, s: number, ground: boolean, pitch: number, dead: boolean) {
+    if (!this.mixer) return;
+    const v = Math.hypot(f, s), k = Math.min(1, v / 1.6), sum = (Math.abs(f) + Math.abs(s)) || 1;
+    const want: Record<string, number> = { Idle: 1 - k, Run_F: (k * Math.max(0, f)) / sum, Run_B: (k * Math.max(0, -f)) / sum, Strafe_R: (k * Math.max(0, s)) / sum, Strafe_L: (k * Math.max(0, -s)) / sum, Jump_Air: 0 };
+    this.air = damp(this.air, ground ? 0 : 1, 14, dt);
+    let step = 0, run = 0;
+    for (const n of locomotion) { const c = this.w[n] ?? 0; this.w[n] = damp(c, want[n] * (1 - this.air) + (n === "Jump_Air" ? this.air : 0), 13, dt); if (stride[n]) { step += stride[n] * want[n]; run += want[n]; } }
+    this.phase = (this.phase + (v * dt) / (run > 0.01 ? step / run : 2.4)) % 1;
+    this.idle += dt;
+    if (this.shot) { this.time += dt; const c = this.clips[this.shot]; if (!this.hold && this.time > c.len) { this.fade(this.shot); this.shot = ""; this.weight = 0; } }
+    const c = this.shot ? this.clips[this.shot] : undefined, end = c && !this.hold ? Math.min(1, (c.len - this.time) / 0.13) : 1;
+    this.weight = c ? Math.min(end, damp(this.weight, 1, 34, dt)) : 0;
+    const full = this.shot === "Death", up = this.weight, low = full ? up : up * (1 - k * (this.shot === "Dodge" ? 0.35 : 1)) * (1 - this.air);
+    const upper = this.shot === "Land" ? up * (1 - k) * 0.8 : up;
+    let total = 0; for (const n of locomotion) total += this.w[n];
+    for (const n of locomotion) {
+      const p = this.clips[n]; if (!p) continue;
+      const w = this.w[n] / (total || 1), t = stride[n] ? this.phase * p.len : this.idle % p.len;
+      p.low.time = p.up.time = t; p.low.setEffectiveWeight(w * (1 - low)); p.up.setEffectiveWeight(w * (1 - upper));
+    }
+    if (c) { c.low.time = c.up.time = Math.min(this.time, c.len - 1e-3); c.low.setEffectiveWeight(low); c.up.setEffectiveWeight(upper); }
+    this.mixer.update(0);
+    this.flash.value = damp(this.flash.value, 0, 12, dt);
+    if (dead) return;
+    // 俯仰瞄準分攤到三節脊椎；側跑時骨盆轉向，胸腔補償以維持朝向
+    this.lean = damp(this.lean, Math.max(-1.1, Math.min(1.1, pitch)), 18, dt);
+    const x = new T.Vector3(1, 0, 0), y = new T.Vector3(0, 1, 0), fix = (this.w.Strafe_L - this.w.Strafe_R) * -0.36 * up;
+    for (const [n, w] of [["spine_01", 0.22], ["spine_02", 0.3], ["spine_03", 0.33]] as const) this.twist(n, new T.Quaternion().setFromAxisAngle(x, -this.lean * w).multiply(new T.Quaternion().setFromAxisAngle(y, fix * w)));
+    this.root.updateMatrixWorld(true);
+  }
+  at(name: string) { const o = this.sockets[name]; return o ? o.getWorldPosition(new T.Vector3()) : this.root.position.clone().add(new T.Vector3(0, 1.2, 0)); }
+}
+/** 第一人稱雙手與武器 */
+export class Hands {
+  root = new T.Group();
+  mixer?: T.AnimationMixer;
+  clips: Record<string, T.AnimationAction> = {};
+  sockets: Record<string, T.Object3D> = {};
+  glow: T.MeshStandardMaterial[] = [];
+  shot = ""; time = 0; idle = 0; sprint = 0; charge = 0; prev = ""; mix = 1; hold = 0;
+  constructor(m: AssetManager, public a: number) {
+    m.get("agents/" + a + "_fp").then((g) => {
+      const o = skinClone(g.scene); o.rotation.y = Math.PI; this.root.add(o);
+      o.traverse((c) => {
+        if (c.name.startsWith("FP_")) this.sockets[c.name] = c;
+        if (c instanceof T.SkinnedMesh) { c.frustumCulled = false; const k = (c.material as T.MeshStandardMaterial).clone(); c.material = k; if (k.name.startsWith("Glow")) { k.userData.base = k.emissiveIntensity; this.glow.push(k); } }
+      });
+      this.mixer = new T.AnimationMixer(o);
+      for (const c of g.animations) { const x = this.mixer.clipAction(c); x.play(); x.setEffectiveWeight(0); x.setEffectiveTimeScale(0); this.clips[c.name] = x; }
+    }).catch((e) => { console.warn(e); const p = placeholder("FP"); p.scale.setScalar(0.25); p.position.set(0.25, -0.45, -0.6); this.root.add(p); });
+  }
+  len(n: string) { return this.clips[n]?.getClip().duration ?? 0; }
+  play(n: string) { if (!this.clips[n]) return; this.prev = this.shot; this.hold = this.time; this.mix = 0; this.shot = n; this.time = 0; }
+  update(dt: number, running: boolean) {
+    if (!this.mixer) return;
+    this.idle += dt; this.time += dt; this.mix = Math.min(1, this.mix + dt / 0.05);
+    this.sprint = damp(this.sprint, running && !this.shot ? 1 : 0, 11, dt);
+    const l = this.len(this.shot);
+    if (this.shot && this.time >= l) { this.shot = ""; this.prev = ""; this.mix = 1; }
+    const out = this.shot ? Math.min(1, (l - this.time) / 0.12) * this.mix : 0, old = this.prev && this.mix < 1 ? 1 - this.mix : 0;
+    for (const [n, c] of Object.entries(this.clips)) {
+      const base = (1 - out) * (1 - old);
+      const w = n === "Idle" ? base * (1 - this.sprint) : n === "Sprint" ? base * this.sprint : n === this.shot ? out : n === this.prev ? old * (1 - out) : 0;
+      c.time = n === this.shot ? Math.min(this.time, l - 1e-3) : n === this.prev ? Math.min(this.hold, this.len(n) - 1e-3) : this.idle % c.getClip().duration;
+      c.setEffectiveWeight(w);
+    }
+    this.mixer.update(0);
+    this.charge = damp(this.charge, 0, 5, dt);
+    for (const m of this.glow) m.emissiveIntensity = m.userData.base * (0.5 + Math.min(1.2, this.charge) * 0.75);
+    this.root.updateMatrixWorld(true);
+  }
+  at(n: string) { return this.sockets[n]?.getWorldPosition(new T.Vector3()) ?? new T.Vector3(0.2, -0.2, -0.6); }
 }

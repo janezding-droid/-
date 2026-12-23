@@ -1,618 +1,181 @@
-import { district, route } from "./district";
-import { markers } from "./markers";
-import { Portrait } from "./portrait";
 import * as T from "three";
-import { Game } from "../core/game";
-import { P, offset, dist } from "../core/model";
-import { agents } from "../config/agents";
-import { exits, walls } from "../config/maps";
-import { solid, sight } from "../core/move";
-import { AssetManager } from "./assets";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import type { Game } from "../core/game";
+import { P, dir, dist, eye } from "../core/model";
+import { sprinting } from "../core/move";
+import { aimPoint } from "../core/skills";
+import { ray, floorAt } from "../core/world";
+import { agents, areaOf, gait, throwRange } from "../config/agents";
+import { trail } from "../ai/path";
+import { objective } from "../ui/signals";
+import { Actor, AssetManager, Hands, damp } from "./assets";
+import { Kinematics } from "./kinematics";
 import { Feedback } from "./feedback";
+import { SkillFx } from "./skillfx";
+import { Particles, Ribbon, Stage, hue } from "./vfx";
+import { overlay } from "./overlay";
 import { Control, touch } from "../input/control";
-const geo = {
-  arc: new T.RingGeometry(0.89, 1, 32, 1, 0.18, Math.PI - 0.36).rotateX(
-    -Math.PI / 2,
-  ),
-  box: new T.BoxGeometry(),
-  gem: new T.OctahedronGeometry(0.5),
-  orb: new T.SphereGeometry(0.5, 12, 9),
-  ring: new T.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2),
-  disc: new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2),
-  beam: new T.CylinderGeometry(0.5, 0.5, 1, 14, 1, true),
-};
+const SUN = new T.Vector3(-0.52, 0.74, 0.43).normalize();
+export const quality = () => Number(localStorage.yhQuality ?? (touch ? 0 : 1));
 export class View {
-  portrait = new Portrait();
-  preview = 0;
-  renderer: T.WebGLRenderer;
-  scene = new T.Scene();
-  cam = new T.PerspectiveCamera(59, 1, 0.045, 100);
-  manager = new AssetManager();
-  actors = new Map<number, ReturnType<AssetManager["actor"]>>();
-  pool: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>[] = [];
-  used = 0;
-  feedback = new Feedback();
-  ctx: CanvasRenderingContext2D;
-  time = 0;
-  constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
-    this.renderer = new T.WebGLRenderer({
-      canvas,
-      antialias: !touch,
-      powerPreference: "high-performance",
-    });
-    this.ctx = overlay.getContext("2d")!;
-    this.scene.background = new T.Color(0x142843);
-    this.scene.fog = new T.FogExp2(0x193859, 0.033);
-    this.scene.add(new T.HemisphereLight(0xcceaff, 0x637fbb, 1.52));
-    const sun = new T.DirectionalLight(0xffe4c2, 2.05);
-    sun.position.set(-9, 15, 5);
-    this.scene.add(sun);
-    const rim = new T.DirectionalLight(0x46ceff, 2.25);
-    rim.position.set(2, 4, -7);
-    this.scene.add(rim);
-    this.manager.map(this.scene);
-    district(this.scene);
-    const resize = () => {
-      const w = innerWidth,
-        h = innerHeight;
-      this.renderer.setPixelRatio(
-        Math.min(
-          devicePixelRatio,
-          [0.75, touch ? 1.15 : 1.45, 2][Number(localStorage.yhQuality ?? 1)] ||
-            1,
-        ),
-      );
-      this.renderer.setSize(w, h);
-      this.cam.aspect = w / h;
-      this.cam.updateProjectionMatrix();
-      overlay.width = w;
-      overlay.height = h;
-    };
-    resize();
-    window.addEventListener("resize", resize);
+  renderer: T.WebGLRenderer; scene = new T.Scene(); cam = new T.PerspectiveCamera(66, 1, 0.06, 260); hand = new T.Scene(); eyeCam = new T.PerspectiveCamera(62, 1, 0.02, 6);
+  manager = new AssetManager(); actors = new Map<number, Actor>(); hands?: Hands; handsOf = -1; pool = new Map<number, Hands>();
+  stage = new Stage(this.scene); dust = new Particles(touch ? 700 : 1500); skills = new SkillFx(this.stage, this.dust, this.manager); kin = new Kinematics(); fb = new Feedback(this);
+  sun = new T.DirectionalLight(0xffe2bd, 3.3); vmSun = new T.DirectionalLight(0xffe8cf, 2.6); vmSky = new T.HemisphereLight(0xcfe2ff, 0x8a7a6a, 1.5); shade = 1;
+  ribbon = new Ribbon(0.17); ribbons = new Map<number, Ribbon>(); lamps: { l: T.PointLight; t: number; d: number; p: number }[] = [];
+  composer?: EffectComposer; bloom?: UnrealBloomPass; ctx: CanvasRenderingContext2D; w = 1; h = 1; dpr = 1; level = -1; frame = 0; yaw = 0; preview = 0; time = 0; prev = new Map<number, T.Vector3>(); lastDead = 0; camPos = new T.Vector3(); fpv = true; route: { v: T.Vector3; y: number }[] = []; routeT = 0;
+  constructor(canvas: HTMLCanvasElement, public overlayCanvas: HTMLCanvasElement) {
+    this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer.toneMapping = T.NeutralToneMapping; this.renderer.toneMappingExposure = 1.2; this.renderer.autoClear = false; this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.ctx = overlayCanvas.getContext("2d")!;
+    const sky = new T.Mesh(new T.SphereGeometry(200, 32, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN } }, vertexShader: "varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: "varying vec3 d;uniform vec3 sun;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){vec3 v=normalize(d);float y=max(0.,v.y);vec3 c=mix(vec3(1.,.74,.52),vec3(.42,.66,.9),smoothstep(0.,.32,y));c=mix(c,vec3(.12,.3,.62),smoothstep(.25,.95,y));vec2 q=v.xz/(y+.22)*1.6;float f=n(q)*.5+n(q*2.1+3.)*.3+n(q*4.3)*.2;c=mix(c,vec3(1.,.93,.86),smoothstep(.5,.82,f)*.75*smoothstep(.02,.2,y));float s=max(0.,dot(v,sun));c+=vec3(1.,.75,.45)*(pow(s,14.)*.35+pow(s,900.)*6.);gl_FragColor=vec4(c,1.);}" }));
+    sky.renderOrder = -1; sky.frustumCulled = false; sky.onBeforeRender = (_r, _s, c) => { sky.position.setFromMatrixPosition(c.matrixWorld); sky.updateMatrixWorld(); sky.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse, sky.matrixWorld); }; this.scene.add(sky);
+    const env = new T.Scene(); env.add(sky.clone()); const pm = new T.PMREMGenerator(this.renderer); const tex = pm.fromScene(env, 0.02).texture; pm.dispose();
+    this.scene.environment = this.hand.environment = tex; this.scene.environmentIntensity = 0.55; this.hand.environmentIntensity = 0.65;
+    this.scene.fog = new T.Fog(0xe2c5b0, 55, 235);
+    this.scene.add(new T.HemisphereLight(0xbdd6ff, 0x9a8472, 1.45));
+    const s = this.sun.shadow; s.camera.left = s.camera.bottom = -42; s.camera.right = s.camera.top = 42; s.camera.near = 10; s.camera.far = 150; s.bias = -0.0012; s.normalBias = 0.12; this.scene.add(this.sun, this.sun.target);
+    const rimL = new T.DirectionalLight(0x7fc4ff, 0.5); rimL.position.set(4, 3, -6); this.scene.add(rimL);
+    this.hand.add(this.vmSun, this.vmSun.target, this.vmSky, this.ribbon.mesh); this.scene.add(this.dust.mesh);
+    for (let i = 0; i < (touch ? 1 : 3); i++) { const l = new T.PointLight(0xffffff, 0, 16, 1.8); this.scene.add(l); this.lamps.push({ l, t: 0, d: 1, p: 0 }); }
+    this.manager.map(this.scene, () => (this.renderer.shadowMap.needsUpdate = true));
+    this.resize(); addEventListener("resize", () => this.resize()); visualViewport?.addEventListener("resize", () => this.resize());
   }
-  shape(
-    k: keyof typeof geo,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    c: string,
-    o = 1,
-    yaw = 0,
-  ) {
-    let m = this.pool[this.used++];
-    if (!m) {
-      m = new T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>(
-        geo[k],
-        new T.MeshBasicMaterial({ transparent: true, side: T.DoubleSide }),
-      );
-      this.scene.add(m);
-      this.pool.push(m);
+  /** 以 visualViewport 為準：行動瀏覽器工具列伸縮時畫布與觸控區保持一致 */
+  resize() {
+    const w = Math.round(visualViewport?.width ?? innerWidth), h = Math.round(visualViewport?.height ?? innerHeight), q = quality();
+    if (w < 2 || h < 2) return;
+    this.w = w; this.h = h; document.documentElement.style.setProperty("--vh", h + "px"); document.documentElement.style.setProperty("--vw", w + "px");
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, [touch ? 1 : 0.8, touch ? 1.4 : 1.5, 2][q])); this.renderer.setSize(w, h, false);
+    for (const c of [this.renderer.domElement, this.overlayCanvas]) { c.style.width = w + "px"; c.style.height = h + "px"; }
+    this.dpr = Math.min(devicePixelRatio, 2); this.overlayCanvas.width = w * this.dpr; this.overlayCanvas.height = h * this.dpr;
+    // 直式或窄畫面放大垂直視角，維持水平視野
+    const a = w / h; for (const c of [this.cam, this.eyeCam]) { c.aspect = a; c.updateProjectionMatrix(); }
+    if (q !== this.level) {
+      this.level = q; this.renderer.shadowMap.enabled = this.sun.castShadow = q > 0; this.sun.shadow.mapSize.setScalar(q > 1 ? 3072 : touch ? 1024 : 2048); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.renderer.shadowMap.autoUpdate = q > 1;
+      this.scene.traverse((o) => { if (o instanceof T.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
+      this.composer?.dispose(); this.composer = undefined;
+      if (q > 0) {
+        const t = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: q > 1 || !touch ? 4 : 2 }), c = (this.composer = new EffectComposer(this.renderer, t)), vm = new RenderPass(this.hand, this.eyeCam);
+        vm.clear = false; vm.clearDepth = true; this.bloom = new UnrealBloomPass(new T.Vector2(w / 2, h / 2), 0.2, 0.42, 1.25); c.addPass(new RenderPass(this.scene, this.cam)); c.addPass(vm); c.addPass(this.bloom); c.addPass(new OutputPass());
+      }
     }
-    m.visible = true;
-    m.geometry = geo[k];
-    m.position.set(x, y, z);
-    m.rotation.set(0, -yaw, 0);
-    m.scale.set(w, h, d);
-    m.material.color.set(c);
-    m.material.opacity = o;
-    m.material.depthWrite = o > 0.88;
-    return m;
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio()); this.composer?.setSize(w, h); this.bloom?.setSize(w * 0.6, h * 0.6);
   }
-  draw(g: Game, id: number, ctl: Control, dt: number, lobby = false) {
-    this.time += dt;
-    this.used = 0;
-    const fb = this.feedback;
-    if (!lobby) fb.run(g, id, dt);
-    if (lobby && this.preview) this.preview = Math.max(0, this.preview - dt);
-    const shot = lobby ? this.preview : fb.ult;
-    document.body.classList.toggle("cinematic", shot > 0);
-    const me = g.ps[id],
-      p = me.dead
-        ? (g.ps.find((a) => a.team === me.team && !a.dead) ?? me)
-        : me;
-    const y = me === p ? ctl.yaw : p.yaw,
-      ex = exits[g.exit],
-      teal = "#56ffe3",
-      red = "#ff425d",
-      gold = "#ffce61";
-    const side = (q: P) => (q.team === me.team ? teal : red);
-    for (const [key, a] of this.actors) a.root.visible = false;
+  /** 預先編譯所有特效著色器與道具，避免首次施放卡頓 */
+  async warm() {
+    const S = this.stage, v = { x: 0, y: -40, z: 0 }; S.begin(0); S.field("aim", v, 1, "#fff"); for (const k of ["dome", "pipe", "ball"] as const) S.shell(k, 0, v, 1, 1, "#fff"); for (const k of ["ball", "beam", "ring"] as const) S.glow(k, v, 1, 1, 1, "#fff");
+    for (const n of this.manager.props.keys()) this.skills.prop(n, "#fff").position.set(0, -40, 0); for (let i = 0; i < 6; i++) this.pre(i); await new Promise((r) => setTimeout(r, 30)); const a = [...this.pool.values()]; for (const h of a) this.hand.add(h.root);
+    await this.renderer.compileAsync(this.scene, this.cam).catch(() => {}); await this.renderer.compileAsync(this.hand, this.eyeCam).catch(() => {}); for (const h of a) h.root.removeFromParent(); this.handsOf = -1; S.begin(0); S.end();
+  }
+  snap(g: Game) { for (const p of g.ps) { const v = this.prev.get(p.id); if (v) v.set(p.x, p.y, p.z); else this.prev.set(p.id, new T.Vector3(p.x, p.y, p.z)); } }
+  light(v: T.Vector3Like, c: string, power: number, d: number) { const s = this.lamps.reduce((a, b) => (a.t < b.t ? a : b)); s.l.position.set(v.x, v.y, v.z); s.l.color.set(c); s.p = power; s.t = s.d = d; }
+  pre(a: number) { if (!this.pool.has(a)) { const h = this.manager.hands(a); this.pool.set(a, h); } return this.pool.get(a)!; }
+  /** 視圖模型空間 → 世界空間 */
+  fpWorld(n: string) { const v = this.hands!.at(n); this.cam.updateMatrixWorld(); return this.cam.localToWorld(v.multiplyScalar(0.9)); }
+  muzzle(p: P, me: P) { return p === me && this.fpv && this.hands ? this.fpWorld("FP_Muzzle") : this.actors.get(p.id * 20 + p.a)?.at("Muzzle_Socket") ?? new T.Vector3(p.x, p.y + 1.3, p.z); }
+  muzzleFlash(p: P, k = 1) {
+    const me = this.fpv && p.id === this.meId, v = me ? this.fpWorld("FP_Muzzle") : this.actors.get(p.id * 20 + p.a)?.at("Muzzle_Socket"); if (!v) return;
+    const c = agents[p.a].color, d = dir(p.yaw, p.pitch); this.skills.burst(v, c, (p.a === 5 ? 4 : 10) * k, 5 * k, 2, 0.045 * k, new T.Vector3(d.x, d.y, d.z)); if (p.a !== 5) { this.light(v, c, 9 * k, 0.12); this.fb.shock(v.clone(), c, 0.35 * k, 0.12); }
+  }
+  meId = 0;
+  draw(g: Game, id: number, ctl: Control, dt: number, lobby = false, alpha = 1) {
+    this.frame++; this.time += dt; this.meId = id;
+    const me = g.ps[id], fb = this.fb, S = this.stage, still = fb.stop > 0 ? 0.04 : 1, adt = dt * still;
+    const own = me.dead ? undefined : me, spec = me.dead ? g.ps.find((a) => a.team === me.team && !a.dead && a !== me) : undefined; this.lastDead = me.dead ? this.lastDead + dt : 0;
+    const follow = own ?? (this.lastDead > 1.6 && spec ? spec : me);
+    this.fpv = !lobby && !!own; this.yaw = own ? ctl.yaw : follow.yaw;
+    S.begin(dt); this.skills.dt = dt;
+    if (!lobby) fb.run(g, id, dt); else fb.tick(dt);
+    // ── 第三人稱角色
+    for (const a of this.actors.values()) a.root.visible = false;
+    const pos = (q: P) => { const v = this.prev.get(q.id); return v && dist(q, v) < 2 && g.phase === "play" ? new T.Vector3(v.x + (q.x - v.x) * alpha, v.y + (q.y - v.y) * alpha, v.z + (q.z - v.z) * alpha) : new T.Vector3(q.x, q.y, q.z); };
     for (const q of g.ps) {
       if (lobby && q !== me) continue;
-      const key = q.id * 20 + q.a;
-      if (!this.actors.has(key)) {
-        const a = this.manager.actor(q.a);
-        this.scene.add(a.root);
-        this.actors.set(key, a);
-      }
-      const a = this.actors.get(key)!,
-        t = q.t;
-      a.root.visible = true;
-      if (!fb.stop) {
-        a.root.position.set(
-          q.x,
-          t.air ? 0.66 * Math.sin(t.air * 2.55) : 0,
-          q.z,
-        );
-        a.root.rotation.z =
-          lobby || q.dead
-            ? 0
-            : t.dodge
-              ? -0.23
-              : Math.max(
-                  -0.105,
-                  Math.min(
-                    0.105,
-                    (q.vx * Math.cos(q.yaw) + q.vz * Math.sin(q.yaw)) * 0.018,
-                  ),
-                );
-        a.root.rotation.y = lobby
-          ? -0.38 + Math.sin(this.time * 0.54) * 0.24
-          : Math.PI - (q === me ? y : q.yaw);
-      }
-      const n =
-        q === me && shot
-          ? "Ult_Cast"
-          : q.dead
-            ? "Death"
-            : t.block
-              ? "Block"
-              : t.lock
-                ? q.anim
-                : t.hit
-                  ? "Hit"
-                  : Math.hypot(q.vx, q.vz) > 0.8
-                    ? "Run"
-                    : "Idle";
-      a.update(
-        n,
-        fb.stop ? 0 : dt,
-        !!t.hit,
-        n === "Ult_Cast"
-          ? lobby
-            ? 2.6
-            : agents[q.a].skills.R.wind
-          : n === "Run"
-            ? Math.max(0.34, 2.8 / Math.max(1, Math.hypot(q.vx, q.vz)))
-            : n === "Attack"
-              ? 0.24
-              : n === "Block"
-                ? 0.5
-                : n === "Idle"
-                  ? 2
-                  : n === "Hit"
-                    ? 0.13
-                    : n.startsWith("Skill")
-                      ? 0.48
-                      : 0.75,
-        Math.hypot(q.vx, q.vz),
-      );
-      this.shape("disc", q.x, 0.039, q.z, 0.68, 1, 0.53, "#02091a", 0.51);
-      if (!q.dead && !lobby) {
-        this.shape("ring", q.x, 0.056, q.z, 0.63, 1, 0.63, side(q), 0.84);
-        if (t.safe)
-          this.shape("ring", q.x, 0.17, q.z, 0.77, 1, 0.77, "#b0dcff", 0.65);
-        if (t.block || q.shield)
-          this.shape("orb", q.x, 1, q.z, 2, 2.45, 2, teal, 0.27);
-        if (q.bag)
-          this.shape(
-            "gem",
-            q.x,
-            2.42,
-            q.z,
-            0.39,
-            0.6,
-            0.39,
-            gold,
-            0.96,
-            this.time * 2,
-          );
+      const key = q.id * 20 + q.a; let a = this.actors.get(key); if (!a) { a = this.manager.actor(q.a); this.scene.add(a.root); this.actors.set(key, a); }
+      a.root.visible = !(q === me && this.fpv); a.rimColor.set(lobby ? agents[q.a].color : q.team === me.team ? "#38f0d0" : "#ff2740"); a.rimPower.value = lobby ? 0.8 : q.team === me.team ? 0.55 : 1.5;
+      const y = q === me && own ? ctl.yaw : q.yaw, s = Math.sin(y), c = Math.cos(y), f = q.vx * s - q.vz * c, r = q.vx * c + q.vz * s;
+      if (lobby) { a.root.position.set(0, 0, 19); a.root.rotation.y = 0.32 + Math.sin(this.time * 0.4) * 0.12; a.update(dt, 0, 0, true, 0, false); continue; }
+      a.root.position.copy(pos(q)); a.root.rotation.y = Math.PI - y;
+      if (q.dead) { if (a.shot !== "Death") a.play("Death", true); if (a.time > 2.6) a.root.position.y -= (a.time - 2.6) * 0.7; } else if (a.shot === "Death") { a.shot = ""; for (const k of Object.values(a.clips)) { k.low.setEffectiveWeight(0); k.up.setEffectiveWeight(0); } }
+      const moving = g.phase === "play" && !q.dead; if (moving && !q.ground && q.vy > 5 && a.air < 0.1 && !a.shot) a.play("Jump_Start"); if (moving && q.ground && a.air > 0.75 && !a.shot) a.play("Land");
+      a.update(adt, moving ? f : 0, moving ? r : 0, q.ground, q.pitch, !!q.dead);
+      if (q.a < 2 && !(q === me && this.fpv)) { let b = this.ribbons.get(q.id); if (!b) { b = new Ribbon(0.2); this.scene.add(b.mesh); this.ribbons.set(q.id, b); } b.color.set(q.team === me.team ? agents[q.a].color : a.shot === "Attack_3" && q.a === 1 ? hue.danger : hue.parry); this.slash(b, a.shot, a.time, q.a, adt, () => [a!.at("Weapon_Base"), a!.at("Weapon_Tip")]); }
+      if (!q.dead) {
+        const v = a.root.position; if (q.bag) { const o = this.skills.prop("P_Loot" + (q.bag >= 350 ? 2 : q.bag >= 200 ? 1 : 0), hue.loot, 4); if (q !== me || !this.fpv) { o.position.set(v.x, v.y + 2.35, v.z); o.rotation.y = this.time * 2; o.scale.setScalar(0.8); } else o.visible = false; }
+        if (q !== me || !this.fpv) { if (q.t.safe) S.shell("ball", 2, { x: v.x, y: v.y + 0.95, z: v.z }, 0.75, 1.1, "#a8d8ff", 0.6); if (q.shield) S.shell("ball", 0, { x: v.x, y: v.y + 0.95, z: v.z }, 0.8, 1.15, hue.ally, 0.9); if (q.t.block) S.shell("ball", 2, { x: v.x, y: v.y + 1.05, z: v.z }, 0.72, 0.95, hue.parry, 1.1); if (q.t.buff && this.frame % 4 === 0) this.dust.add({ x: v.x + (Math.random() - 0.5), y: v.y + 0.2, z: v.z + (Math.random() - 0.5) }, { x: 0, y: 1.5, z: 0 }, new T.Color(hue.ally), 0.08, 0.7); if (q.bleed && this.frame % 9 === 0) this.dust.add({ x: v.x, y: v.y + 1.1, z: v.z }, { x: 0, y: -0.5, z: 0 }, new T.Color("#ff2747"), 0.07, 0.6, 0.05, 5); }
       }
     }
+    // ── 鏡頭
+    if (lobby) this.lobbyCam(dt, me); else if (own) this.fpCam(g, own, ctl, dt, adt, pos(own)); else this.tpCam(follow, pos(follow), dt);
     if (!lobby) {
-      if (ctl.aim && ctl.aim !== "取消") {
-        const target = offset(me, y, ctl.range),
-          center = offset(me, y, ctl.range / 2);
-        this.shape("ring", target.x, 0.14, target.z, 1.2, 1, 1.2, teal);
-        this.shape(
-          "box",
-          center.x,
-          0.15,
-          center.z,
-          0.095,
-          0.06,
-          ctl.range,
-          teal,
-          0.78,
-          y,
-        );
-      }
-      for (const a of fb.rays)
-        if (a.a >= 2) {
-          const v = offset(a, a.yaw, 1.01);
-          this.shape(
-            "orb",
-            v.x,
-            1.12,
-            v.z,
-            0.49,
-            0.36,
-            0.72,
-            "#ffedb1",
-            a.t * 8,
-            a.yaw,
-          );
-        }
-      for (const v of fb.pulses) {
-        const r = 0.4 + (0.64 - v.t) * 4;
-        this.shape("ring", v.x, 0.21, v.z, r, 1, r, gold, v.t * 1.5);
-        this.shape("beam", v.x, 2, v.z, 0.6, 4, 0.6, gold, v.t);
-      }
-      if (!me.dead && (!me.bar || dist(me, ex) > g.r.radius)) {
-        for (const [j, v] of route(g, me).entries())
-          if (j % 3 === 1) {
-            for (const sign of [-1, 1]) {
-              const q = offset(v, v.dir + (sign * Math.PI) / 2, 0.115);
-              this.shape(
-                "box",
-                q.x,
-                0.067,
-                q.z,
-                0.075,
-                0.024,
-                0.38,
-                v.color,
-                0.56 + 0.32 * Math.sin(j * 0.66 - this.time * 5),
-                v.dir - sign * 0.72,
-              );
-            }
-          }
-      }
-      const r = g.r.radius;
-      this.shape("ring", ex.x, 0.08, ex.z, r, 1, r, teal);
-      this.shape("beam", ex.x, 1.48, ex.z, 2 * r, 3, 2 * r, teal, 0.13);
-      this.shape("beam", ex.x, 5, ex.z, 0.22, 10, 0.22, teal, 0.48);
-      for (const m of g.packs)
-        if (!m.cd)
-          for (const w of [0.18, 0.7])
-            this.shape(
-              "box",
-              m.x,
-              0.72,
-              m.z,
-              w,
-              0.88 - w,
-              0.17,
-              "#7dff9c",
-              1,
-              this.time,
-            );
-      for (const l of g.loot) {
-        const c =
-          l.value >= 350 ? gold : l.value >= 200 ? "#d68cff" : "#95edff";
-        this.shape(
-          "gem",
-          l.x,
-          0.87 + 0.14 * Math.sin(this.time * 3),
-          l.z,
-          0.72,
-          1.12,
-          0.72,
-          c,
-          1,
-          this.time * 1.7,
-        );
-        this.shape("beam", l.x, 1.9, l.z, 0.12, 3.8, 0.12, c, 0.42);
-        this.shape("ring", l.x, 0.063, l.z, 0.73, 1, 0.73, c);
-      }
-      for (const f of g.fx) {
-        if (f.wait > 0) continue;
-        const { x, z, r, kind: k } = f,
-          c = agents[g.ps[f.owner].a].color;
-        if (k === "wall" || f.hp > 0) {
-          if (k === "barrel")
-            this.shape("ring", x, 0.12, z, 3.6, 1, 3.6, red, 0.73);
-          this.shape(
-            "box",
-            x,
-            0.86,
-            z,
-            1.04,
-            1.72,
-            1.04,
-            k === "barrel" ? red : "#4c6074",
-          );
-          this.shape("box", x, 1.47, z, 1.08, 0.12, 1.08, c);
-          if (k === "tower") this.shape("box", x, 1.85, z, 0.38, 0.38, 1.66, c);
-          continue;
-        }
-        if (f.speed) {
-          this.shape(
-            k === "ring" ? "ring" : "orb",
-            x,
-            1,
-            z,
-            r * 1.88,
-            0.46,
-            1.12,
-            c,
-            0.94,
-            f.yaw,
-          );
-          const v = offset(f, f.yaw, -0.83);
-          this.shape(
-            "box",
-            v.x,
-            1.02,
-            v.z,
-            0.056,
-            0.056,
-            2.12,
-            "#fffbdb",
-            0.95,
-            f.yaw,
-          );
-          this.shape("box", v.x, 1, v.z, r, 0.11, 1.74, c, 0.46, f.yaw);
-          continue;
-        }
-        if (k === "basic") {
-          const t = f.time / 0.12;
-          this.shape(
-            "arc",
-            x,
-            0.95 + t * 0.4,
-            z,
-            r,
-            1,
-            r,
-            c,
-            1 - t * 0.75,
-            f.yaw,
-          );
-          const v = offset(f, f.yaw + (t - 0.5) * 2.55, r * 0.95);
-          this.shape("orb", v.x, 1 + t * 0.4, v.z, 0.35, 0.21, 0.36, "#ffffff");
-          continue;
-        }
-        if (k === "whip") {
-          for (const a of [0, Math.PI / 2])
-            this.shape("box", x, 1, z, 0.22, 0.18, 12, c, 0.87, f.yaw + a);
-          continue;
-        }
-        if (k === "castA") continue;
-        const caster = g.ps[f.owner],
-          col = caster.team === me.team ? teal : "#ff843e";
-        if (k.startsWith("cast")) {
-          const key = caster.a + k.slice(-1),
-            progress = f.time / (f.life + f.time);
-          const circle = (v: { x: number; z: number }, radius: number) => {
-            this.shape("disc", v.x, 0.085, v.z, radius, 1, radius, col, 0.16);
-            this.shape("ring", v.x, 0.116, v.z, radius, 1, radius, col, 0.92);
-            this.shape(
-              "ring",
-              v.x,
-              0.135,
-              v.z,
-              radius * progress,
-              1,
-              radius * progress,
-              "#ffffff",
-              0.75,
-            );
-          };
-          if (key === "1R") {
-            circle(offset(caster, f.yaw, 4.6), 4.55);
-            circle(offset(caster, f.yaw, -4.6), 4.55);
-          } else if (key === "0Q") {
-            for (const dir of [f.yaw, f.yaw + Math.PI / 2])
-              this.shape(
-                "box",
-                caster.x,
-                0.13,
-                caster.z,
-                2.3,
-                0.035,
-                12,
-                col,
-                0.28,
-                dir,
-              );
-          } else if (["0E", "0R", "1E", "2R", "3E", "4E"].includes(key)) {
-            const width = (
-              {
-                "0E": 1.1,
-                "0R": 3,
-                "1E": 4.2,
-                "2R": 1.66,
-                "3E": 1.44,
-                "4E": 4.16,
-              } as Record<string, number>
-            )[key];
-            const v = offset(caster, f.yaw, 10);
-            this.shape(
-              "box",
-              v.x,
-              0.105,
-              v.z,
-              width,
-              0.045,
-              20,
-              col,
-              0.18,
-              f.yaw,
-            );
-            const front = offset(caster, f.yaw, 20 * progress);
-            this.shape(
-              "box",
-              front.x,
-              0.13,
-              front.z,
-              width,
-              0.04,
-              0.14,
-              col,
-              0.9,
-              f.yaw,
-            );
-          } else if (key === "3Q")
-            this.shape(
-              "arc",
-              caster.x,
-              0.1,
-              caster.z,
-              5.1,
-              1,
-              5.1,
-              col,
-              0.9,
-              f.yaw,
-            );
-          else
-            circle(
-              r === 1 ? caster : f,
-              (
-                {
-                  "1Q": 3.1,
-                  "2Q": 0.7,
-                  "2E": 3.6,
-                  "3R": 5,
-                  "4Q": 3.85,
-                  "4R": 5.9,
-                  "5Q": 6,
-                  "5E": 5,
-                  "5R": 5,
-                } as Record<string, number>
-              )[key] || r,
-            );
-          continue;
-        }
-        this.shape("ring", x, 0.1, z, r, 1, r, col, 0.91);
-        this.shape("disc", x, 0.082, z, r, 1, r, col, 0.17);
-        if (k === "void")
-          this.shape("orb", x, 1, z, r * 0.68, r * 0.68, r * 0.68, "#0c0423");
-        if (["spikes", "swords", "quake", "net", "flag"].includes(k))
-          for (let j = 0; j < 9; j++) {
-            const v = offset(f, this.time * 2 + j * 0.698, r);
-            this.shape("gem", v.x, 0.87, v.z, 0.23, 1.62, 0.23, c, 0.86);
-          }
-      }
-      for (const a of fb.sparks)
-        this.shape(
-          "box",
-          a.v.x,
-          a.v.y,
-          a.v.z,
-          0.058,
-          0.06,
-          0.24,
-          a.color,
-          0.98,
-        );
-      for (const a of fb.rings) {
-        const r = (0.37 - a.t) * 7;
-        this.shape(
-          "ring",
-          a.v.x,
-          1,
-          a.v.z,
-          r,
-          1,
-          r,
-          teal,
-          a.t * 2.7,
-        ).rotation.x = 1.1;
-      }
+      this.skills.items(g, follow); if (own) this.aim(g, own, ctl);
+      if (own) this.guide(g, own, dt);
+      for (const f of g.fx) { const p = g.ps[f.owner]; if (f.wait > 0) continue; if (f.kind.startsWith("cast")) this.skills.tell(g, me, f, this.muzzle(p, me)); else this.skills.draw(g, me, f, f.speed && f.time < 0.14 && !["ram", "meteor", "reflect", "shard", "bolt"].includes(f.kind) && !f.stage ? this.muzzle(p, me) : undefined); }
     }
-    for (let j = this.used; j < this.pool.length; j++)
-      this.pool[j].visible = false;
-    const cam = this.cam,
-      shake = () => fb.shake * (Math.random() - 0.5);
-    if (lobby) {
-      cam.position.set(p.x + 0.68, 1.38, p.z + 2.88);
-      cam.lookAt(p.x - Math.min(2.08, cam.aspect * 0.96), 1.02, p.z);
-    } else {
-      const arm = offset(offset(p, y, -4.15), y + Math.PI / 2, 1.05);
-      let a = 0;
-      for (let j = 0.04; j <= 1.001; j += 0.04) {
-        if (
-          Math.abs(p.z + (arm.z - p.z) * j) > 16.76 ||
-          Math.abs(p.x + (arm.x - p.x) * j) > 16.76 ||
-          solid(
-            { x: p.x + (arm.x - p.x) * j, z: p.z + (arm.z - p.z) * j },
-            g.fx,
-            0.18,
-          )
-        )
-          break;
-        a = j;
-      }
-      cam.position.set(
-        p.x + (arm.x - p.x) * a + shake(),
-        1.56 + a * (0.36 + 4.15 * Math.sin(ctl.pitch)) + shake(),
-        p.z + (arm.z - p.z) * a,
-      );
-      const target = offset(p, y, 9);
-      const fov = (ctl.held ? 56 : 59) + fb.kick * 7;
-      if (Math.abs(cam.fov - fov) > 0.03) {
-        cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 16));
-        cam.updateProjectionMatrix();
-      }
-      cam.lookAt(
-        target.x,
-        1.04 - 9 * Math.tan(ctl.pitch - 0.105) + fb.kick * 0.47,
-        target.z,
-      );
-    }
-    if (shot) {
-      this.ctx.clearRect(0, 0, innerWidth, innerHeight);
-      this.portrait.draw(
-        this.renderer,
-        this.actors.get(me.id * 20 + me.a)!.root,
-        me.a,
-        1 - shot / (lobby ? 2.6 : fb.duration),
-        this.ctx,
-      );
-      return;
-    }
-    this.renderer.render(this.scene, cam);
-    const ctx = this.ctx,
-      w = innerWidth,
-      h = innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    if (lobby) return;
-    markers(ctx, cam, g, p, y, fb);
-    const s = Math.min(148, h * 0.265),
-      ox = 18 + s / 2,
-      oz = 18 + s / 2,
-      k = s / 36;
-    ctx.save();
-    ctx.translate(ox, oz);
-    ctx.fillStyle = "#071321d9";
-    ctx.fillRect(-s / 2, -s / 2, s, s);
-    ctx.scale(k, k);
-    ctx.fillStyle = "#53667a";
-    for (const b of walls) ctx.fillRect(b.x - b.w, b.z - b.h, b.w * 2, b.h * 2);
-    const dot = (v: { x: number; z: number }, r: number, c: string) => {
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.arc(v.x, v.z, r, 0, 7);
-      ctx.fill();
-    };
-    dot(ex, 2, teal);
-    dot(ex, 1.44, "#102d3a");
-    for (const l of g.loot) dot(l, 0.89, gold);
-    for (const m of g.packs) if (!m.cd) dot(m, 0.5, "#80ff9c");
-    for (const q of g.ps)
-      if (!q.dead && (q.team === me.team || q.bag || dist(p, q) < 9)) {
-        if (q.bag) dot(q, 2.34, gold);
-        dot(q, 1.24, side(q));
-        dot(offset(q, q.yaw, 1.48), 0.42, side(q));
-      }
-    dot(p, 0.8, "white");
-    dot(offset(p, y, 1.7), 0.47, "white");
-    ctx.restore();
+    for (const s of fb.shocks) { const u = 1 - s.t / s.d, r = s.r * (0.15 + 0.85 * (1 - (1 - u) ** 3)), o = S.glow("ring", s.v, r, r, r * (1 - u) + 0.01, s.c, 3 * (1 - u), 1 - u); if (s.face) o.quaternion.copy(this.cam.quaternion); else o.rotation.x = Math.PI / 2; }
+    for (const m of S.slots.get("glowring")?.list ?? []) if (m.visible && m.userData.face) { m.quaternion.copy(this.cam.quaternion); m.userData.face = false; }
+    S.end(); this.dust.update(adt);
+    for (const s of this.lamps) { s.t = Math.max(0, s.t - dt); s.l.intensity = s.p * (s.t / s.d) ** 1.5; }
+    // ── 陰影跟隨鏡頭，並對齊貼圖格避免閃爍
+    if (this.level > 0) { const u = 84 / this.sun.shadow.mapSize.x, x = Math.round(this.cam.position.x / u) * u, z = Math.round(this.cam.position.z / u) * u; this.sun.target.position.set(x, 0, z); this.sun.position.set(x + SUN.x * 80, SUN.y * 80, z + SUN.z * 80); if (this.level === 1 && this.frame % (touch ? 3 : 2) === 0) this.renderer.shadowMap.needsUpdate = true; }
+    this.hand.visible = this.fpv;
+    if (this.composer) { this.composer.passes[1].enabled = this.fpv; this.composer.render(dt); }
+    else { this.renderer.clear(); this.renderer.render(this.scene, this.cam); if (this.fpv) { this.renderer.clearDepth(); this.renderer.render(this.hand, this.eyeCam); } }
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); overlay(this.ctx, this, g, me, follow, lobby);
+  }
+  slash(b: Ribbon, shot: string, t: number, a: number, dt: number, at: () => [T.Vector3, T.Vector3]) {
+    const n = Number(shot.slice(-1)) - 1, w = shot.startsWith("Attack") ? gait[a].chain[Math.min(n, 2)].wind : 0, u = agents[a].skills.R.wind;
+    const on = shot.startsWith("Attack") ? t > w * 0.45 && t < w + 0.16 : shot === "Ult_Cast" ? (t > u - 0.1 && t < u + 0.14) || (a === 0 && t > u + 0.17 && t < u + 0.36) : shot === "Skill_Q" ? a === 0 && t > 0.3 && t < 0.54 : shot === "Skill_E" ? a === 0 && t > 0.27 && t < 0.5 : false;
+    if (on) { const [x, y] = at(); b.update(dt, x, y); } else b.update(dt);
+  }
+  fpCam(g: Game, p: P, ctl: Control, dt: number, adt: number, v: T.Vector3) {
+    if (this.handsOf !== p.a) { this.hands?.root.removeFromParent(); this.hands = this.pre(p.a); this.hand.add(this.hands.root); this.handsOf = p.a; this.kin.reset(p); this.ribbon.pts = []; }
+    const k = this.kin, h = this.hands!, live = g.phase === "play", run = live && Math.hypot(p.vx, p.vz) > 3 && sprinting(p, { x: p.vx / 7, z: p.vz / 7, yaw: ctl.yaw, pitch: 0 });
+    if (Math.abs(k.y - p.y) > 6) k.reset(p);
+    k.update(live ? p : { ...p, vx: 0, vz: 0 }, ctl.yaw, ctl.pitch, dt, run);
+    const c = this.cam, y = ctl.yaw, r = k.cam;
+    c.position.set(v.x + Math.cos(y) * r.x, (p.ground ? k.y : v.y) + 1.55 + r.y, v.z + Math.sin(y) * r.x); c.rotation.set(ctl.pitch + r.pitch, -y + r.yaw, r.roll, "YXZ");
+    const base = Math.max(66, Math.min(82, (2 * Math.atan(Math.tan((94 * Math.PI) / 360) / c.aspect) * 180) / Math.PI)), fov = base + r.fov; if (Math.abs(c.fov - fov) > 0.02) { c.fov = fov; c.updateProjectionMatrix(); }
+    h.update(adt, run && k.bob > 0.4);
+    const o = h.root, sp = h.sprint, ph = k.stride * Math.PI; o.position.set(k.hand.x + sp * Math.cos(ph) * 0.03, k.hand.y - sp * Math.abs(Math.sin(ph)) * 0.035, k.hand.z); o.rotation.set(k.hand.rx + sp * Math.sin(ph * 2) * 0.03, k.hand.ry + sp * Math.cos(ph) * 0.05, k.hand.rz, "YXZ"); o.updateMatrixWorld(true);
+    // 手部光照與所在位置一致：進入陰影時同步變暗
+    const e = eye(p), lit = ray(e, SUN, 70, g.fx).hit ? 0.16 : 1; this.shade = damp(this.shade, lit, 7, dt); this.vmSun.intensity = 0.7 + 2.3 * this.shade; this.vmSky.intensity = 1.7 + 0.5 * this.shade; this.vmSun.position.copy(SUN).applyQuaternion(c.quaternion.clone().invert());
+    if (p.a < 2) { this.ribbon.color.set(agents[p.a].color); this.slash(this.ribbon, h.shot, h.time, p.a, adt, () => [h.at("FP_Weapon_Base"), h.at("FP_Weapon_Tip")]); } else this.ribbon.update(dt);
+    // 技能蓄力時雙手聚能
+    if (["Skill_Q", "Skill_E", "Ult_Cast"].includes(h.shot) && h.time < 0.8 && this.frame % 2 === 0) for (const n of ["FP_LeftHand_VFX", "FP_Weapon_Tip"]) { const q = this.fpWorld(n); this.dust.add({ x: q.x + (Math.random() - 0.5) * 0.12, y: q.y + (Math.random() - 0.5) * 0.12, z: q.z + (Math.random() - 0.5) * 0.12 }, { x: p.vx, y: 0.5 + p.vy * 0.5, z: p.vz }, new T.Color(agents[p.a].color), 0.03, 0.25); }
+  }
+  tpCam(p: P, v: T.Vector3, dt: number) {
+    const d = dir(p.yaw), o = { x: v.x, y: v.y + 1.75, z: v.z }, b = new T.Vector3(-d.x * 3.6 + Math.cos(p.yaw) * 0.7, 1.05, -d.z * 3.6 + Math.sin(p.yaw) * 0.7), l = b.length(); b.normalize();
+    const t = Math.max(0.4, ray(o, b, l).t - 0.25), q = new T.Vector3(o.x + b.x * t, o.y + b.y * t, o.z + b.z * t); this.cam.position.lerp(q, 1 - Math.exp(-9 * dt)); if (this.cam.position.distanceTo(q) > 8) this.cam.position.copy(q);
+    this.cam.lookAt(v.x + d.x * 3, v.y + 1.1, v.z + d.z * 3); if (this.cam.fov !== 62) { this.cam.fov = 62; this.cam.updateProjectionMatrix(); }
+  }
+  lobbyCam(dt: number, me: P) {
+    const c = this.cam, was = this.preview; this.preview = Math.max(0, this.preview - dt); const a = this.actors.get(me.id * 20 + me.a);
+    if (this.preview && !was) a?.play("Ult_Cast"); const u = this.preview ? Math.sin(Math.min(1, (2.4 - this.preview) / 0.5) * Math.PI * 0.5) * Math.min(1, this.preview / 0.4) : 0, wide = c.aspect > 1.2, x = wide ? 1.15 : 0;
+    c.position.set(1.0 - u * 0.5 + Math.sin(this.time * 0.22) * 0.12, 1.42 - u * 0.35, 22.9 - u * 0.75); c.lookAt((wide ? -1.35 : 0) * (1 - u * 0.4), 1.05 + (wide ? 0 : -0.55), 19); void x; if (c.fov !== 42) { c.fov = 42; c.updateProjectionMatrix(); }
+    if (a && this.preview && a.shot === "Ult_Cast") { const p = a.at("Weapon_Tip"); for (let i = 0; i < 2; i++) this.dust.add(p, { x: Math.random() - 0.5, y: Math.random(), z: Math.random() - 0.5 }, new T.Color(agents[me.a].color), 0.07, 0.5); }
+  }
+  /** 落點光環、拋物線與射程邊界；與實際施放共用 aimPoint() */
+  aim(g: Game, p: P, ctl: Control) {
+    const k = ctl.aim; if (!k || k === "取消") return;
+    const key = p.a + k, S = this.stage, ready = !p.cd[k as "Q"] && !p.t.mute, c = ready ? agents[p.a].color : "#8a8f98", a = ready ? 1.2 : 0.6;
+    if (key in throwRange) {
+      const v = aimPoint(p, key, g.fx, ctl.yaw, ctl.pitch), o = this.fpWorld("FP_LeftHand_VFX"), n = 14, l = o.distanceTo(new T.Vector3(v.x, v.y, v.z)); S.field("aim", v, areaOf[key], c, a);
+      const lim = throwRange[key]; S.field("bell", { x: p.x, y: p.y, z: p.z }, lim, c, 0.16); S.glow("beam", { x: v.x, y: v.y + 1.2, z: v.z }, 0.03, 0.03, 2.4, c, 2, 0.8).rotation.x = Math.PI / 2;
+      for (let j = 1; j < n; j++) { const u = (j + ((this.time * 2) % 1)) / n; if (u > 0.98) continue; const q = o.clone().lerp(new T.Vector3(v.x, v.y, v.z), u); q.y += Math.sin(u * Math.PI) * l * 0.13; S.glow("ball", q, 0.035, 0.035, 0.035, c, 2.6, 0.9); }
+    } else if (key === "1E" || key === "3E") { const w = key === "1E" ? 2.1 : 0.95, d = dir(ctl.yaw); S.field("lane", { x: p.x + d.x * 8, y: p.y, z: p.z + d.z * 8 }, w, c, a, 1, ctl.yaw, 8); }
+    else if (key === "1R") { const d = dir(ctl.yaw); for (const q of [4.6, -4.6]) S.field("aim", { x: p.x + d.x * q, y: floorAt(p.x + d.x * q, p.z + d.z * q, p.y + 0.3), z: p.z + d.z * q }, 4.7, c, a); }
+    else if (key in areaOf) S.field("aim", p, areaOf[key], c, a);
+    else { const d = dir(ctl.yaw, ctl.pitch), e = eye(p), h = ray(e, d, 60, g.fx), v = { x: e.x + d.x * h.t, y: e.y + d.y * h.t, z: e.z + d.z * h.t }, o = S.glow("ring", v, 0.5, 0.5, 0.5, c, 2.4); o.lookAt(v.x + h.n.x, v.y + h.n.y, v.z + h.n.z); }
+  }
+  /** 地面導引沿真實 3D 路徑（樓梯、夾層、地下道）前進 */
+  guide(g: Game, p: P, dt: number) {
+    if ((this.routeT -= dt) <= 0) { this.routeT = 0.35; const t = objective(g, p); this.route = dist(p, t.v) < 5 ? [] : trail(p, t.v, 16).map((v, i, l) => ({ v: new T.Vector3(v.x, v.y, v.z), y: Math.atan2((l[i + 1] ?? t.v).x - v.x, v.z - (l[i + 1] ?? t.v).z) })); }
+    const c = p.bag ? hue.loot : p.team === g.attack ? "#ffdf9a" : "#8fe9ff"; this.route.forEach((r, i) => { if (i % 2 && i > 1) { const u = (this.time * 1.6 - i * 0.16) % 1; const m = this.stage.field("lane", r.v, 0.16, c, 0.55 * (1 - i / 18) * (0.4 + 0.6 * (u < 0 ? u + 1 : u)), -1, r.y, 0.42); m.position.y += 0.02; } });
   }
 }

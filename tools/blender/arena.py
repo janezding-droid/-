@@ -86,7 +86,7 @@ def box(x0, x1, y0, y1, z0, z1, c, m, b=.05, step=1.6, skip=""):
     quad((a[0], y1, a[2]), (X, 0, 0), (0, 0, Z), n(X), n(Z), c, m, flip=True)
     if "b" not in skip: quad((a[0], y0, a[2]), (X, 0, 0), (0, 0, Z), n(X), n(Z), c, m)
     lite = tuple(min(1, k * 1.22 + .02) for k in c)
-    def strip(p): M.add([tuple(q) for q in p], [list(range(len(p)))], [[(0, 0)] * len(p)], lite, m)
+    def strip(p): M.add([tuple(q) for q in p], [list(range(len(p)))], [[(q[0] / 4 + q[2] / 4, q[1] / 4 + q[2] / 9) for q in p]], lite, m)
     def orient(p, out):
         p = [np.array(q) for q in p]
         return p if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), out) > 0 else p[::-1]
