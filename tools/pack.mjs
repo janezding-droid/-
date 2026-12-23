@@ -15,12 +15,12 @@ const inventory = (doc) => {
   return { bones: r.listSkins().map((s) => s.listJoints().map((j) => j.getName()).sort()), clips: r.listAnimations().map((a) => a.getName()).sort(), nodes: r.listNodes().map((n) => n.getName()).filter((n) => /^(COL_|EXIT_|LOOT_|MED_|SPAWN_|FP_|VFX_|Weapon_|Muzzle)/.test(n)).sort(), textures: r.listTextures().length };
 };
 for (const f of readdirSync(raw).filter((f) => f.endsWith(".glb"))) {
-  const doc = await io.read(path(raw, f)), before = JSON.stringify(inventory(doc)), map = f.startsWith("urban");
+  const doc = await io.read(path(raw, f)); const before = JSON.stringify(inventory(doc)), map = f.startsWith("urban");
   if (map) colliders(doc);
   await doc.transform(dedup({ keepUniqueNames: true }), prune({ keepLeaves: true, keepAttributes: true, keepExtras: true }), resample({ tolerance: 1e-4 }), textureCompress({ encoder: sharp, targetFormat: "webp", quality: 86, resize: [1024 * (map ? 2 : 1), 1024 * (map ? 2 : 1)] }), draco({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeColor: 8 }));
   const after = JSON.stringify(inventory(doc));
   if (before !== after) throw Error(f + " 打包後骨架／動畫／掛點不一致\n" + before + "\n" + after);
-  const out = path(root, "public/assets/models", map ? "maps" : "agents", f);
+  const out = path(root, "public/assets/models", map ? "maps" : f.startsWith("props") ? "props" : "agents", f);
   mkdirSync(dirname(out), { recursive: true }); await io.write(out, doc);
   console.log(f, (statSync(out).size / 1024).toFixed(0) + " KB", inventory(doc).clips.length + " clips");
 }

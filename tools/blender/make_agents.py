@@ -148,6 +148,8 @@ def chain_sim(rig, frames, n, loop):
                 X[0] = an
                 for i in range(len(seg)):
                     d = X[i + 1] - X[i]; l = np.linalg.norm(d) or 1e-6; c = d * (1 - seg[i] / l); m = (0, 1) if i == 0 else (.7, .3) if i == len(seg) - 1 else (.5, .5); X[i] += c * m[0]; X[i + 1] -= c * m[1]
+                if rig.fp:
+                    for i in range(2, len(X)): l = np.linalg.norm(X[i]) or 1; X[i] = X[i] / l * max(l, .62); X[i][2] = max(X[i][2], .4)
                 # 錘頭不得穿過握柄
                 for i in range(2, len(X)):
                     v = X[i] - an; h = v @ -ax
