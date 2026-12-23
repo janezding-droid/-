@@ -93,7 +93,7 @@ test("垂直瞄準：高台可射擊地面，頭部傷害較高，隔層不受�
   Object.assign(p, { x: 37, y: 4, z: 12 }); Object.assign(q, { x: 26, y: 0, z: 12 });
   const shoot = (h: number) => { q.hp = q.max; p.cd.A = p.t.lock = 0; p.yaw = angle(p, q); p.pitch = lift(eye(p), { ...q, y: h }) + 0.006; cast(g, p, "A"); for (let i = 0; i < 40; i++) update(g, 1 / 60); return q.max - q.hp; };
   const trunk = shoot(0.9), head = shoot(1.66);
-  expect(trunk).toBeCloseTo(60); expect(head).toBeGreaterThan(75);
+  expect(trunk).toBeCloseTo(52); expect(head).toBeGreaterThan(65);
   Object.assign(p, { x: 11, y: 4, z: 0 }); Object.assign(q, { x: 11, y: 0, z: 0.5, hp: 340 });
   hitless(g, p); expect(q.hp).toBe(340);
   function hitless(g: Game, p: Game["ps"][number]) { p.a = 0; cast(g, p, "Q"); for (let i = 0; i < 50; i++) update(g, 1 / 60); }

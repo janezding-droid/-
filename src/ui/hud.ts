@@ -45,6 +45,7 @@ export function hud(g: Game, id: number, c: Control) {
     draft = d; el("draft").hidden = !prep;
     if (prep) { el("draft").innerHTML = `<h3>戰術改裝<small>${p.free ? "免費挑選一件" : p.gold >= g.r.extra ? `再加一件 ${g.r.extra} G` : "整備完成"}</small></h3><div>${p.offer.map((m, i) => m < 0 ? '<button disabled class="done">已裝備</button>' : `<button data-pick="${i}" ${p.free || (p.gold >= g.r.extra && p.mods.length < g.r.maxMods) ? "" : "disabled"}>${touch ? "" : `<kbd>${i + 1}</kbd>`}${icon(shop[m].icon)}<b>${shop[m].name}</b><span>${shop[m].text}</span></button>`).join("")}</div>`; el("draft").querySelectorAll<HTMLElement>("[data-pick]").forEach((b) => (b.onclick = () => { c.buy = +b.dataset.pick!; play("pick"); })); }
   }
+  document.body.classList.toggle("prep", prep);
   el("go").hidden = !prep || !el("go").dataset.solo;
   for (const k of keys) {
     const b = touch ? document.querySelector<HTMLElement>(`[data-k=${k}]`)! : el("key" + k), left = p.cd[k], max = k === "B" ? g.r.blockCD : k === "D" ? g.r.dodgeCD : a.skills[k].cd, v = left ? (left < 1 ? left.toFixed(1) : String(Math.ceil(left))) : "";

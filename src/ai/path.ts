@@ -1,6 +1,6 @@
 import { V, solids, ramps } from "../config/maps";
 import { angle, dist, dist3 } from "../core/model";
-import { blocked, clear, floorAt, top } from "../core/world";
+import { blocked, floorAt, top } from "../core/world";
 /** 三維導航：每公尺取樣所有可站立面（含夾層、屋頂、地下道），斜坡雙向，高處落下為單向。 */
 export const nodes: V[] = [];
 const columns = new Map<number, number[]>(), key = (x: number, z: number) => (x + 60) * 128 + z + 60;
@@ -12,6 +12,18 @@ for (let x = -51; x <= 51; x++)
     for (const y of hs) if (Math.abs(floorAt(x, z, y, [], 0.02) - y) < 0.02 && !blocked(x, y, z, [], 0.44)) { ids.push(nodes.length); nodes.push({ x, y, z }); }
     if (ids.length) columns.set(key(x, z), ids);
   }
+/** 以角色實際的碰撞半徑與踏階規則試走一段直線；回傳抵達高度，走不通為 undefined */
+export function walk(a: V, b: { x: number; z: number }, drop = false, r = 0.45) {
+  const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / 0.25));
+  let y = a.y;
+  for (let j = 1; j <= n; j++) {
+    const x = a.x + ((b.x - a.x) * j) / n, z = a.z + ((b.z - a.z) * j) / n;
+    if (blocked(x, y, z, [], r, undefined, 0.46)) return undefined;
+    const f = floorAt(x, z, y, [], 0.46);
+    if (f < y - 0.4) { if (!drop) return undefined; if (j === n) return f; } else y = f;
+  }
+  return y;
+}
 type Edge = { to: number; cost: number };
 const back: Edge[][] = nodes.map(() => []), next: Edge[][] = nodes.map(() => []);
 nodes.forEach((a, i) => {
@@ -21,8 +33,8 @@ nodes.forEach((a, i) => {
       for (const j of columns.get(key(a.x + dx, a.z + dz)) ?? []) {
         const b = nodes[j], dy = b.y - a.y, l = Math.hypot(dx, dz);
         if (dy > 0.75 || dy < -4.6) continue;
-        const drop = dy < -0.75, y = drop ? a.y : Math.max(a.y, b.y) - 0.3;
-        if (blocked(a.x + dx / 2, drop ? a.y : (a.y + b.y) / 2, a.z + dz / 2, [], 0.42) || (drop && (blocked(b.x, y, b.z, [], 0.42) || (dx && dz)))) continue;
+        const drop = dy < -0.75; if (drop && dx && dz) continue;
+        const y = walk(a, b, drop); if (y === undefined || Math.abs(y - b.y) > 0.3) continue;
         const cost = l + (drop ? 2.5 : Math.abs(dy) * 0.3);
         next[i].push({ to: j, cost }); back[j].push({ to: i, cost });
       }
@@ -70,16 +82,6 @@ export function trail(p: V, goal: V, n = 24) {
 export function bearing(p: V, goal: V) {
   const t = trail(p, goal, 5);
   let v = t[0] ?? goal;
-  for (const q of t) {
-    if (Math.abs(q.y - p.y) > 0.9 && q !== t[0]) break;
-    const lo = { x: p.x, y: p.y + 0.65, z: p.z }, s = (dist(p, q) || 1) / 0.42, ox = (q.z - p.z) / dist(p, q) / 2.3 || 0, oz = -(q.x - p.x) / dist(p, q) / 2.3 || 0;
-    if (s && clear({ ...lo, x: lo.x + ox, z: lo.z + oz }, { x: q.x + ox, y: q.y + 0.65, z: q.z + oz }) && clear({ ...lo, x: lo.x - ox, z: lo.z - oz }, { x: q.x - ox, y: q.y + 0.65, z: q.z - oz }) && level(p, q)) v = q; else break;
-  }
+  for (const q of t) { const y = walk(p, q); if (y !== undefined && Math.abs(y - q.y) < 0.5) v = q; else if (q !== t[0]) break; }
   return angle(p, v);
-}
-/** 直線途中不可有落差（地下道開口、平台邊緣） */
-function level(p: V, q: V) {
-  const d = dist(p, q);
-  for (let j = 0.5; j < d; j += 0.5) { const u = j / d, y = p.y + (q.y - p.y) * u; if (Math.abs(floorAt(p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u, y + 0.2) - y) > 0.7) return false; }
-  return true;
 }

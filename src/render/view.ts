@@ -24,20 +24,20 @@ export class View {
   renderer: T.WebGLRenderer; scene = new T.Scene(); cam = new T.PerspectiveCamera(66, 1, 0.06, 260); hand = new T.Scene(); eyeCam = new T.PerspectiveCamera(62, 1, 0.02, 6);
   manager = new AssetManager(); actors = new Map<number, Actor>(); hands?: Hands; handsOf = -1; pool = new Map<number, Hands>();
   stage = new Stage(this.scene); dust = new Particles(touch ? 700 : 1500); skills = new SkillFx(this.stage, this.dust, this.manager); kin = new Kinematics(); fb = new Feedback(this);
-  sun = new T.DirectionalLight(0xffe2bd, 3.3); vmSun = new T.DirectionalLight(0xffe8cf, 2.6); vmSky = new T.HemisphereLight(0xcfe2ff, 0x8a7a6a, 1.5); shade = 1;
+  sun = new T.DirectionalLight(0xffe2bd, 3); vmSun = new T.DirectionalLight(0xffe8cf, 2.6); vmSky = new T.HemisphereLight(0xcfe2ff, 0x8a7a6a, 1.5); shade = 1;
   ribbon = new Ribbon(0.17); ribbons = new Map<number, Ribbon>(); lamps: { l: T.PointLight; t: number; d: number; p: number }[] = [];
   composer?: EffectComposer; bloom?: UnrealBloomPass; ctx: CanvasRenderingContext2D; w = 1; h = 1; dpr = 1; level = -1; frame = 0; yaw = 0; preview = 0; time = 0; prev = new Map<number, T.Vector3>(); lastDead = 0; camPos = new T.Vector3(); fpv = true; route: { v: T.Vector3; y: number }[] = []; routeT = 0;
   constructor(canvas: HTMLCanvasElement, public overlayCanvas: HTMLCanvasElement) {
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.toneMapping = T.NeutralToneMapping; this.renderer.toneMappingExposure = 1.2; this.renderer.autoClear = false; this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.renderer.toneMapping = T.NeutralToneMapping; this.renderer.toneMappingExposure = 1.12; this.renderer.autoClear = false; this.renderer.shadowMap.type = T.PCFShadowMap;
     this.ctx = overlayCanvas.getContext("2d")!;
     const sky = new T.Mesh(new T.SphereGeometry(200, 32, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN } }, vertexShader: "varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       fragmentShader: "varying vec3 d;uniform vec3 sun;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){vec3 v=normalize(d);float y=max(0.,v.y);vec3 c=mix(vec3(1.,.74,.52),vec3(.42,.66,.9),smoothstep(0.,.32,y));c=mix(c,vec3(.12,.3,.62),smoothstep(.25,.95,y));vec2 q=v.xz/(y+.22)*1.6;float f=n(q)*.5+n(q*2.1+3.)*.3+n(q*4.3)*.2;c=mix(c,vec3(1.,.93,.86),smoothstep(.5,.82,f)*.75*smoothstep(.02,.2,y));float s=max(0.,dot(v,sun));c+=vec3(1.,.75,.45)*(pow(s,14.)*.35+pow(s,900.)*6.);gl_FragColor=vec4(c,1.);}" }));
     sky.renderOrder = -1; sky.frustumCulled = false; sky.onBeforeRender = (_r, _s, c) => { sky.position.setFromMatrixPosition(c.matrixWorld); sky.updateMatrixWorld(); sky.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse, sky.matrixWorld); }; this.scene.add(sky);
     const env = new T.Scene(); env.add(sky.clone()); const pm = new T.PMREMGenerator(this.renderer); const tex = pm.fromScene(env, 0.02).texture; pm.dispose();
-    this.scene.environment = this.hand.environment = tex; this.scene.environmentIntensity = 0.55; this.hand.environmentIntensity = 0.65;
+    this.scene.environment = this.hand.environment = tex; this.scene.environmentIntensity = 0.8; this.hand.environmentIntensity = 0.65;
     this.scene.fog = new T.Fog(0xe2c5b0, 55, 235);
-    this.scene.add(new T.HemisphereLight(0xbdd6ff, 0x9a8472, 1.45));
+    this.scene.add(new T.HemisphereLight(0xe6ebf5, 0xb39c88, 2.25));
     const s = this.sun.shadow; s.camera.left = s.camera.bottom = -42; s.camera.right = s.camera.top = 42; s.camera.near = 10; s.camera.far = 150; s.bias = -0.0012; s.normalBias = 0.12; this.scene.add(this.sun, this.sun.target);
     const rimL = new T.DirectionalLight(0x7fc4ff, 0.5); rimL.position.set(4, 3, -6); this.scene.add(rimL);
     this.hand.add(this.vmSun, this.vmSun.target, this.vmSky, this.ribbon.mesh); this.scene.add(this.dust.mesh);
@@ -58,7 +58,7 @@ export class View {
     if (q !== this.level) {
       this.level = q; this.renderer.shadowMap.enabled = this.sun.castShadow = q > 0; this.sun.shadow.mapSize.setScalar(q > 1 ? 3072 : touch ? 1024 : 2048); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.renderer.shadowMap.autoUpdate = q > 1;
       this.scene.traverse((o) => { if (o instanceof T.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
-      this.composer?.dispose(); this.composer = undefined;
+      this.composer?.dispose(); this.composer = undefined; this.stage.gain = q > 0 ? 1 : 0.12;
       if (q > 0) {
         const t = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: q > 1 || !touch ? 4 : 2 }), c = (this.composer = new EffectComposer(this.renderer, t)), vm = new RenderPass(this.hand, this.eyeCam);
         vm.clear = false; vm.clearDepth = true; this.bloom = new UnrealBloomPass(new T.Vector2(w / 2, h / 2), 0.2, 0.42, 1.25); c.addPass(new RenderPass(this.scene, this.cam)); c.addPass(vm); c.addPass(this.bloom); c.addPass(new OutputPass());
@@ -97,7 +97,7 @@ export class View {
     for (const q of g.ps) {
       if (lobby && q !== me) continue;
       const key = q.id * 20 + q.a; let a = this.actors.get(key); if (!a) { a = this.manager.actor(q.a); this.scene.add(a.root); this.actors.set(key, a); }
-      a.root.visible = !(q === me && this.fpv); a.rimColor.set(lobby ? agents[q.a].color : q.team === me.team ? "#38f0d0" : "#ff2740"); a.rimPower.value = lobby ? 0.8 : q.team === me.team ? 0.55 : 1.5;
+      a.root.visible = !(q === me && this.fpv); a.rimColor.set(lobby ? agents[q.a].color : q.team === me.team ? "#38f0d0" : "#ff2740"); a.rimPower.value = lobby ? 0.8 : q.team === me.team ? 0.45 : 0.8;
       const y = q === me && own ? ctl.yaw : q.yaw, s = Math.sin(y), c = Math.cos(y), f = q.vx * s - q.vz * c, r = q.vx * c + q.vz * s;
       if (lobby) { a.root.position.set(0, 0, 19); a.root.rotation.y = 0.32 + Math.sin(this.time * 0.4) * 0.12; a.update(dt, 0, 0, true, 0, false); continue; }
       a.root.position.copy(pos(q)); a.root.rotation.y = Math.PI - y;

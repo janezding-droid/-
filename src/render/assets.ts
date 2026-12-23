@@ -167,7 +167,7 @@ export class Hands {
     }
     this.mixer.update(0);
     this.charge = damp(this.charge, 0, 5, dt);
-    for (const m of this.glow) m.emissiveIntensity = m.userData.base * (0.5 + Math.min(1.2, this.charge) * 0.75);
+    for (const m of this.glow) m.emissiveIntensity = m.userData.base * (this.a === 5 ? 0.6 : 1) * (0.42 + Math.min(1.2, this.charge) * 0.5);
     this.root.updateMatrixWorld(true);
   }
   at(n: string) { return this.sockets[n]?.getWorldPosition(new T.Vector3()) ?? new T.Vector3(0.2, -0.2, -0.6); }

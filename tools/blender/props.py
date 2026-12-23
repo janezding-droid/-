@@ -13,7 +13,7 @@ def rock(k, sc, col, seed, sub=3, amp=.2, off=(0, 0, 0), flat=None, glow=False, 
     for _ in range(16): n = unit(q.standard_normal(3)); h = q.uniform(.62, .92); d = v @ n; v -= np.outer(np.maximum(0, d - h), n)
     v *= 1 + amp * .12 * q.standard_normal((len(v), 1)); v = v * sc + off
     if flat is not None: v[:, 1] = np.maximum(v[:, 1], flat)
-    k.add(v, f, [tuple(c * q.uniform(.85, 1.12) for c in srgb(col)) for _ in f], mat, "r")
+    k.add(v, f, [tuple(c * q.uniform(.96, 1.04) for c in srgb(col)) for _ in f], mat, "r")
     return v
 k = Skin(); 
 for a in range(4): d = math.radians(45 + a * 90); M = rot((0, 1, 0), math.degrees(-d)); k.plate([(.05, .3), (.12, .34), (.42, .04), (.5, .04), (.5, 0), (.36, 0), (.08, .2)], .07, "#9fb6c1", PLATE, "r", M, bevel=.014, edge="#e3f3f9")

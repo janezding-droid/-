@@ -119,7 +119,7 @@ function projectile(g: Game, p: P, f: Effect, dt: number) {
   if (f.kind === "meteor" && f.period <= 0 && f.life > 0) { add(g, p, "fire", f, 1, 1.4, 5); f.period = 0.13; }
   if (f.life <= 0) {
     if (f.kind === "meteor") for (const a of [-0.65, 0, 0.65]) add(g, p, "shard", { ...f, y: f.y + 0.7 }, 0.35, 0.6, 16, true, 15, f.yaw + Math.PI + a);
-    if (f.kind === "basic" && p.a === 3) add(g, p, "splash", f, 2.3, 0.14, 18, false).hits.push(...f.hits);
+    if (f.kind === "basic" && p.a === 3) add(g, p, "splash", f, 2.6, 0.14, 24, false).hits.push(...f.hits);
   }
 }
 function strike(g: Game, p: P, f: Effect) {

@@ -83,7 +83,7 @@ test("傷害不中斷，控制暫停，交付保留當前血量", () => {
     p.t[k] = 0;
   }
   g.objective(p, 1);
-  expect([p.hp, p.bag, p.gold, g.scores[0]]).toEqual([155, 0, 5350, 350]);
+  expect([p.hp, p.bag, p.gold, g.scores[0]]).toEqual([185, 0, 5350, 350]);
 });
 test("流血三層與引爆回血", () => {
   const g = duel(0, 3),

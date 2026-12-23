@@ -51,8 +51,10 @@ export class Control {
       const v = f.get(e.pointerId); if (!v) return; const x = e.clientX - v.x, y = e.clientY - v.y;
       if (v.k === "walk") { const l = Math.hypot(x, y), m = Math.max(46, l), dead = l < 7 ? 0 : 1; this.stick = { x: (x / m) * dead, z: (y / m) * dead }; (nub.firstElementChild as HTMLElement).style.transform = `translate(${(x / m) * 42}px,${(y / m) * 42}px)`; nub.classList.toggle("run", l > 40 && y < -20); return; }
       // 轉向：慢移精準、快甩加速；瞄準技能時降低靈敏度
+      const cb = document.getElementById("cancel")!.getBoundingClientRect(), over = "QER".includes(v.k) && this.aim !== "" && e.clientX > cb.left - 14 && e.clientX < cb.right + 14 && e.clientY > cb.top - 14 && e.clientY < cb.bottom + 14;
+      if (over) { this.aim = "取消"; this.yaw = v.yaw; this.pitch = v.pitch; v.x = e.clientX; v.y = e.clientY; document.getElementById("cancel")!.classList.add("over"); return; }
+      if (this.aim === "取消" && "QER".includes(v.k)) { this.aim = v.k; document.getElementById("cancel")!.classList.remove("over"); }
       const q = Math.hypot(x, y), s = (this.aim ? 0.0036 : 0.0046) * (1 + Math.min(0.9, q / 26)); this.turn(x, y, s); v.moved += q; v.x = e.clientX; v.y = e.clientY;
-      if (["Q", "E", "R"].includes(v.k)) { const b = document.getElementById("cancel")!.getBoundingClientRect(), over = e.clientX > b.left - 14 && e.clientX < b.right + 14 && e.clientY > b.top - 14 && e.clientY < b.bottom + 14; this.aim = over ? "取消" : v.k; document.getElementById("cancel")!.classList.toggle("over", over); }
     });
     const end = (e: PointerEvent) => {
       const v = f.get(e.pointerId); if (!v) return; f.delete(e.pointerId);

@@ -22,8 +22,8 @@ const roster: [
 ][] = [
   [
     "突擊",
-    200,
-    7.3,
+    230,
+    7.5,
     "弑王徽記",
     "騎士長劍",
     45,
@@ -145,10 +145,10 @@ const roster: [
 export type Beat = { gap: number; wind: number; damage: number; block: boolean };
 const beat = (gap: number, wind: number, damage: number, block = true): Beat => ({ gap, wind, damage, block });
 export const gait = [
-  { chain: [beat(0.36, 0.13, 22), beat(0.36, 0.13, 22), beat(0.62, 0.24, 40)], range: 3.5, speed: 0, r: 0, recoil: 0.35, sound: "blade" },
+  { chain: [beat(0.36, 0.13, 25), beat(0.36, 0.13, 25), beat(0.6, 0.22, 44)], range: 3.5, speed: 0, r: 0, recoil: 0.35, sound: "blade" },
   { chain: [beat(0.62, 0.22, 34), beat(0.62, 0.22, 34), beat(0.95, 0.36, 62, false)], range: 4, speed: 0, r: 0, recoil: 0.6, sound: "mace" },
-  { chain: [beat(1.05, 0.03, 60)], range: 75, speed: 88, r: 0.14, recoil: 1, sound: "crossbow" },
-  { chain: [beat(1, 0.16, 38)], range: 42, speed: 34, r: 0.32, recoil: 0.8, sound: "boulder" },
+  { chain: [beat(1.15, 0.03, 52)], range: 75, speed: 88, r: 0.14, recoil: 1, sound: "crossbow" },
+  { chain: [beat(0.95, 0.14, 44)], range: 48, speed: 46, r: 0.36, recoil: 0.8, sound: "boulder" },
   { chain: [beat(0.46, 0.05, 21), beat(0.46, 0.05, 21), beat(0.62, 0.12, 34)], range: 32, speed: 40, r: 0.42, recoil: 0.4, sound: "bell" },
   { chain: [beat(0.27, 0.03, 13)], range: 38, speed: 56, r: 0.24, recoil: 0.22, sound: "halo" },
 ];

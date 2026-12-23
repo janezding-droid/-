@@ -96,7 +96,7 @@ export class Ribbon {
 type Slot = { list: T.Object3D[]; used: number };
 /** 逐幀取用的物件池：每種視覺各自一池，未取用者自動隱藏 */
 export class Stage {
-  slots = new Map<string, Slot>(); time = 0;
+  slots = new Map<string, Slot>(); time = 0; gain = 1;
   constructor(public scene: T.Scene) {}
   begin(dt: number) { this.time += dt; for (const s of this.slots.values()) s.used = 0; }
   end() { for (const s of this.slots.values()) for (let i = s.used; i < s.list.length; i++) s.list[i].visible = false; }
@@ -115,6 +115,6 @@ export class Stage {
   }
   glow(kind: "ball" | "beam" | "ring", p: T.Vector3Like, sx: number, sy: number, sz: number, color: string, power = 2, a = 1) {
     const m = this.use("glow" + kind, () => { const g = kind === "ball" ? new T.IcosahedronGeometry(1, 2) : kind === "beam" ? new T.CylinderGeometry(1, 1, 1, 8, 1, true).rotateX(Math.PI / 2) : new T.TorusGeometry(1, 0.026, 8, 56); const o = new T.Mesh(g, new T.MeshBasicMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); o.renderOrder = 3; return o; });
-    m.position.set(p.x, p.y, p.z); m.rotation.set(0, 0, 0); m.scale.set(sx, sy, sz); (m.material as T.MeshBasicMaterial).color.set(color).multiplyScalar(power); (m.material as T.MeshBasicMaterial).opacity = a; return m;
+    m.position.set(p.x, p.y, p.z); m.rotation.set(0, 0, 0); m.scale.set(sx, sy, sz); (m.material as T.MeshBasicMaterial).color.set(color).multiplyScalar(1 + (power - 1) * this.gain); (m.material as T.MeshBasicMaterial).opacity = a; return m;
   }
 }
