@@ -16,7 +16,12 @@ button:hover { background: #ffffff26; } button:active { transform: translateY(1p
 .foe { color: var(--foe); }
 /* 載入與大廳 */
 #boot { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--ink); transition: opacity .4s; }
-#boot b { font-size: clamp(34px, 6vw, 68px); font-weight: 900; } #boot progress { width: min(420px, 60vw); height: 4px; accent-color: var(--gold); } #boot small { opacity: .7; }
+#boot b { font-size: clamp(34px, 6vw, 68px); font-weight: 900; } #boot progress { width: min(420px, 60vw); height: 6px; accent-color: var(--gold); } #boot small { opacity: .8; min-height: 2.6em; max-width: min(520px, 86vw); text-align: center; line-height: 1.4; }
+#boot .meter { display: flex; align-items: center; gap: 12px; } #pct { min-width: 3.2em; font-weight: 800; font-variant-numeric: tabular-nums; } #goal { opacity: .85; } #boot .row { display: flex; gap: 10px; min-height: 44px; }
+#steps { list-style: none; margin: 0; padding: 0; width: min(480px, 84vw); display: grid; gap: 6px; font-size: 14px; } #steps li { display: grid; grid-template-columns: 18px 5.2em 1fr; gap: 8px; align-items: center; opacity: .45; } #steps span { text-align: right; font-variant-numeric: tabular-nums; }
+#steps i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; } #steps .now { opacity: 1; } #steps .now i { border-top-color: transparent; animation: spin .8s linear infinite; } #steps .ok { opacity: .8; } #steps .ok i { background: #47fac5; border-color: #47fac5; } #steps .bad { opacity: 1; color: #ff6b7d; } @keyframes spin { to { transform: rotate(1turn); } }
+@media (max-height: 430px) { #boot { gap: 7px; } #boot b { font-size: 26px; } #steps { gap: 3px; font-size: 13px; } #boot small { min-height: 1.4em; } #steps b { font-size: 13px; } }
+#steps b { font-size: inherit; font-weight: 700; }
 #lobby { overflow: hidden auto; touch-action: pan-y; background: linear-gradient(90deg, #11151cf0 0, #11151cc4 34%, transparent 62%); }
 #lobby section { min-height: 100%; width: min(560px, 54vw); display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: calc(20px + var(--st)) 0 calc(20px + var(--sb)) calc(5vw + var(--sl)); }
 h1 { font-size: clamp(34px, 5.4vw, 76px); font-weight: 900; line-height: 1.05; margin: 0; text-wrap: balance; }
@@ -105,3 +110,6 @@ dialog h3 { margin: 16px 0 6px; font-size: 16px; } dialog output { margin-left: 
 .core.touch [data-k="F"] { --x: 4.1; --y: .55; width: calc(var(--u) * 1.25) !important; height: calc(var(--u) * 1.25) !important; }
 @media (max-height: 480px) { #heroes button { padding: 3px 1px; font-size: 12px; gap: 0; } #heroes svg { font-size: 19px; } #heroes small { display: none; } .pips b { width: 19px; height: 19px; } .pips svg { font-size: 13px; } #draft.shop { bottom: 5%; width: 94vw; } #draft.shop button { min-height: 0; padding: 7px 5px; font-size: 12px; } #draft.shop button span { font-size: 11px; } #draft.shop svg { font-size: 24px; } }
 #draft:not([hidden])~#health{opacity:0}
+
+#fetching { min-height: 1.4em; font-size: 14px; opacity: .85; } #fetching:empty { display: none; }
+#boot button { position: relative; z-index: 1; pointer-events: auto; }

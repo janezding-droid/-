@@ -1,5 +1,5 @@
 import type { Game } from "../core/game";
-import { gates, holds, siteOf, sites, V } from "../config/maps";
+import { gates, holds, siteOf, sites, tact, V } from "../config/maps";
 import { angle, dist, dist3, P } from "../core/model";
 import { trail, travel } from "./path";
 /** 核心死鬥的團隊決策：進攻集結後齊攻，防守分區架槍、依情報回防，安裝後攻守互換。 */
@@ -13,9 +13,6 @@ export function memo(g: Game) {
 }
 /** 隊友回報敵蹤 */
 export const report = (g: Game, team: number, q: P) => { memo(g).seen[team].set(q.id, { v: { x: q.x, y: q.y, z: q.z }, t: g.tick }); };
-const stage = [[{ x: 29.4, y: 0, z: 6.4 }, { x: 25.6, y: 0, z: 8 }, { x: 30.6, y: 0, z: 4.6 }, { x: 0.5, y: 0, z: 4 }, { x: -2, y: 0, z: 1.5 }], [{ x: -21, y: 0, z: 6 }, { x: -26, y: 0, z: 7.4 }, { x: -23, y: 0, z: 4.4 }, { x: -0.5, y: 0, z: 4 }, { x: 2, y: 0, z: 2.6 }]];
-const plantAt = [[{ x: 25.8, y: 0, z: -10.4 }, { x: 21, y: 0, z: -13 }, { x: 28.6, y: 0, z: -9 }], [{ x: -25, y: 0, z: -9 }, { x: -21, y: 0, z: -11.6 }, { x: -28.4, y: 0, z: -9.6 }]];
-const smoke = [[{ x: 19.4, y: 0, z: -18.4 }, { x: 31, y: 0, z: -17 }, { x: 15.4, y: 0, z: -10.4 }], [{ x: -19.6, y: 0, z: -17.4 }, { x: -31, y: 0, z: -17 }, { x: -14.6, y: 0, z: -7.4 }]];
 /** 備戰：先在原地採買，再各自慢步走到閘門後方幾公尺的位置站定，不推擠空氣牆。 */
 export function muster(g: Game, p: P): Order {
   const m = memo(g), o = tactics(g, p, undefined), k = Math.floor(p.id / 2), wait = g.r.prep > 8 ? 1.2 + ((k * 7 + g.leg * 3) % 5) * 1.1 : 0; let v = m.post.get(p.id);
@@ -28,7 +25,7 @@ export function muster(g: Game, p: P): Order {
   return { goal: v, plan: "備戰", face: o.face ?? o.goal, stop: 0.6, hold: dist(p, v) < 0.8 || g.r.prep - g.time < wait, pace: 0.62 };
 }
 export function tactics(g: Game, p: P, foe: P | undefined): Order {
-  const c = g.core, m = memo(g), atk = p.team === g.attack, mates = g.ps.filter((q) => q.team === p.team), alive = mates.filter((q) => !q.dead), i = mates.indexOf(p), intel = [...m.seen[p.team].entries()].filter(([id, e]) => !g.ps[id].dead && g.tick - e.t < 420).map(([, e]) => e.v);
+  const { stage, plant: plantAt, smoke } = tact, c = g.core, m = memo(g), atk = p.team === g.attack, mates = g.ps.filter((q) => q.team === p.team), alive = mates.filter((q) => !q.dead), i = mates.indexOf(p), intel = [...m.seen[p.team].entries()].filter(([id, e]) => !g.ps[id].dead && g.tick - e.t < 420).map(([, e]) => e.v);
   const spot = (tag: string, salt = 0) => { const l = holds.filter((h) => h.tag === tag), taken = alive.filter((q) => q !== p).map((q) => m.spot.get(q.id)); let k = m.spot.get(p.id); if (k === undefined || holds[k].tag !== tag) { const free = l.filter((h) => !taken.includes(holds.indexOf(h))), h = free[(i * 5 + g.leg * 3 + salt) % free.length] ?? l[0]; k = holds.indexOf(h); m.spot.set(p.id, k); } return holds[k]; };
   const hold = (h: (typeof holds)[number], plan: string): Order => ({ goal: h, plan, face: { x: h.lx, y: h.y, z: h.lz }, hold: dist(p, h) < 1.2, stop: 0.5 });
   if (atk) {
@@ -46,7 +43,10 @@ export function tactics(g: Game, p: P, foe: P | undefined): Order {
     return { ...hold(spot(tag), "推進"), toss };
   }
   if (c.st === "live") {
-    const near = alive.reduce((a, q) => (travel(q, c) < travel(a, c) ? q : a)), close = alive.filter((q) => travel(q, c) < 17).length, push = close >= alive.length || c.t < 21, busy = alive.find((q) => q.bar > 0);
+    const near = alive.reduce((a, q) => (travel(q, c) < travel(a, c) ? q : a)), close = alive.filter((q) => travel(q, c) < 17).length, far = Math.max(...alive.map((q) => travel(q, c))), push = close >= alive.length || c.t < Math.max(21, far / 6 + g.r.defuse + 7), busy = alive.find((q) => q.bar > 0);
+    // 來不及拆除，或少兩人以上且沒有真人隊友要回防：放棄拆除，帶著裝備撤到爆炸範圍外
+    const late = travel(near, c) / 7 + (g.r.defuse - (c.half || 0)) > c.t - 0.3 && !busy, foes = g.ps.filter((q) => q.team !== p.team && !q.dead).length;
+    if (late || (!busy && foes - alive.length >= 3 - (alive.length === 1 && p.id % 4 < 2 ? 1 : 0) && alive.every((q) => q.bot) && !intel.some((v) => dist(v, p) < 9))) { const h = spot("AB"[1 - c.site]); return { ...hold(h, "保留裝備") }; }
     if (!push) { const h = spot("AB"[c.site]); return dist(p, h) < 14 && travel(p, c) < 17 ? { goal: p, plan: "集結回防", face: c, hold: true } : { goal: c, plan: "回防" }; }
     if ((near === p && !busy) || busy === p) return { goal: c, plan: "拆除", stop: 0.9, use: dist3(p, c) < 1.6 && (!foe || p.bar > 4.2 || c.t < g.r.defuse + 1.5), face: intel[0] };
     const chase = intel.sort((a, b) => dist(a, p) - dist(b, p))[0]; return chase && dist(chase, c) < 24 ? { goal: chase, plan: "清點" } : { goal: dist(p, c) > 6 ? c : p, plan: "掩護拆除", face: intel[0] ?? c, hold: dist(p, c) <= 6 };

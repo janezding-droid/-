@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { caches, exits, meds, ramps, solids, spawns } from "../config/maps";
 import { blocked, clear, floorAt, ray } from "../core/world";
 import { field, locate, nodes } from "../ai/path";
@@ -10,7 +11,7 @@ import { aimPoint } from "../core/skills";
 const at = (x: number, y: number, z: number, a = 0) => Object.assign(player(0, a, 0), { x, y, z });
 const run = (p: ReturnType<typeof at>, i: Partial<Input>, n: number) => { for (let j = 0; j < n; j++) move(p, { ...empty(p.yaw), ...i }, [], rules, 1 / 60); return p; };
 test("碰撞資料與 GLB 內 COL_ 節點一致", () => {
-  const b = readFileSync("public/assets/models/maps/urban_arena.glb"), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+  const b = gunzipSync(readFileSync("public/assets/models/maps/urban_arena.bin")), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
   const n = j.nodes.filter((n: { name?: string }) => n.name?.startsWith("COL_"));
   expect(n.length).toBe(solids.length + ramps.length);
   for (const e of n) {

@@ -12,6 +12,7 @@ import { agents, areaOf, gait, melee, throwRange } from "../config/agents";
 import { trail } from "../ai/path";
 import { objective } from "../ui/signals";
 import { Actor, AssetManager, Hands, damp, ghost } from "./assets";
+import { within } from "./depot";
 import { current, MapName } from "../config/maps";
 import { Kinematics } from "./kinematics";
 import { Feedback } from "./feedback";
@@ -43,11 +44,24 @@ export class View {
     const rimL = new T.DirectionalLight(0x7fc4ff, 0.5); rimL.position.set(4, 3, -6); this.scene.add(rimL);
     this.hand.add(this.vmSun, this.vmSun.target, this.vmSky, this.ribbon.mesh); this.scene.add(this.dust.mesh);
     for (let i = 0; i < (touch ? 1 : 3); i++) { const l = new T.PointLight(0xffffff, 0, 16, 1.8); this.scene.add(l); this.lamps.push({ l, t: 0, d: 1, p: 0 }); }
-    this.manager.loadProps(); this.field("arena");
+    
     this.resize(); addEventListener("resize", () => this.resize()); visualViewport?.addEventListener("resize", () => this.resize());
   }
-  /** 切換場地模型，未載入者即時載入 */
-  field(n: MapName) { this.shown = n; for (const [k, o] of this.manager.maps) o.visible = k === n; this.renderer.shadowMap.needsUpdate = true; return this.manager.map(n, this.scene, () => { for (const [k, o] of this.manager.maps) o.visible = k === this.shown; this.renderer.shadowMap.needsUpdate = true; }); }
+  /** 切換場地模型。尚未載入時先保留目前場地，載好後才替換，畫面不會變空 */
+  field(n: MapName, rank = 1) { this.shown = n; this.swap(); return this.manager.map(n, this.scene, () => this.swap(), rank); }
+  /** 只下載與建立，不改變目前顯示的場地 */
+  stock(n: MapName, rank: number) { return this.manager.map(n, this.scene, () => this.swap(), rank); }
+  private swap() { const m = this.manager.maps; if (m.has(this.shown)) this.seen = this.shown; for (const [k, o] of m) o.visible = k === this.seen; this.renderer.shadowMap.needsUpdate = true; }
+  seen: MapName | "" = "";
+  /** 進場前把本場所有角色、場地與貼圖送進顯示卡並編譯著色器，避免開打後才逐一出現或卡頓 */
+  async stagePrep(list: { id: number; a: number }[], own: number, tell: (s: string, u: number) => void) {
+    for (const [k, a] of this.actors) if (!list.some((p) => p.id * 20 + p.a === k)) { this.scene.remove(a.root); this.actors.delete(k); }
+    for (const p of list) { const k = p.id * 20 + p.a; if (!this.actors.has(k)) { const a = this.manager.actor(p.a); this.scene.add(a.root); this.actors.set(k, a); } }
+    this.pre(own); await new Promise((r) => setTimeout(r, 0));
+    const tex = new Set<T.Texture>(); for (const s of [this.scene, this.hand, ...[...this.pool.values()].map((h) => h.root)]) s.traverse((o) => { if (o instanceof T.Mesh) for (const m of [o.material].flat() as unknown as Record<string, unknown>[]) for (const v of Object.values(m)) if (v instanceof T.Texture && v.image) tex.add(v); });
+    let n = 0; for (const t of tex) { tell(`上傳貼圖 ${++n}／${tex.size}`, (n / tex.size) * 0.5); try { this.renderer.initTexture(t); } catch {} if (n % 3 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    tell("編譯著色器", 0.6); for (const a of this.actors.values()) a.root.visible = true; await this.warm([own]); tell("準備完成", 1);
+  }
   /** 以 visualViewport 為準：行動瀏覽器工具列伸縮時畫布與觸控區保持一致 */
   resize() {
     const w = Math.round(visualViewport?.width ?? innerWidth), h = Math.round(visualViewport?.height ?? innerHeight), q = quality();
@@ -73,7 +87,7 @@ export class View {
   async warm(list: number[] = []) {
     const S = this.stage, v = { x: 0, y: -40, z: 0 }; S.begin(0); S.field("aim", v, 1, "#fff"); for (const k of ["dome", "pipe", "ball"] as const) S.shell(k, 0, v, 1, 1, "#fff"); for (const k of ["ball", "beam", "ring"] as const) S.glow(k, v, 1, 1, 1, "#fff");
     for (const n of this.manager.props.keys()) this.skills.prop(n, "#fff").position.set(0, -40, 0); for (const i of list) this.pre(i); await new Promise((r) => setTimeout(r, 30)); const a = [...this.pool.values()]; for (const h of a) this.hand.add(h.root); S.use("smoke", () => new T.Mesh(new T.IcosahedronGeometry(1, 5), smokeMaterial())).position.set(0, -40, 0); S.use("gate", () => { const m = new T.Mesh(new T.PlaneGeometry(1, 1), gateMaterial()); m.renderOrder = 2; return m; }).position.set(0, -40, 0);
-    await this.renderer.compileAsync(this.scene, this.cam).catch(() => {}); await this.renderer.compileAsync(this.hand, this.eyeCam).catch(() => {}); for (const h of a) h.root.removeFromParent(); this.handsOf = -1; S.begin(0); S.end();
+    for (const [s, c] of [[this.scene, this.cam], [this.hand, this.eyeCam]] as const) await within(this.renderer.compileAsync(s, c), 15000, "編譯逾時").catch(console.warn); for (const h of a) h.root.removeFromParent(); this.handsOf = -1; S.begin(0); S.end();
   }
   snap(g: Game) { for (const p of g.ps) { const v = this.prev.get(p.id); if (v) v.set(p.x, p.y, p.z); else this.prev.set(p.id, new T.Vector3(p.x, p.y, p.z)); } }
   light(v: T.Vector3Like, c: string, power: number, d: number) { const s = this.lamps.reduce((a, b) => (a.t < b.t ? a : b)); s.l.position.set(v.x, v.y, v.z); s.l.color.set(c); s.p = power; s.t = s.d = d; }
@@ -87,7 +101,7 @@ export class View {
   }
   meId = 0; shown: MapName = "arena"; clean = false;
   draw(g: Game, id: number, ctl: Control, dt: number, lobby = false, alpha = 1) {
-    if (current !== this.shown) void this.field(current);
+    if (current !== this.shown) void this.field(current).catch(() => {});
     this.frame++; this.time += dt; this.meId = id;
     const me = g.ps[id], fb = this.fb, S = this.stage, still = fb.stop > 0 ? 0.04 : 1, adt = dt * still;
     const own = me.dead ? undefined : me, spec = me.dead ? g.ps.find((a) => a.team === me.team && !a.dead && a !== me) : undefined; this.lastDead = me.dead ? this.lastDead + dt : 0;

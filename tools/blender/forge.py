@@ -1,11 +1,13 @@
-"""煉核坊：封閉式核心死鬥場地。牆面沿可走區邊界生成，東側 A 區鋼構、西側 B 區磚造燈市、中路金石。執行：python tools/blender/forge.py"""
+"""封閉式核心死鬥場地。牆面沿可走區邊界生成，A、B 區與中路各有主題色。執行：python tools/blender/forge.py [forge|citadel]"""
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from city import *
-import forge_layout as F
+import importlib, core_layout
+NAME = next((a for a in sys.argv[1:] if a in ("forge", "citadel")), "forge"); F = importlib.import_module(NAME + "_layout"); BIG = NAME == "citadel"
 TOP = 5.4
-zone = lambda x, z: "hall" if abs(x) < 4.6 or abs(z) > 28.5 else "east" if x > 0 else "west"
+zone = lambda x, z: "hall" if abs(x) < 4.6 or abs(z) > F.H - 11.5 else "east" if x > 0 else "west"
 PAL = dict(west=("#a3705e", "#54424a", WEST, "#83736d"), east=("#8fa6ae", "#46586a", EAST, "#6d7b83"), hall=("#b3a489", "#5e5648", GOLD, "#8a8274"))
+if BIG: PAL = dict(west=("#a9bba9", "#64786f", WEST, "#8a8f86"), east=("#ddd6c6", "#57909b", EAST, "#979f9b"), hall=("#e6decf", "#a85a4e", GOLD, "#ada495"))
 W, H = F.W, F.H; g = [[any(a <= x + .5 <= b and c <= z + .5 <= d for a, b, c, d, _ in F.OPEN) for x in range(-W, W)] for z in range(-H, H)]
 op = lambda x, z: -W <= x < W and -H <= z < H and g[z + H][x + W]
 roofed = lambda x, z: any(a - .1 <= x <= b + .1 and c - .1 <= z <= d + .1 for a, b, c, d in F.ROOF)
@@ -25,7 +27,7 @@ for side, dx, dz in (("z1", 0, 1), ("z0", 0, -1), ("x1", 1, 0), ("x0", -1, 0)): 
 q = 0
 for side, i, a0, a1 in runs:
     A = (side, i, i + 1, i, i + 1); m = (a0 + a1) / 2; px, pz = (m, i + .5) if side[0] == "z" else (i + .5, m); t = zone(px, pz); wc, tc, gl, _ = PAL[t]; L_ = a1 - a0
-    face(*A, a0 + .12, a1 - .12, 0, TOP, -.1, .3, col(wc), WA, .02, step=1.3); face(*A, a0, a1, 0, .45, 0, .3, col(tc), WA, .05); face(*A, a0, a1, TOP - .4, TOP, 0, .5, col(tc), WA, .05); face(*A, a0 + .03, a1 - .03, 2.96, 3.16, -.02, .2, col(tc), WA, .03)
+    face(*A, a0 + .12, a1 - .12, 0, TOP, -.1, .3, col(wc), WA, .02, step=2.6 if BIG else 1.3); face(*A, a0, a1, 0, .45, 0, .3, col(tc), WA, .05); face(*A, a0, a1, TOP - .4, TOP, 0, .5, col(tc), WA, .05); face(*A, a0 + .03, a1 - .03, 2.96, 3.16, -.02, .2, col(tc), WA, .03)
     n = max(1, round(L_ / 2.6)); w = L_ / n
     for k in range(n + 1): p = min(max(a0 + k * w, a0 + .18), a1 - .18); face(*A, p - .18, p + .18, .4, TOP - .35, 0, .3, col(tc if t != "hall" else "#c9bb9d"), WA, .05)
     if L_ > 2.2: face(*A, a0 + .4, a1 - .4, TOP - .66, TOP - .58, -.05, .06, (1, 1, 1), gl, .01)
@@ -41,9 +43,9 @@ for side, i, a0, a1 in runs:
         if not cov and rng.random() < .55: face(*A, c - h_, c + h_, 3.4, 4.6, -.06, .06, col(tc), WA, .03); face(*A, c - h_ + .1, c + h_ - .1, 3.5, 4.5, -.04, .05, col("#fff"), GL, .01)
         elif not cov and t == "west" and q % 3 == 0 and w > 2: sign(side, i, i + 1, i, i + 1, c, 3.45, 1.9, .95, [7, 8, 12, 13][q % 4], .0)
 # ── 區域標示：各入口上方的 A／B 大字與地面箭頭
-for side, i, a, y, k in (("z0", 9, 28, 3.3, 10), ("z1", -4, 21, 3.3, 10), ("z0", 14, 6, 3.2, 10), ("x0", 13, 0, 0, 0), ("z0", 9, -21, 3.3, 11), ("z1", 0, -28, 3.3, 11), ("x1", -35, -9, 3.3, 11), ("x0", 34, -9, 3.3, 10), ("z1", -21, 15, 3.3, 10), ("z1", -20, -25, 3.3, 11)):
+for side, i, a, y, k in F.SIGNS:
     if y: sign(side, i, i + 1, i, i + 1, a, y, 2.9, 1.45, k, .02)
-for x, z, a, c in ((12, 26, 0, "#3d9cba"), (-12, 26, math.pi, "#c8573e"), (26, 19, -math.pi / 2, "#3d9cba"), (-27.5, 19, -math.pi / 2, "#c8573e"), (0, 17, -math.pi / 2, "#cf9d3c"), (-10, 14, math.pi, "#c8573e"), (10, 16, 0, "#3d9cba"), (14, -25.5, 0, "#3d9cba"), (-14, -25.5, math.pi, "#c8573e")): arrow(x, z, a, c)
+for x, z, a, c in F.ARROWS: arrow(x, z, a, c)
 for (x0, x1, z0, z1), c in zip(F.SITES, ("#3d9cba", "#c8573e")):
     for (a, b_, d, e) in ((x0, x1, z0, z0 + .16), (x0, x1, z1 - .16, z1), (x0, x0 + .16, z0, z1), (x1 - .16, x1, z0, z1)): quad((a, .012, d), (b_ - a, 0, 0), (0, 0, e - d), 1, 1, srgb(c), PAINT, flip=True)
     X, Z = (x0 + x1) / 2, (z0 + z1) / 2; ring(X, .012, Z, 2.5, 2.62, srgb(c), PAINT); ring(X, .012, Z, 1.6, 2., srgb(c), PAINT)
@@ -61,9 +63,9 @@ for x0, x1, z0, z1 in F.ROOF:
 for x0, x1, z0, z1, h, st in F.COVER:
     gl = PAL[zone((x0 + x1) / 2, (z0 + z1) / 2)][2]
     if st == "crate":
-        crate(x0, x1, z0, z1, 0, min(h, 1.25), gl, ["#b4c2d0", "#cbb48e", "#a3c4be"][int(abs(x0 * 3)) % 3])
+        crate(x0, x1, z0, z1, -.07, min(h, 1.25), gl, ["#b4c2d0", "#cbb48e", "#a3c4be"][int(abs(x0 * 3)) % 3])
         if h > 1.3: crate(x0, x1, z0, z1, 1.25, h, gl, "#a5b3c2")
-    elif st == "barrier": box(x0 + .05, x1 - .05, 0, h - .1, z0 + .05, z1 - .05, col("#8d8474"), WA, .08); box(x0, x1, h - .2, h, z0, z1, col("#4b5058"), ME, .05); box(x0 + .02, x1 - .02, .55, .62, z0 + .02, z1 - .02, (1, 1, 1), gl, .01)
+    elif st == "barrier": box(x0 + .05, x1 - .05, -.1, h - .1, z0 + .05, z1 - .05, col("#8d8474"), WA, .08); box(x0, x1, h - .2, h, z0, z1, col("#4b5058"), ME, .05); box(x0 + .02, x1 - .02, .55, .62, z0 + .02, z1 - .02, (1, 1, 1), gl, .01)
     else:
         c = "#4c8c98" if x0 > 0 else "#b0603c"; box(x0 + .08, x1 - .08, .12, h - .06, z0 + .08, z1 - .08, col(c), CO, .02)
         for a in (x0, x1 - .16):
@@ -82,7 +84,7 @@ for x0, x1, z0, z1, y0, y1, d in F.RAMP:
         if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), out) < 0: p.reverse()
         M.add([tuple(v) for v in p], [[0, 1, 2]], [[(v[0] / 4 + v[2] / 4, v[1] / 4) for v in p]], col("#6d7f88" if x0 > 0 else "#7d645b"), WA)
 # ── 牆後樓房：退縮量體、窗與屋頂設備，讓露天區望出去仍是城市
-for x0, x1, z0, z1 in F.walls():
+for x0, x1, z0, z1 in core_layout.walls(F):
     if x1 - x0 < 4 or z1 - z0 < 4: continue
     nx, nz = max(1, round((x1 - x0) / 9)), max(1, round((z1 - z0) / 9))
     for a in range(nx):
@@ -95,15 +97,15 @@ for x0, x1, z0, z1 in F.walls():
                 for k in range(m): c = u0 + (k + .5) * (u1 - u0) / m; face(s, X0, X1, Z0, Z1, c - .45, c + .45, TOP + .45, min(h - .75, TOP + 1.75), .02, .05, col("#fff"), GL, .01)
             box((X0 + X1) / 2 - .6, (X0 + X1) / 2 + .6, h, h + 1, (Z0 + Z1) / 2 - .5, (Z0 + Z1) / 2 + .5, col("#8b9098"), ME, .05)
 quad((-W, TOP - .12, -H), (2 * W, 0, 0), (0, 0, 2 * H), 1, 1, col("#4b4f58"), FL, flip=True) if False else None
-for x0, x1, z0, z1 in F.walls(): quad((x0, TOP - .02, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), max(1, round((x1 - x0) / 4)), max(1, round((z1 - z0) / 4)), col("#5d6068"), FL, flip=True)
+for x0, x1, z0, z1 in core_layout.walls(F): quad((x0, TOP - .02, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), max(1, round((x1 - x0) / 4)), max(1, round((z1 - z0) / 4)), col("#5d6068"), FL, flip=True)
 # ── B 區燈籠與遮棚、中路吊旗、A 區管線
-for xa, za, xb, zb, y in ((-34, -8, -13, -10, 5), (-32, 4, -18, 8.6, 4.9), (-34, -14, -13, -16.5, 5), (-31, 24, -13, 28.6, 5)):
+for xa, za, xb, zb, y in F.LINES:
     P = [(xa + (xb - xa) * t, y - .9 * 4 * t * (1 - t) * .5, za + (zb - za) * t) for t in np.linspace(0, 1, 13)]; tube(P, .018, col("#2a2528"), PAINT, 5); [lantern(P[k][0], P[k][1] - .34, P[k][2]) for k in (2, 4, 6, 8, 10)]
-awning(-33.9, -30.4, -1.05, -1., "#b5533f", "#d8c7a8"); awning(-17.4, -13.6, -1.05, -1., "#4f7a78", "#d8c7a8")
-for z in (-10.5, 5.2, 12.6): box(-4, 4, 4.7, 4.95, z - .15, z + .15, col("#5e5648"), ME, .04); [quad((x, 4.7, z), (1.1, 0, 0), (0, -1.15, 0), 1, 1, col("#a8873f"), CLOTH) for x in (-2.7, 1.6)]
-for z in (-7.5, -15.5): tube([(13, 4.75, z), (34, 4.75, z)], .16, col("#5f727c"), PAINT, 10); [box(x - .22, x + .22, 4.5, 5, z - .22, z + .22, col("#46586a"), ME, .04) for x in (16, 22, 28, 33)]
-skyline(54); shade()
-ob = M.build("FORGE_VISUAL", mats); d = F.data()
+[awning(*a) for a in F.AWNING]
+for z, hw in F.FLAGS: box(-hw, hw, 4.7, 4.95, z - .15, z + .15, col("#5e5648"), ME, .04); [quad((x, 4.7, z), (1.1, 0, 0), (0, -1.15, 0), 1, 1, col("#8f3a32" if BIG else "#a8873f"), CLOTH) for x in (-2.7, 1.6)]
+for z, pa, pb in F.PIPES: tube([(pa, 4.75, z), (pb, 4.75, z)], .16, col("#5f727c"), PAINT, 10); [box(x - .22, x + .22, 4.5, 5, z - .22, z + .22, col("#46586a"), ME, .04) for x in np.linspace(pa + 3, pb - 1, 4)]
+skyline(F.H + 14); shade()
+ob = M.build(NAME.upper() + "_VISUAL", mats); d = core_layout.data(F)
 for i, b_ in enumerate(d["solids"]): empty(f"COL_SOLID_{b_['k']}_{i:03}", b_["x"], (b_["b"] + b_["t"]) / 2, b_["z"], (b_["w"], (b_["t"] - b_["b"]) / 2, b_["h"]))
 for t, l in enumerate(d["spawns"]): [empty(f"SPAWN_{t}_{i}", v["x"], v["y"], v["z"]) for i, v in enumerate(l)]
-export(os.path.join(RAW, "forge.glb"), export_image_format="AUTO", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_tangents=False)
+export(os.path.join(RAW, NAME + ".glb"), export_image_format="AUTO", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_tangents=False)

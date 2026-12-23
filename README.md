@@ -1,4 +1,4 @@
-# 特戰英灝 v3.1
+# 特戰英灝 v3.2
 
 瀏覽器第一人稱特務競技遊戲（原名英昊城奪寶）。十三名特務，兩種玩法：核心死鬥與寶物攻防。電腦用鍵鼠，手機與平板用橫向觸控。單機不需要帳號或外部服務。
 
@@ -22,7 +22,7 @@
 
 ## 核心死鬥
 
-封閉場地「英灝工坊」，A、B 兩個據點與中路。進攻方安裝核心後守到引爆，防守方須拆除。每人每局一條命。
+A、B 兩個據點與中路。三對三以下在「英灝工坊」（76 × 80 公尺），四對四以上在「英灝要塞」（100 × 100 公尺，每區三個入口）。進攻方安裝核心後守到引爆，防守方須拆除。每人每局一條命。
 
 - 四勝制：每三局換邊，先贏四局。六勝制：每五局換邊，先贏六局。
 - 安裝 4 秒，拆除 6 秒，過半會保留進度。引信 38 秒。
@@ -52,7 +52,7 @@ npm run build
 | src/ai | path.ts 三維導航，brain.ts 決策 |
 | src/core/core.ts | 核心死鬥的安裝、拆除、勝負與經濟 |
 | src/ai/tactics.ts | 核心死鬥的隊伍戰術：分路、守點、回防、拆除 |
-| src/config | maps.ts 切換場地（arena 英灝城、forge 英灝工坊），core.ts 核心死鬥數值，agents.ts 特務與普攻節奏，rules.ts 規則，shop.ts 九種改裝，arena.json 與 forge.json 由腳本產生，請勿手改 |
+| src/config | maps.ts 切換場地（arena 英灝城、forge 英灝工坊、citadel 英灝要塞），core.ts 核心死鬥數值，agents.ts 特務與普攻節奏，rules.ts 規則，shop.ts 九種改裝，arena.json 與 forge.json 由腳本產生，請勿手改 |
 | src/career | 能力值、積分、評分公式與關卡 |
 | src/net/cloud.ts | 排名與英雄勝率。數值大改時把 SEASON 遞增即可重新累計 |
 | src/net/room.ts | 房主模擬、12 Hz 快照、輸入序號比對的本地預測 |
@@ -71,8 +71,14 @@ Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 d
 
 ## 英雄平衡
 
-`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。220 場核心死鬥的估計值介於 41% 至 60%（誤差約 ±8），回合進攻勝率約 55%。遊戲內「生涯 → 英雄勝率」顯示真人數據，滿 30 場且 95% 信賴區間偏離五成才標示偏強或偏弱。調整數值後請重跑。
+`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。工坊 3 對 3 與要塞 5 對 5 共 255 場：特務勝率 46% 至 54%；進攻勝率 54%／56%，核心引爆 11%／22%。
 
 ## 素材授權
 
 人體底模取自 MakeHuman／MPFB2 的 CC0 資產。其餘模型、貼圖、動畫與音效由本專案的腳本產生。
+
+## 素材載入
+
+`src/render/depot.ts` 負責下載：優先序、12 秒停頓偵測、最多重試 4 次、大小驗證、本機快取（依雜湊更新）。`src/ui/loading.ts` 顯示逐項進度，失敗時可重試或先進場。模型以 gzip 壓成 `.bin`，清單 `src/config/assets.json` 由 `tools/pack.mjs` 產生。所有素材就緒並編譯完成後才開始計時。
+
+新增核心死鬥場地：仿照 `tools/blender/citadel_layout.py` 寫配置，執行該檔、`forge.py <名稱>`、`tools/pack.mjs`，再用 `tools/audit.ts` 檢查視線、推擠與卡死。

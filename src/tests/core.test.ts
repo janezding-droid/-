@@ -1,10 +1,10 @@
 import { test, expect } from "vitest";
 import { Game } from "../core/game";
 import { rules } from "../config/rules";
-import { coreRules, economy, formats, ORB } from "../config/core";
-import { gates, ramps, sites, solids, spawns, useMap } from "../config/maps";
+import { coreRules, coreSetup, economy, formats, ORB } from "../config/core";
+import { gates, holds, ramps, siteOf, sites, solids, spawns, tact, useMap } from "../config/maps";
 import { blocked, sight } from "../core/world";
-import { locate, nodes } from "../ai/path";
+import { locate, nodes, travel } from "../ai/path";
 import { move } from "../core/move";
 import { hit } from "../core/hit";
 import { buy } from "../core/core";
@@ -67,14 +67,26 @@ test("衛亭滿級武器爆頭不能秒殺任何滿血特務", () => {
     hit(g, p, q, gait[2].chain[0].damage, true, "basic", true); expect(q.dead, a.name).toBeFalsy(); expect(q.hp, a.name).toBeGreaterThan(0);
   }
 });
-test("閘門關閉時的雙方備戰區在開門瞬間互相看不見", () => {
-  useMap("forge"); const inside = (v: { x: number; z: number }) => gates.some((e) => v.x > e.x0 - 0.45 && v.x < e.x1 + 0.45 && v.z > e.z0 - 0.45 && v.z < e.z1 + 0.45), K = (x: number, z: number) => `${x},${z}`, by = new Map(nodes.filter((v) => !inside(v)).map((v) => [K(v.x, v.z), v]));
+test.each(["forge", "citadel"] as const)("%s：閘門關閉時的雙方備戰區在開門瞬間互相看不見", (map) => {
+  useMap(map); const inside = (v: { x: number; z: number }) => gates.some((e) => v.x > e.x0 - 0.45 && v.x < e.x1 + 0.45 && v.z > e.z0 - 0.45 && v.z < e.z1 + 0.45), K = (x: number, z: number) => `${x},${z}`, by = new Map(nodes.filter((v) => !inside(v)).map((v) => [K(v.x, v.z), v]));
   const area = spawns.map((l) => { const out = new Set<string>(), q = l.map((s) => K(Math.round(s.x), Math.round(s.z))); while (q.length) { const k = q.pop()!; if (out.has(k) || !by.has(k)) continue; out.add(k); const v = by.get(k)!; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) q.push(K(v.x + a, v.z + b)); } return [...out].map((k) => by.get(k)!); });
   expect(area[0].length).toBeGreaterThan(300); expect(area[1].length).toBeGreaterThan(300); let c = 0; for (const a of area[0]) for (const b of area[1]) if (sight(a, b)) c++; expect(c).toBe(0);
-});
+}, 60000);
 test("備戰時機器人不推擠閘門", () => {
-  for (const seed of [3, 9]) { const g = new Game({ ...rules, ...coreRules, ...formats.core4, size: 5, bots: 10, seed }, [], 0); while (g.phase === "prep") { g.step(); for (const p of g.ps) expect(gates.some((e) => p.x > e.x0 - 0.7 && p.x < e.x1 + 0.7 && p.z > e.z0 - 0.7 && p.z < e.z1 + 0.7)).toBe(false); } }
+  for (const seed of [3, 9]) { const g = new Game({ ...rules, ...coreRules, ...formats.core4, ...coreSetup(seed > 5 ? 5 : 3), size: 5, bots: 10, seed }, [], 0); while (g.phase === "prep") { g.step(); for (const p of g.ps) expect(gates.some((e) => p.x > e.x0 - 0.7 && p.x < e.x1 + 0.7 && p.z > e.z0 - 0.7 && p.z < e.z1 + 0.7)).toBe(false); } }
 });
 test("陷入斜坡側面或牆角時會自動脫困", () => {
-  for (const m of ["arena", "forge"] as const) { useMap(m); for (const b of [...solids, ...ramps].filter((b) => b.t < 9 && b.t > 0.6)) for (const [x, z] of [[b.x + b.w + 0.3, b.z], [b.x - b.w - 0.3, b.z], [b.x, b.z + b.h + 0.3], [b.x, b.z - b.h - 0.3]]) { const g = duel(), p = g.ps[0]; useMap(m); Object.assign(p, { x, z, y: Math.max(b.b, 0), vx: 0, vz: 0, ground: true }); const n = nodes[locate(p)]; if (n && Math.abs(n.y - p.y) < 0.6 && Math.hypot(n.x - x, n.z - z) < 1.2 && blocked(x, p.y, z, [])) { move(p, empty(), [], g.r, 1 / 60); expect(blocked(p.x, p.y, p.z, []), `${m} ${b.k} ${x},${z}`).toBe(false); } } }
+  for (const m of ["arena", "forge", "citadel"] as const) { useMap(m); for (const b of [...solids, ...ramps].filter((b) => b.t < 9 && b.t > 0.6)) for (const [x, z] of [[b.x + b.w + 0.3, b.z], [b.x - b.w - 0.3, b.z], [b.x, b.z + b.h + 0.3], [b.x, b.z - b.h - 0.3]]) { const g = duel(), p = g.ps[0]; useMap(m); Object.assign(p, { x, z, y: Math.max(b.b, 0), vx: 0, vz: 0, ground: true }); const n = nodes[locate(p)]; if (n && Math.abs(n.y - p.y) < 0.6 && Math.hypot(n.x - x, n.z - z) < 1.2 && blocked(x, p.y, z, [])) { move(p, empty(), [], g.r, 1 / 60); expect(blocked(p.x, p.y, p.z, []), `${m} ${b.k} ${x},${z}`).toBe(false); } } }
 }, 30000);
+test("人數決定場地：三對三以下工坊，四對四以上要塞，且要塞較大", () => {
+  expect([1, 2, 3, 4, 5].map((n) => coreSetup(n).map)).toEqual(["forge", "forge", "forge", "citadel", "citadel"]);
+  useMap("forge"); const a = nodes.length; useMap("citadel"); expect(nodes.length).toBeGreaterThan(a * 1.5);
+});
+test.each(["forge", "citadel"] as const)("%s：所有守點、集結點與安裝點都走得到", (map) => {
+  useMap(map); const home = spawns[0][2]; for (const v of [...holds, ...tact.stage.flat(), ...tact.plant.flat()]) { expect(blocked(v.x, v.y, v.z, []), JSON.stringify(v)).toBe(false); expect(travel(home, v), JSON.stringify(v)).toBeLessThan(400); }
+  tact.plant.forEach((l, i) => l.forEach((v) => expect(siteOf(v)).toBe(i)));
+});
+test("來不及拆除時機器人會撤離爆炸範圍", () => {
+  const g = new Game({ ...rules, ...coreRules, ...formats.core4, ...coreSetup(5), size: 1, bots: 2, seed: 4 }, [], 0); start(g); const [a, d] = sides(g); a.bot = false; toSite(g, a.id); hold(g, a.id, g.r.plant + 0.1); expect(g.core.st).toBe("live"); g.core.t = 5; Object.assign(d, { x: g.core.x, y: 0, z: g.core.z - 12 }); Object.assign(a, { x: 0, y: 0, z: 45 });
+  hold(g, a.id, 5.2, false); expect(g.core.st).toBe("boom"); expect(d.dead).toBeFalsy();
+});

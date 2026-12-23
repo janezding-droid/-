@@ -1,6 +1,5 @@
-"""煉核坊（核心死鬥）場地配置：以「挖空」方式定義，未挖空處皆為牆體，因此場地必然封閉。
+"""英灝工坊（核心死鬥 1v1 至 3v3）場地配置：以「挖空」方式定義，未挖空處皆為牆體，因此場地必然封閉。
 執行 python tools/blender/forge_layout.py 會輸出 src/config/forge.json；forge.py 以同一份資料建立外觀。"""
-import json, os
 W, H = 38, 40
 OPEN = [  # x0, x1, z0, z1, 名稱
     (-12, 12, 29, 38, "atk"), (-31, 30, 23, 29, "lobby"),
@@ -35,28 +34,16 @@ HOLD = [  # 標籤, x, z, 注視點
     ("a", 28.6, 4.6, 24, -11), ("a", 32.4, -6, 24, -12), ("a", 15, -5, 23, -12), ("a", 25.8, -5.4, 20, -20), ("a", 9, -11, 22, -12), ("a", 31.8, -16.6, 22, -12),
     ("b", -21, 5, -23, -9), ("b", -14.6, -3, -23, -9), ("b", -32.4, -3.4, -24, -10), ("b", -25.4, -4.4, -20, -20), ("b", -8, -3, -22, -9), ("b", -32.4, -17, -23, -9),
 ]
-def walls():
-    """把未挖空的一公尺格合併成最少量的矩形"""
-    g = [[not any(a <= x + .5 <= b and c <= z + .5 <= d for a, b, c, d, _ in OPEN) for x in range(-W, W)] for z in range(-H, H)]; out = []
-    for j in range(2 * H):
-        for i in range(2 * W):
-            if not g[j][i]: continue
-            a = i
-            while a < 2 * W and g[j][a]: a += 1
-            b = j
-            while b < 2 * H and all(g[b][i:a]): b += 1
-            for q in range(j, b): g[q][i:a] = [False] * (a - i)
-            out.append((i - W, a - W, j - H, b - H))
-    return out
-def data():
-    q = lambda v: round(v, 3)
-    box = lambda x0, x1, z0, z1, b, t, k: dict(x=q((x0 + x1) / 2), z=q((z0 + z1) / 2), w=q((x1 - x0) / 2), h=q((z1 - z0) / 2), b=b, t=t, k=k)
-    s = [box(-W, W, -H, H, -1, 0, "ground")] + [box(*r, 0, 10, "block") for r in walls()] + [box(*r, 4.2, 10, "ceil") for r in ROOF] + [box(*c[:4], 0, c[4], c[5]) for c in COVER] + [box(*p[:4], p[4], p[5], "terrace") for p in PLAT]
-    d = {"+x": (1, 0), "-x": (-1, 0), "+z": (0, 1), "-z": (0, -1)}
-    r = [dict(box(*p[:4], p[4], p[5], "ramp"), dx=d[p[6]][0], dz=d[p[6]][1]) for p in RAMP]
-    for p in r: p.pop("k")
-    h = [dict(x=x, y=1.2 if any(a <= x <= b and c <= z <= e for a, b, c, e, _, _ in PLAT) else 0, z=z, tag=t, lx=lx, lz=lz) for t, x, z, lx, lz in HOLD]
-    return dict(solids=s, ramps=r, exits=[dict(x=(a + b) / 2, y=0, z=(c + e) / 2) for a, b, c, e in SITES] * 2, loot=[], meds=[], spawns=[[dict(x=x, y=0, z=z) for x, z in t] for t in SPAWN],
-        sites=[dict(x0=a, x1=b, z0=c, z1=e) for a, b, c, e in SITES], gates=[dict(x0=a, x1=b, z0=c, z1=e, side=t) for a, b, c, e, t in GATES], holds=h, limit=H + .5)
+TACT = dict(  # 機器人戰術點：各區集結、安裝、煙幕
+    stage=[[(29.4, 6.4), (25.6, 8), (30.6, 4.6), (.5, 4), (-2, 1.5)], [(-21, 6), (-26, 7.4), (-23, 4.4), (-.5, 4), (2, 2.6)]],
+    plant=[[(25.8, -10.4), (21, -13), (28.6, -9)], [(-25, -9), (-21, -11.6), (-28.4, -9.6)]],
+    smoke=[[(19.4, -18.4), (31, -17), (15.4, -10.4)], [(-19.6, -17.4), (-31, -17), (-14.6, -7.4)]])
+AREAS = [(-38, 38, 23, 40, "進攻集結"), (-38, 38, -40, -23, "防守基地"), (-4.6, 4.6, -23, 23, "中路"), (4.6, 38, 3, 23, "A 主道"), (4.6, 14, -23, 3, "A 連廊"), (14, 38, -23, 3, "A 區"), (-38, -4.6, 3, 23, "B 主道"), (-14, -4.6, -23, 3, "B 連廊"), (-38, -14, -23, 3, "B 區")]
+B_, R_, Y_ = "#3d9cba", "#c8573e", "#cf9d3c"; _pi = 3.14159265
+SIGNS = [("z0", 9, 28, 3.3, 10), ("z1", -4, 21, 3.3, 10), ("z0", 14, 6, 3.2, 10), ("z0", 9, -21, 3.3, 11), ("z1", 0, -28, 3.3, 11), ("x1", -35, -9, 3.3, 11), ("x0", 34, -9, 3.3, 10), ("z1", -21, 15, 3.3, 10), ("z1", -20, -25, 3.3, 11)]
+ARROWS = [(12, 26, 0, B_), (-12, 26, _pi, R_), (26, 19, -_pi / 2, B_), (-27.5, 19, -_pi / 2, R_), (0, 17, -_pi / 2, Y_), (-10, 14, _pi, R_), (10, 16, 0, B_), (14, -25.5, 0, B_), (-14, -25.5, _pi, R_)]
+LINES = [(-34, -8, -13, -10, 5), (-32, 4, -18, 8.6, 4.9), (-34, -14, -13, -16.5, 5), (-31, 24, -13, 28.6, 5)]
+AWNING = [(-33.9, -30.4, -1.05, -1., "#b5533f", "#d8c7a8"), (-17.4, -13.6, -1.05, -1., "#4f7a78", "#d8c7a8")]
+FLAGS = [(-10.5, 4), (5.2, 4), (12.6, 4)]; PIPES = [(-7.5, 13, 34), (-15.5, 13, 34)]
 if __name__ == "__main__":
-    p = os.path.join(os.path.dirname(__file__), "..", "..", "src", "config", "forge.json"); t = json.dumps(data(), separators=(",", ":")).replace("},{", "},\n{"); open(p, "w").write(t + "\n"); print(len(data()["solids"]), "solids")
+    import sys, core_layout; core_layout.save(sys.modules["__main__"], "forge")

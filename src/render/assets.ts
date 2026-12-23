@@ -1,10 +1,9 @@
 import * as T from "three";
-import { GLTF, GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { clone as skinClone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { agents } from "../config/agents";
+import { Depot } from "./depot";
 import type { MapName } from "../config/maps";
-const files: Record<MapName, string> = { arena: "urban_arena", forge: "forge" };
+export const files: Record<MapName, string> = { arena: "urban_arena", forge: "forge", citadel: "citadel" };
 /** 隱身：整體淡出並加強邊緣光 */
 export function ghost(root: T.Object3D, alpha: number) {
   if (root.userData.ghost === alpha) return; root.userData.ghost = alpha;
@@ -37,14 +36,9 @@ function split(root: T.Object3D, cell = 14) {
   }
 }
 export class AssetManager {
-  loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath("./draco/"));
-  cache = new Map<string, Promise<GLTF>>();
+  depot = new Depot();
   props = new Map<string, T.Object3D>();
-  missing: string[] = [];
-  get(path: string) {
-    if (!this.cache.has(path)) this.cache.set(path, this.loader.loadAsync("./assets/models/" + path + ".glb").catch((e) => { this.missing.push(path); throw e; }));
-    return this.cache.get(path)!;
-  }
+  get(path: string, rank = 5) { return this.depot.get(path, rank); }
   maps = new Map<string, T.Object3D>(); mode = -1; swap = new Map<T.Material, T.Material[]>();
   /** 場地材質等級：0 流暢（漫反射，省去環境反射與法線）、1 折衷（保留法線）、2 完整 PBR */
   tune(mode = this.mode) {
@@ -55,9 +49,12 @@ export class AssetManager {
       o.material = l[mode] ?? full;
     });
   }
-  map(name: MapName, scene: T.Scene, ready: (o: T.Object3D) => void) {
-    return this.get("maps/" + files[name]).then((m) => {
-      if (this.maps.has(name)) return; this.maps.set(name, m.scene);
+  /** 場地：下載、設定材質並切塊，只做一次 */
+  private making = new Map<string, Promise<void>>();
+  map(name: MapName, scene: T.Scene, ready: () => void, rank = 1) {
+    if (this.maps.has(name)) return Promise.resolve();
+    const now = this.making.get(name), src = this.get("maps/" + files[name], rank); if (now) return now;
+    const job = src.then((m) => {
       m.scene.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
         const a = o.material as T.MeshStandardMaterial, glow = a.name.startsWith("Glow") || a.name === "Signs";
@@ -66,12 +63,12 @@ export class AssetManager {
         for (const t of [a.map, a.normalMap, a.roughnessMap]) if (t) t.anisotropy = 4;
         if (a.name === "Skyline") a.fog = true;
       });
-      split(m.scene); this.tune(); scene.add(m.scene); ready(m.scene);
-    }).catch(console.warn);
+      split(m.scene, matchMedia("(pointer: coarse)").matches ? 22 : 14); m.scene.visible = false; this.maps.set(name, m.scene); this.tune(); scene.add(m.scene); ready();
+    }).finally(() => this.making.delete(name));
+    this.making.set(name, job); return job;
   }
-  loadProps() {
-    this.get("props/props").then((m) => { for (const c of m.scene.children) this.props.set(c.name, c); }).catch(console.warn);
-  }
+  /** 技能道具 */
+  loadProps(rank = 2) { return this.get("props/props", rank).then((m) => { for (const c of m.scene.children) this.props.set(c.name, c); }); }
   /** 技能道具實例；發光件可逐一上色 */
   prop(name: string) {
     const src = this.props.get(name), g = new T.Group(), glow: T.MeshStandardMaterial[] = [];
@@ -84,9 +81,9 @@ export class AssetManager {
   actor(a: number) { return new Actor(this, a); }
   hands(a: number) { return new Hands(this, a); }
 }
-/** 缺資產時的隔離佔位：洋紅線框膠囊與標記，明確表示這不是正式模型 */
+/** 模型尚未就緒時的半透明輪廓；載入後自動換成正式模型 */
 function placeholder(tag: string) {
-  const g = new T.Group(), m = new T.Mesh(new T.CapsuleGeometry(0.36, 1, 4, 12), new T.MeshBasicMaterial({ color: 0xff00ff, wireframe: true }));
+  const g = new T.Group(), m = new T.Mesh(new T.CapsuleGeometry(0.36, 1, 4, 12), new T.MeshBasicMaterial({ color: 0x9fc4d6, transparent: true, opacity: 0.28, depthWrite: false }));
   m.position.y = 0.86; g.add(m); g.name = "PLACEHOLDER_" + tag; return g;
 }
 type Pair = { low: T.AnimationAction; up: T.AnimationAction; len: number };
@@ -102,7 +99,7 @@ export class Actor {
   constructor(m: AssetManager, public a: number) {
     const temp = placeholder(agents[a].name);
     this.root.add(temp);
-    m.get("agents/" + a).then((g) => {
+    m.depot.sure("agents/" + a).then((g) => {
       const o = skinClone(g.scene);
       this.root.remove(temp); this.root.add(o);
       o.traverse((c) => {
@@ -171,7 +168,7 @@ export class Hands {
   glow: T.MeshStandardMaterial[] = [];
   shot = ""; time = 0; idle = 0; sprint = 0; charge = 0; prev = ""; mix = 1; hold = 0;
   constructor(m: AssetManager, public a: number) {
-    m.get("agents/" + a + "_fp").then((g) => {
+    m.depot.sure("agents/" + a + "_fp").then((g) => {
       const o = skinClone(g.scene); o.rotation.y = Math.PI; this.root.add(o);
       o.traverse((c) => {
         if (c.name.startsWith("FP_")) this.sockets[c.name] = c;
@@ -179,7 +176,7 @@ export class Hands {
       });
       this.mixer = new T.AnimationMixer(o);
       for (const c of g.animations) { const x = this.mixer.clipAction(c); x.play(); x.setEffectiveWeight(0); x.setEffectiveTimeScale(0); this.clips[c.name] = x; }
-    }).catch((e) => { console.warn(e); const p = placeholder("FP"); p.scale.setScalar(0.25); p.position.set(0.25, -0.45, -0.6); this.root.add(p); });
+    }).catch(console.warn);
   }
   len(n: string) { return this.clips[n]?.getClip().duration ?? 0; }
   play(n: string) { if (!this.clips[n]) return; this.prev = this.shot; this.hold = this.time; this.mix = 0; this.shot = n; this.time = 0; }

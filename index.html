@@ -8,12 +8,12 @@
   </head>
   <body>
     <canvas id="world"></canvas><canvas id="overlay"></canvas>
-    <div id="boot"><b>特戰英灝</b><progress max="5" value="0"></progress><small id="loading">載入場地與特務</small></div>
+    <div id="boot"><b>特戰英灝</b><div id="goal">啟動中</div><div class="meter"><progress max="1" value="0"></progress><span id="pct">0%</span></div><ul id="steps"></ul><small id="loading" role="status">下載程式</small><div class="row"><button id="retry" class="primary" hidden>重新嘗試</button><button id="skip" hidden>先進場，稍後補上</button></div></div>
     <main id="lobby">
       <section>
         <h1>特戰英灝</h1>
         <div id="heroes"></div>
-        <div id="card"><h2 id="title"></h2><p id="info"></p><ul id="kit"></ul></div>
+        <div id="fetching" role="status"></div><div id="card"><h2 id="title"></h2><p id="info"></p><ul id="kit"></ul></div>
         <footer>
           <select id="mode" aria-label="賽制"><option value="core4">核心死鬥　先拿 4 勝</option><option value="core6">核心死鬥　先拿 6 勝</option><option value="quick">奪寶快速賽</option><option value="classic">奪寶經典賽</option><option value="custom">奪寶自訂</option></select>
           <select id="size" aria-label="人數"><option value="1">1 對 1</option><option value="2">2 對 2</option><option value="3">3 對 3</option><option value="4">4 對 4</option><option selected value="5">5 對 5</option></select>

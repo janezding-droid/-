@@ -120,7 +120,7 @@ export function decide(g: Game, p: P): Input {
   if (m.stall > 0.35) { const e = Math.atan2(out.x, -out.z) + m.side * (m.stall > 0.8 ? 1.5 : 0.5); out.x = Math.sin(e); out.z = -Math.cos(e); out.jump = m.stall < 0.8; if (m.stall > 1.5) { m.stall = 0; m.side *= -1; } }
   if (foe) {
     // 預判移動並加入隨機瞄準誤差，誤差隨觀察時間收斂
-    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (core && o?.hold && !atk ? 0.86 : 1) * (p.a === 2 ? 1.08 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
+    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (core && o?.hold && !atk ? 0.81 : 1) * (p.a === 2 ? 1.08 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
     // 瞄準誤差＝規律飄移＋偶發的失手偏移，每 0.4 至 1 秒換一次
     if ((m.drift -= dt) <= 0) { m.drift = 0.4 + g.rand() * 0.6; m.off = (g.rand() + g.rand() - 1) * 1.1; }
     look = angle(p, at) + (Math.sin(g.tick * 0.051 + p.id * 9) * 0.6 + m.off) * sway;
@@ -141,7 +141,7 @@ export function decide(g: Game, p: P): Input {
   m.cast = Math.max(0, m.cast - dt); m.rest -= dt;
   if (m.rest < -1.6 * L.duty) m.rest = 1.6 * (1 - L.duty) * (0.6 + g.rand() * 0.8);
   // 原地架槍的人比推進中的人早一步反應
-  if (!foe || m.hide || m.seen < L.react * (o?.hold ? (atk ? 0.8 : 0.58) : 1)) return out;
+  if (!foe || m.hide || m.seen < L.react * (o?.hold ? (atk ? 0.8 : 0.5) : 1)) return out;
   // 看見可格擋的攻勢才舉盾，且不是每次都成功
   if (!p.cd.B && (g.tick + p.id * 7) % 7 === 0 && g.fx.some((f) => f.b && g.ps[f.owner].team !== p.team && dist3(f, p) < (f.speed ? 5 : 4.5) && (f.speed || f.kind.startsWith("cast")))) { if (g.rand() < L.block) out.act = "B"; return out; }
   if (!p.cd.D && g.fx.some((f) => !f.b && f.kind.startsWith("cast") && f.kind !== "castA" && g.ps[f.owner].team !== p.team && dist3(f, p) < f.r + 0.6) && g.rand() < L.dodge) { out.act = "D"; const e = angle(p, foe) + m.side * 1.6; out.x = Math.sin(e); out.z = -Math.cos(e); return out; }
