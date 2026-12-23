@@ -133,7 +133,11 @@ export class Game {
     useMap(this.r.map);
     const dt = 1 / this.r.hz;
     this.tick++; this.time -= dt;
-    if (this.phase === "break") { if (this.time <= 0) { this.leg++; this.reset(); } return; }
+    if (this.phase === "break") {
+      // 回合已分勝負：放開操作，讓角色自然煞停、落地
+      for (const p of this.ps) if (!p.dead) { for (const k of ["dodge", "rush", "air", "mute", "lock", "block"] as const) p.t[k] = Math.max(0, p.t[k] - dt); p.use = false; move(p, { ...empty(p.yaw), pitch: p.pitch }, this.fx, this.r, dt); }
+      if (this.time <= 0) { this.leg++; this.reset(); } return;
+    }
     if (this.phase === "prep" && this.r.core) return this.muster(inputs, dt);
     if (this.phase === "prep") {
       for (const p of this.ps) { const i = inputs[p.id]; if (i?.buy != null) this.purchase(p, i.buy); if (i) { p.yaw = i.yaw; p.pitch = i.pitch; } }
@@ -173,6 +177,7 @@ export class Game {
     for (const p of this.ps) if (!p.dead) this.objective(p, dt);
     if (this.time <= 0 || (this.ps.some((p) => p.team === this.attack) && !this.ps.some((p) => p.team === this.attack && p.dead >= 0)) || (this.r.goal > 0 && this.scores[this.attack] >= this.r.goal)) {
       this.phase = this.leg + 1 >= this.r.rounds * 2 ? "end" : "break";
+      if (this.phase === "end") for (const p of this.ps) if (!p.dead) { p.vx = p.vy = p.vz = 0; p.ground = true; }
       const last = this.legs.reduce((a, l) => ({ s: [a.s[0] + l.s[0], a.s[1] + l.s[1]], k: [a.k[0] + l.k[0], a.k[1] + l.k[1]] }), { s: [0, 0], k: [0, 0] }), kills = [0, 1].map((t) => this.ps.reduce((n, p) => n + (p.team === t ? p.kills : 0), 0));
       this.legs.push({ s: this.scores.map((v, i) => v - last.s[i]), k: kills.map((v, i) => v - last.k[i]), t: Math.round(this.r.duration - Math.max(0, this.time)) });
       this.time = this.r.break; this.emit("over", this.ps[0]);

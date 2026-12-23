@@ -23,7 +23,7 @@ export class Reel {
   private pose(k: number, u: number, ev: Game["events"]) {
     const F = this.clip.frames, a = F[Math.min(k, F.length - 1)], b = F[Math.min(k + 1, F.length - 1)], g = this.g;
     Object.assign(g, { tick: a.tick, time: mix(a.time, b.phase === a.phase ? b.time : a.time, u), phase: a.phase === "end" ? "break" : a.phase, core: { ...a.core, t: a.core.st === "live" && b.core.st === "live" ? mix(a.core.t, b.core.t, u) : a.core.t }, scores: a.scores, events: ev });
-    g.ps = b.ps.map((q, i) => { const p = a.ps[i]; return { ...(p.dead ? p : q.dead ? p : q), yaw: turn(p.yaw, q.yaw, u), pitch: mix(p.pitch, q.pitch, u), ...(this.gone.has(q.id) ? { y: -60 } : {}) } as P; });
+    g.ps = b.ps.map((q, i) => { const p = a.ps[i]; return { ...(p.dead ? p : q.dead ? p : q), yaw: turn(p.yaw, q.yaw, u), pitch: mix(p.pitch, q.pitch, u), ...(this.gone.has(q.id) ? { y: -60 } : {}), ...(k >= F.length - 2 || b.phase !== "play" ? { vx: k >= F.length - 2 ? 0 : q.vx, vz: k >= F.length - 2 ? 0 : q.vz } : {}), ...(k >= F.length - 2 && !p.dead ? { ground: true } : {}) } as P; });
     for (const p of a.ps) { const v = this.view.prev.get(p.id), y = this.gone.has(p.id) ? -60 : p.y; if (v) v.set(p.x, y, p.z); else this.view.prev.set(p.id, new T.Vector3(p.x, y, p.z)); }
     // 飛行物沿自身方向補間，慢速重播時不會跳格
     const s = u / this.clip.rate; g.fx = a.fx.map((f) => (f.speed && !(f.wait > 0) ? { ...f, x: f.x + Math.sin(f.yaw) * Math.cos(f.pitch) * f.speed * s, y: f.y + Math.sin(f.pitch) * f.speed * s, z: f.z - Math.cos(f.yaw) * Math.cos(f.pitch) * f.speed * s, time: f.time + s } : { ...f, time: f.time + s }));

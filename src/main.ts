@@ -3,11 +3,12 @@ import { agents } from "./config/agents";
 import { rules, sprint, Rules } from "./config/rules";
 import { coreRules, formats } from "./config/core";
 import { levels } from "./config/ai";
-import { clean, load, save, settle } from "./career/profile";
+import { clean, esc, load, save, settle } from "./career/profile";
 import { stages, stageRules, starsOf } from "./career/stages";
 import { bindTabs, clock, report } from "./ui/report";
 import { bindCareer, careerHtml } from "./ui/career";
 import { Game } from "./core/game";
+import { hit } from "./core/hit";
 import { dist3, angle, wrap } from "./core/model";
 import { surface } from "./core/world";
 import { coreSetup } from "./config/core";
@@ -22,6 +23,7 @@ import { unlock, play, voice, ambience, mute, tap, bounce } from "./audio/sfx";
 import type { Room } from "./net/room";
 import { Highlights } from "./ui/highlights";
 import { Tape } from "./replay/tape";
+import { Director } from "./replay/director";
 if (touch) document.body.classList.add("touch");
 const safe = document.createElement("div"); safe.style.cssText = "position:fixed;visibility:hidden;padding-left:env(safe-area-inset-left,0px)"; document.body.append(safe);
 const inset = () => document.documentElement.style.setProperty("--safe-l", getComputedStyle(safe).paddingLeft); inset(); addEventListener("resize", inset);
@@ -79,6 +81,7 @@ function choose(i: number) {
 let started = false;
 el("preview").onclick = () => { unlock(); if (lobby) { view.preview = 2.4; play("ult_" + hero); setTimeout(() => lobby && play(`cast_${hero}R`), agents[hero].skills.R.wind * 1000); } };
 const size = el("size") as HTMLSelectElement, mode = el("mode") as HTMLSelectElement, ai = el("ai") as HTMLSelectElement, profile = load();
+const director = new Director(); let endAt = 0, bannerOf: unknown;
 let stage = -1, tape = new Tape(0), show_: Highlights | undefined;
 type Custom = Pick<Rules, "rounds" | "duration" | "prep" | "respawn" | "gold" | "quick">;
 const own: Custom = { rounds: 3, duration: 120, prep: 8, respawn: 4, gold: 200, quick: true, ...(() => { try { return JSON.parse(localStorage.yhCustom ?? "{}"); } catch { return {}; } })() };
@@ -135,7 +138,7 @@ addEventListener("keydown", (e) => { const n = ["Digit1", "Digit2", "Digit3", "D
 el("go").onclick = () => { if (!room && g.phase === "prep") g.time = Math.min(g.time, g.r.core ? 1 : 0); };
 async function begin(game: Game, net?: Room, at = -1) {
   const own = game.ps[net?.id ?? 0].a; holding = true; preload++; if (panel.open) panel.close(); useMap(game.r.map);
-  stage = at; tape = new Tape(net?.id ?? 0, touch ? 3 : 2, touch ? 4 : 6);
+  stage = at; endAt = 0; director.reset(); direct(0); tape = new Tape(net?.id ?? 0, touch ? 3 : 2, touch ? 4 : 6);
   view.preview = 0; g = game; room = net; phase = ""; ended = false; acc = 0; view.fb.reset(); view.fb.seq = g.seq; view.prev.clear(); el("go").dataset.solo = net ? "" : "yes"; id = net?.id ?? 0; lobby = false; document.body.classList.add("playing");
   el("lobby").hidden = true; el("hud").hidden = false; modal = ""; if (panel.open) panel.close(); ctl.active = false; ctl.reset(); aimHome(); document.exitPointerLock?.();
   // 全部就緒才開始計時；多人房的房主也會等自己載完再推進
@@ -166,6 +169,13 @@ function steps(dt: number) {
   if (view.fpv && k.landed) voice("land", 0.4 + k.landed * 0.9); if (view.fpv && k.step !== stepped) { stepped = k.step; if (me.ground && !me.dead) voice("step_" + surface(me.x, me.z, me.y), Math.min(1, 0.45 + Math.hypot(me.vx, me.vz) * 0.055)); }
   for (const q of g.ps) { if (q === me || q.dead || !q.ground) continue; const v = Math.hypot(q.vx, q.vz); if (v < 3) continue; const s = (gaitSum.get(q.id) ?? 0) + (v * dt) / 1.67; gaitSum.set(q.id, s % 1); if (s >= 1) { const d = dist3(me, q); if (d < 30) voice("step_" + surface(q.x, q.z, q.y), (1 - d / 30) ** 1.4 * (q.team === me.team ? 0.4 : 1.25) * (q.a === 7 ? 0.45 : 1), Math.sin(wrap(angle(me, q) - view.yaw)), d); } }
 }
+/** 回合收尾：最後一殺慢動作特寫，接著是一打多、五殺、全員存活的橫幅 */
+function direct(dt: number) {
+  if (dt) director.watch(g); const c = dt && g.phase !== "play" && g.phase !== "prep" ? director.run(dt) : undefined, b = dt && g.phase !== "prep" && director.up && !(director.shots.length === 0 && director.at > 5) ? director.banner : undefined;
+  view.cine = c; document.body.classList.toggle("cine", !!c); const box = el("banner"); if (bannerOf === b) return; bannerOf = b; box.hidden = !b; if (!b) { box.innerHTML = ""; return; }
+  const p = g.ps[b.star], a = agents[p.a], ours = b.team === g.ps[id].team; box.className = ours ? "" : "foe"; box.style.setProperty("--c", a.color); box.innerHTML = `<i>${icon("A" + p.a)}</i><div><small>${ours ? "我方" : "敵方"}　${a.name}${p.name ? "　" + esc(p.name) : p.id === id ? "　你" : ""}</small><b>${b.title}</b><span>${b.sub}</span></div>`;
+  play(b.kind === "ace" ? "kill_5" : b.kind === "clutch" ? "kill_4" : b.kind === "wipe" ? "kill_3" : "bank", 1); view.actors.get(p.id * 20 + p.a)?.play("Ult_Cast");
+}
 async function sync(host: boolean) {
   const note = (t: string) => { const n = document.getElementById("sync"); if (n) n.textContent = t; }; if (!g.r.std && !profile.name) return;
   try { const c = await import("./net/cloud"), l = await c.online(), jobs: Promise<unknown>[] = []; if (g.r.std && host) jobs.push(c.countHeroes(g, l)); if (profile.name) jobs.push(c.publish(profile, l)); await Promise.all(jobs); note(profile.name ? "已同步排名" : "填寫暱稱可加入排名"); } catch (e) { const { explain } = await import("./net/cloud"); note("未同步：" + explain(e)); }
@@ -191,7 +201,9 @@ function frame(now: number) {
     acc += dt * (!room && view.fb.slow > 0 ? 0.32 : 1); const h = 1 / g.r.hz; let n = 0;
     while (acc >= h && g.phase !== "end" && n++ < 8) { view.snap(g); const i = ctl.read(g, id); if (room) room.step(i); else g.step({ 0: i }); tape.push(g); acc -= h; }
     if (n >= 8) acc = 0; if (modal === "Tab" && g.tick % 15 === 0) panel.innerHTML = board(g, id);
-    if (phase !== g.phase) { phase = g.phase; if (phase === "prep") { aimHome(); ctl.reset(); view.fb.shocks = []; } if (phase === "end") finish(); }
+    const real = Math.min(0.5, raw); direct(real);
+    if (phase !== g.phase) { phase = g.phase; if (phase === "prep") { aimHome(); ctl.reset(); view.fb.shocks = []; } if (phase === "end") endAt = director.tail + real; }
+    if (endAt && !director.shots.length && (endAt -= real) <= 0) { endAt = 0; direct(0); finish(); }
     if (g.phase === "play" || (g.r.core && g.phase === "prep")) steps(dt);
   }
   if (!lobby) hud(g, id, ctl); else if (frames % 8 === 0) { const j = view.manager.depot.jobs.get("agents/" + hero), n = el("fetching"); n.textContent = !j || j.state === "done" ? "" : j.state === "fail" || j.state === "retry" ? `${agents[hero].name}：${j.why}，自動重試中` : `載入${agents[hero].name}模型 ${Math.round((100 * j.got) / j.size)}%`; }
@@ -200,4 +212,4 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 /** 僅供自動化測試讀取狀態 */
-Object.assign(window, { __yh: { get g() { return g; }, get id() { return id; }, set id(v: number) { id = v; }, ctl, view, begin, get tape() { return tape; }, get show() { return show_; }, Game, rules, coreRules, formats, tap, bounce } });
+Object.assign(window, { __yh: { get g() { return g; }, get id() { return id; }, set id(v: number) { id = v; }, ctl, view, begin, get tape() { return tape; }, director, hit, get show() { return show_; }, Game, rules, coreRules, formats, tap, bounce } });

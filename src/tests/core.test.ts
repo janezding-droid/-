@@ -86,9 +86,18 @@ test.each(["forge", "citadel"] as const)("%s：所有守點、集結點與安裝
   useMap(map); const home = spawns[0][2]; for (const v of [...holds, ...tact.stage.flat(), ...tact.plant.flat()]) { expect(blocked(v.x, v.y, v.z, []), JSON.stringify(v)).toBe(false); expect(travel(home, v), JSON.stringify(v)).toBeLessThan(400); }
   tact.plant.forEach((l, i) => l.forEach((v) => expect(siteOf(v)).toBe(i)));
 });
-test("來不及拆除時機器人會撤離爆炸範圍", () => {
-  const g = new Game({ ...rules, ...coreRules, ...formats.core4, ...coreSetup(5), size: 1, bots: 2, seed: 4 }, [], 0); start(g); const [a, d] = sides(g); a.bot = false; toSite(g, a.id); hold(g, a.id, g.r.plant + 0.1); expect(g.core.st).toBe("live"); g.core.t = 5; Object.assign(d, { x: g.core.x, y: 0, z: g.core.z - 12 }); Object.assign(a, { x: 0, y: 0, z: 45 });
-  hold(g, a.id, 5.2, false); expect(g.core.st).toBe("boom"); expect(d.dead).toBeFalsy();
+test("核心已安裝時機器人一律回防拆除，不因來不及或人數劣勢放棄", () => {
+  // 時間不夠、守方只剩一人對五人，仍要走向核心
+  for (const [left, alive] of [[5, 1], [30, 1], [12, 2]]) {
+    const g = new Game({ ...rules, ...coreRules, ...formats.core6, ...coreSetup(5), size: 5, bots: 10, seed: 4 }, [], 0); start(g); const a = g.ps.find((p) => p.team === g.attack)!; toSite(g, a.id);
+    g.core = { ...g.core, st: "live", by: -1, x: a.x, y: 0, z: a.z, site: 0, t: left } as typeof g.core; g.ps.filter((p) => p.team !== g.attack).slice(alive).forEach((p) => (p.dead = 99));
+    const d = g.ps.filter((p) => p.team !== g.attack && !p.dead), was = d.map((p) => travel(p, g.core)); g.ps.filter((p) => p.team === g.attack).forEach((p) => (p.dead = 99));
+    for (let i = 0; i < 180; i++) g.step({}); d.forEach((p, i) => { if (!p.dead) expect(travel(p, g.core)).toBeLessThan(Math.max(6, was[i] - 5)); });
+  }
+});
+test("回合分出勝負後，存活角色會煞停而不是原地跑", () => {
+  const g = duel(); start(g); const [a, d] = sides(g); a.vx = 6; a.vz = 3; d.hp = 0.1; d.armor = 0; Object.assign(d, { x: a.x + 1, z: a.z }); hit(g, a, d, 999, false, "Q"); g.step({});
+  expect(g.phase).toBe("break"); for (let i = 0; i < 20; i++) g.step({ [a.id]: { ...empty(), x: 1, z: 1 } }); expect(Math.hypot(a.vx, a.vz)).toBeLessThan(0.05);
 });
 test("遠程特務的擊殺節奏相近，快射角不能以連點壓過衛亭", () => {
   const ttk = agents.filter((a) => gait[a.id].speed).map((a) => { const m = marks[a.id] ?? {}, c = gait[a.id].chain; let t = 0, dmg = 0, i = 0; for (;;) { dmg += c[i % c.length].damage * coreRules.ttk! * trim[a.id] * (m.hit ?? 1); if (dmg >= 230) break; t += c[i % c.length].gap * (m.gap ?? 1); i++; } return { a: a.name, t }; }), guard = ttk.find((x) => x.a === "衛亭")!.t;

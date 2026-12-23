@@ -3,7 +3,7 @@ import { agents } from "../config/agents";
 import { charge, economy, gear, ORB, plate } from "../config/core";
 import { gates, siteOf, sites, useMap } from "../config/maps";
 import { Input, P, V, dist, dist3, chest } from "./model";
-import { clear } from "./world";
+import { clear, floorAt } from "./world";
 import { add } from "./skills";
 /** 核心死鬥：安裝／拆除、回合勝負、經濟與裝備。所有狀態都在 Game.core 與玩家欄位內，可直接隨快照同步。 */
 export type Core = V & { st: "" | "carry" | "drop" | "live" | "off" | "boom"; by: number; t: number; site: number; half: number; plan: number; loss: number[]; won: number; why: string; ace: number };
@@ -58,7 +58,7 @@ function finish(g: Game, team: number, why: string) {
   const start = g.legs.reduce((a, x) => [a[0] + x.k[0], a[1] + x.k[1]], [0, 0]), kills = [0, 1].map((t) => g.ps.reduce((n, p) => n + (p.team === t ? p.kills : 0), 0) - start[t]);
   for (const p of g.ps) { p.gold = Math.min(economy.cap, p.gold + (p.team === team ? economy.win : economy.loss[l])); p.score = Math.round(p.kills * 180 + p.st.assist * 60 + p.st.dmg * 0.6 + (p.st.plant + p.st.defuse) * 120); if (!p.dead && p.team === team) p.st.save++; }
   g.legs.push({ s: [team === 0 ? 1 : 0, team === 1 ? 1 : 0], k: kills, t: Math.round(r.duration - Math.max(0, c.st === "carry" || c.st === "drop" ? g.time : 0)), a: g.attack, why });
-  g.phase = g.scores[team] >= r.win ? "end" : "break"; g.time = r.break; for (const p of g.ps) p.bar = 0; g.emit("over", g.ps[0]);
+  g.phase = g.scores[team] >= r.win ? "end" : "break"; g.time = r.break; for (const p of g.ps) { p.bar = 0; if (g.phase === "end" && !p.dead) { p.vx = p.vy = p.vz = 0; p.t.dodge = 0; p.y = Math.min(p.y, floorAt(p.x, p.z, p.y, g.fx)); p.ground = true; } } g.emit("over", g.ps[0]);
 }
 export function tickCore(g: Game, dt: number) {
   const c = g.core, atk = g.ps.filter((p) => p.team === g.attack && !p.dead), def = g.ps.filter((p) => p.team !== g.attack && !p.dead);

@@ -43,10 +43,7 @@ export function tactics(g: Game, p: P, foe: P | undefined): Order {
     return { ...hold(spot(tag), "推進"), toss };
   }
   if (c.st === "live") {
-    const near = alive.reduce((a, q) => (travel(q, c) < travel(a, c) ? q : a)), close = alive.filter((q) => travel(q, c) < 17).length, far = Math.max(...alive.map((q) => travel(q, c))), push = close >= alive.length || c.t < Math.max(21, far / 6 + g.r.defuse + 7), busy = alive.find((q) => q.bar > 0);
-    // 來不及拆除，或少兩人以上且沒有真人隊友要回防：放棄拆除，帶著裝備撤到爆炸範圍外
-    const late = travel(near, c) / 7 + (g.r.defuse - (c.half || 0)) > c.t - 0.3 && !busy, foes = g.ps.filter((q) => q.team !== p.team && !q.dead).length;
-    if (late || (!busy && foes - alive.length >= 3 - (alive.length === 1 && p.id % 4 < 2 ? 1 : 0) && alive.every((q) => q.bot) && !intel.some((v) => dist(v, p) < 9))) { const h = spot("AB"[1 - c.site]); return { ...hold(h, "保留裝備") }; }
+    const near = alive.reduce((a, q) => (travel(q, c) < travel(a, c) ? q : a)), close = alive.filter((q) => travel(q, c) < 17).length, far = Math.max(...alive.map((q) => travel(q, c))), push = close >= Math.ceil(alive.length * 0.6) || c.t < Math.max(24, far / 6 + g.r.defuse + 9), busy = alive.find((q) => q.bar > 0);
     if (!push) { const h = spot("AB"[c.site]); return dist(p, h) < 14 && travel(p, c) < 17 ? { goal: h, plan: "集結回防", face: c, hold: dist(p, h) < 3 } : { goal: c, plan: "回防" }; }
     if ((near === p && !busy) || busy === p) return { goal: c, plan: "拆除", stop: 0.9, use: dist3(p, c) < 1.6 && (!foe || p.bar > 4.2 || c.t < g.r.defuse + 1.5), face: intel[0] };
     const chase = intel.sort((a, b) => dist(a, p) - dist(b, p))[0]; return chase && dist(chase, c) < 24 ? { goal: chase, plan: "清點" } : { goal: dist(p, c) > 6 ? c : p, plan: "掩護拆除", face: intel[0] ?? c, hold: dist(p, c) <= 6 };

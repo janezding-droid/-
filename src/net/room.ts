@@ -201,6 +201,7 @@ export class Room {
     }
     if ((i.act && i.act !== "A") || i.jump || i.buy != null || this.ticks % 3 === 0 || (i.act === "A" && !g.ps[this.id].cd.A && this.ticks % 2 === 0))
       this.send(JSON.parse(JSON.stringify({ ...i, seq: this.ticks })));
+    if (g.phase === "break" || g.phase === "end") { const me = g.ps[this.id]; me.vx = me.vz = 0; }
     // 快照之間本地續算時鐘，倒數不會一格一格跳
     if (g.phase === "play") { g.time = Math.max(0, g.time - 1 / g.r.hz); if (g.core.st === "live") g.core.t = Math.max(0, g.core.t - 1 / g.r.hz); }
     g.ps.forEach((p, j) => {

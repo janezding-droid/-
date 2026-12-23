@@ -14,6 +14,7 @@ import { objective } from "../ui/signals";
 import { Actor, AssetManager, Hands, damp, ghost } from "./assets";
 import { within } from "./depot";
 import { current, MapName } from "../config/maps";
+import type { Cine } from "../replay/director";
 import { Kinematics } from "./kinematics";
 import { Feedback } from "./feedback";
 import { SkillFx } from "./skillfx";
@@ -101,13 +102,15 @@ export class View {
   }
   /** 重播用：鏡頭種類與固定輸出尺寸 */
   shot: "fp" | "tp" | "orbit" = "fp"; fixed?: [number, number]; reel = false; spin = 0;
+  /** 回合收尾特寫；由導播設定 */
+  cine?: Cine; private cineKey = ""; private cineDir = 0;
   meId = 0; shown: MapName = "arena"; clean = false;
   draw(g: Game, id: number, ctl: Control, dt: number, lobby = false, alpha = 1) {
     if (current !== this.shown) void this.field(current).catch(() => {});
     this.frame++; this.time += dt; this.meId = id;
-    const me = g.ps[id], fb = this.fb, S = this.stage, still = fb.stop > 0 ? 0.04 : 1, adt = dt * still;
-    const own = me.dead || this.shot !== "fp" ? undefined : me, spec = me.dead ? g.ps.find((a) => a.team === me.team && !a.dead && a !== me) : undefined; this.lastDead = me.dead ? this.lastDead + dt : 0;
-    const follow = own ?? (this.lastDead > 1.6 && spec ? spec : me);
+    const me = g.ps[id], fb = this.fb, S = this.stage, still = this.cine?.kind === "kill" ? (this.cine.t < 1.1 ? 0.28 : 0.6) : fb.stop > 0 ? 0.04 : 1, adt = dt * still;
+    const cine = lobby ? undefined : this.cine, own = me.dead || this.shot !== "fp" || cine ? undefined : me, spec = me.dead ? g.ps.find((a) => a.team === me.team && !a.dead && a !== me) : undefined; this.lastDead = me.dead ? this.lastDead + dt : 0;
+    const follow = cine ? g.ps[cine.id] : own ?? (this.lastDead > 1.6 && spec ? spec : me);
     this.fpv = !lobby && !!own; this.yaw = own ? ctl.yaw : follow.yaw;
     S.begin(dt); this.skills.dt = dt;
     if (!lobby) fb.run(g, id, dt); else fb.tick(dt);
@@ -131,7 +134,7 @@ export class View {
       }
     }
     // ── 鏡頭
-    if (lobby) this.lobbyCam(dt, me); else if (own) this.fpCam(g, own, ctl, dt, adt, pos(own)); else if (this.shot === "orbit") this.orbitCam(pos(follow), dt); else this.tpCam(follow, pos(follow), dt);
+    if (lobby) this.lobbyCam(dt, me); else if (cine) this.cineCam(cine, pos(g.ps[cine.id]), g.ps[cine.id], cine.by >= 0 ? pos(g.ps[cine.by]) : undefined); else if (own) this.fpCam(g, own, ctl, dt, adt, pos(own)); else if (this.shot === "orbit") this.orbitCam(pos(follow), dt); else this.tpCam(follow, pos(follow), dt);
     if (!lobby) {
       this.skills.items(g, follow); if (own) this.aim(g, own, ctl);
       if (own) this.guide(g, own, dt);
@@ -174,6 +177,13 @@ export class View {
     const d = dir(p.yaw), o = { x: v.x, y: v.y + 1.75, z: v.z }, b = new T.Vector3(-d.x * 3.6 + Math.cos(p.yaw) * 0.7, 1.05, -d.z * 3.6 + Math.sin(p.yaw) * 0.7), l = b.length(); b.normalize();
     const t = Math.max(0.4, ray(o, b, l).t - 0.25), q = new T.Vector3(o.x + b.x * t, o.y + b.y * t, o.z + b.z * t); this.cam.position.lerp(q, 1 - Math.exp(-9 * dt)); if (this.cam.position.distanceTo(q) > 8) this.cam.position.copy(q);
     this.cam.lookAt(v.x + d.x * 3, v.y + 1.1, v.z + d.z * 3); if (this.cam.fov !== 62) { this.cam.fov = 62; this.cam.updateProjectionMatrix(); }
+  }
+  /** 收尾特寫：挑一個不被牆擋住的角度，緩慢推近 */
+  private cineCam(c: Cine, v: T.Vector3, p: P, by?: T.Vector3) {
+    const kill = c.kind === "kill", key = c.kind + c.id, base = kill && by ? Math.atan2(by.x - v.x, by.z - v.z) : Math.atan2(Math.sin(p.yaw), -Math.cos(p.yaw)), far = kill ? 3.5 : 2.5, h = kill ? 1.15 : 1.35, o = { x: v.x, y: v.y + 1.2, z: v.z };
+    if (key !== this.cineKey) { this.cineKey = key; let best = -1; for (const a of kill ? [2.3, -2.3, 1.7, -1.7, 2.9, 1.1, -1.1, 0.5] : [0.42, -0.42, 0.1, 0.9, -0.9, 1.5, -1.5, 2.4]) { const y = base + a, t = Math.min(far, ...[0, 0.6, -0.6].map((k) => ray({ x: o.x + Math.cos(y) * k, y: o.y, z: o.z - Math.sin(y) * k }, { x: Math.sin(y), y: (h - 1.2) / far, z: Math.cos(y) }, far + 0.4).t)); if (t > best + 0.25) { best = t; this.cineDir = y; } } }
+    const u = c.t / c.d, y = this.cineDir + (u - 0.5) * (kill ? 0.3 : 0.22), want = far * (1.08 - 0.26 * u), d = Math.max(0.9, Math.min(want, ray(o, { x: Math.sin(y), y: 0, z: Math.cos(y) }, far + 0.6).t - 0.3)), side = this.cam.aspect > 1.2 && !kill ? 0.62 : 0;
+    this.cam.position.set(v.x + Math.sin(y) * d, v.y + h, v.z + Math.cos(y) * d); this.cam.lookAt(v.x + Math.cos(y) * -side, v.y + (kill ? 0.95 - 0.35 * u : 1.28), v.z - Math.sin(y) * -side); const f = this.cam.aspect < 1 ? 62 : 46; if (this.cam.fov !== f) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
   }
   /** 環繞鏡頭：在角色上方緩慢旋轉，碰到牆面自動拉近 */
   orbitCam(v: T.Vector3, dt: number) {
