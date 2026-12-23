@@ -61,7 +61,7 @@ test("第三段聲波造成沉默與易傷", () => {
   p.pitch = 0;
   cast(g, p, "E");
   run(78);
-  expect(q.hp).toBe(275);
+  expect(q.hp).toBe(225);
   expect(q.t.mute).toBe(1.2);
   expect(q.t.weak).toBe(2);
 });
@@ -93,9 +93,9 @@ test("垂直瞄準：高台可射擊地面，頭部傷害較高，隔層不受�
   Object.assign(p, { x: 37, y: 4, z: 12 }); Object.assign(q, { x: 26, y: 0, z: 12 });
   const shoot = (h: number) => { q.hp = q.max; p.cd.A = p.t.lock = 0; p.yaw = angle(p, q); p.pitch = lift(eye(p), { ...q, y: h }) + 0.006; cast(g, p, "A"); for (let i = 0; i < 40; i++) update(g, 1 / 60); return q.max - q.hp; };
   const trunk = shoot(0.9), head = shoot(1.66);
-  expect(trunk).toBeCloseTo(52); expect(head).toBeGreaterThan(65);
-  Object.assign(p, { x: 11, y: 4, z: 0 }); Object.assign(q, { x: 11, y: 0, z: 0.5, hp: 340 });
-  hitless(g, p); expect(q.hp).toBe(340);
+  expect(trunk).toBeCloseTo(60); expect(head).toBeGreaterThan(70);
+  Object.assign(p, { x: 11, y: 4, z: 0 }); Object.assign(q, { x: 11, y: 0, z: 0.5, hp: 320 });
+  hitless(g, p); expect(q.hp).toBe(320);
   function hitless(g: Game, p: Game["ps"][number]) { p.a = 0; cast(g, p, "Q"); for (let i = 0; i < 50; i++) update(g, 1 / 60); }
 });
 test("格擋只防正面；改裝：裂空彈反、過載、護幕", () => {
@@ -104,5 +104,5 @@ test("格擋只防正面；改裝：裂空彈反、過載、護幕", () => {
   q.yaw = 0; q.t.block = 1; expect(hit(g, p, q, 30, true, "basic")).toBe(true);
   q.yaw = Math.PI; q.mods = [MOD.riposte]; q.t.block = 1; const h = p.hp; hit(g, p, q, 30, true, "basic"); update(g, 1 / 60); expect(p.hp).toBeLessThan(h); expect(p.t.air).toBeGreaterThan(0);
   p.t.charge = 1; q.t.block = 0; q.shield = 0; const e = q.hp; hit(g, p, q, 20, true, "basic"); expect(e - q.hp).toBe(40);
-  q.mods = [MOD.aegis]; q.hp = 110; hit(g, p, q, 20, false, "basic"); expect(q.shield).toBe(80);
+  q.mods = [MOD.aegis]; q.hp = 100; hit(g, p, q, 20, false, "basic"); expect(q.shield).toBe(80);
 });

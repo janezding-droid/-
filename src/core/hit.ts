@@ -28,7 +28,7 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
   if (b && guards(q, p)) {
     t.block = 0; t.counter = g.r.counter;
     q.cd.B *= 0.4; q.cd.Q = Math.max(0, q.cd.Q - 0.8);
-    if (q.a === 1 && !a) { q.shield = 40; t.shield = 2; q.cd.E = Math.max(0, q.cd.E - 1.5); }
+    if (q.a === 1 && !a) { q.shield = 25; t.shield = 2; q.cd.E = Math.max(0, q.cd.E - 1.5); }
     if (has(q, "riposte")) add(g, q, "riposte", q, 4.2, 0.16, 32);
     if (dist(p, q) < 5) { p.t.lock = Math.max(p.t.lock, 0.55); p.t.combat = g.r.combat; }
     q.st.parry++;
@@ -45,7 +45,7 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
     n *= g.r.ttk * (t.weak ? 1.12 : 1) * (rooted(g, q) ? 0.88 : 1);
     if (p.a === 0) { if (a || k === "ring") { q.bleed = Math.min(3, q.bleed + 1); t.bleed = 6; } if (!a) t.weak = 2; }
     if (n > 0 && !["fire", "net"].includes(k)) push(g, q, p, Math.min(0.24, n * 0.003));
-    const up = { quake: 1.1, ram: 0.8, riposte: 0.7 }[k];
+    const up = { quake: 1.1, ram: 0.55, riposte: 0.7 }[k];
     if (up) { t.air = up; q.vy = up * 9.5; q.ground = false; push(g, q, p, 1.6); }
     if (k === "chime") { t.mute = 1.2; t.weak = 2; }
     if (k === "decoy") t.slow = 1.6;

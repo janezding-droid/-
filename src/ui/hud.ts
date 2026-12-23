@@ -6,6 +6,7 @@ import { Control, touch } from "../input/control";
 import { objective, recap, skill } from "./signals";
 import { icon } from "./icons";
 import { play } from "../audio/sfx";
+import { teamTable } from "./report";
 export const el = (s: string) => document.getElementById(s)!;
 const prev = new Map<string, string>();
 function put(id: string, s: string) { if (prev.get(id) !== s) { prev.set(id, s); el(id).innerHTML = s; } }
@@ -55,7 +56,4 @@ export function hud(g: Game, id: number, c: Control) {
   el("cancel").hidden = !(touch && c.aim); el("help").hidden = touch || !!document.pointerLockElement || !!p.dead || !c.active;
   document.querySelector<HTMLElement>("[data-k=F]")!.hidden = !pick || g.r.quick || !!p.dead; void eye;
 }
-export function board(g: Game, id: number) {
-  const row = (t: number) => g.ps.filter((q) => q.team === t).map((q) => `<tr class="${q.id === id ? "me" : ""}"><td><i style="background:${agents[q.a].color}"></i>${agents[q.a].name}${q.bot ? " <small>AI</small>" : ""}</td><td>${q.kills}</td><td>${q.score}</td><td class="mods">${q.mods.map((m) => icon(shop[m].icon)).join("")}</td></tr>`).join("");
-  const me = g.ps[id].team; return `<table><tr><th>我方　${g.scores[me]}</th><th>擊倒</th><th>交付</th><th>改裝</th></tr>${row(me)}<tr><th class="foe">敵方　${g.scores[1 - me]}</th><th></th><th></th><th></th></tr>${row(1 - me)}</table>`;
-}
+export function board(g: Game, id: number) { return teamTable(g, id, false); }

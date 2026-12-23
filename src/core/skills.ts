@@ -56,7 +56,7 @@ function release(g: Game, p: P, f: Effect) {
     case "0Q": field("whip", p, 6.4, 0.24); break;
     case "0E": bolt("ring", 0.55, 24, 70, n, true); break;
     case "0R": for (let j = 0; j < 2; j++) bolt("moon", 1.5, 32, 46, n / 2, !j, y + (j ? -0.04 : 0.04), u, j * 0.24).stage = j; break;
-    case "1Q": field("swords", p, 3.4, 3.5); break;
+    case "1Q": field("swords", p, 3.4, 2.6); break;
     case "1E": Object.assign(add(g, p, "ram", ground(offset(p, y, 1)), 2.1, 24 / 17, n, b, 17), {}); break;
     case "1R": for (const s of [-1, 1]) field("quake", ground(offset(p, y, s * 4.6)), 4.7, 0.38); break;
     case "2Q": {
@@ -121,7 +121,7 @@ function projectile(g: Game, p: P, f: Effect, dt: number) {
   if (f.kind === "meteor" && f.period <= 0 && f.life > 0) { add(g, p, "fire", f, 1, 1.4, 5); f.period = 0.13; }
   if (f.life <= 0) {
     if (f.kind === "meteor") for (const a of [-0.65, 0, 0.65]) add(g, p, "shard", { ...f, y: f.y + 0.7 }, 0.35, 0.6, 16, true, 15, f.yaw + Math.PI + a);
-    if (f.kind === "basic" && p.a === 3) add(g, p, "splash", f, 2.6, 0.14, 24, false).hits.push(...f.hits);
+    if (f.kind === "basic" && p.a === 3) add(g, p, "splash", f, 2.6, 0.14, 27, false).hits.push(...f.hits);
   }
 }
 function strike(g: Game, p: P, f: Effect) {
@@ -130,7 +130,7 @@ function strike(g: Game, p: P, f: Effect) {
     const q = g.ps[e.owner];
     if (e.life <= 0 || e === f || q.team === p.team) continue;
     if (["swords", "void"].includes(e.kind) && dist3(c, { ...e, y: e.y + 1.1 }) < e.r) {
-      if (e.kind === "swords" && f.kind !== "reflect") { const m = chest(p); add(g, q, "reflect", c, 0.4, 1.6, 50, true, 34, angle(c, m), 0, lift(c, m)); g.emit("ricochet", q, q, 0, "reflect", c); }
+      if (e.kind === "swords" && f.kind !== "reflect") { const m = chest(p); add(g, q, "reflect", c, 0.4, 1.6, 26, true, 34, angle(c, m), 0, lift(c, m)); g.emit("ricochet", q, q, 0, "reflect", c); }
       f.life = 0;
       return;
     }

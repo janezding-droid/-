@@ -1,4 +1,4 @@
-# 英昊城奪寶 v2.0
+# 英昊城奪寶 v2.1
 
 瀏覽器第一人稱動作奪寶遊戲。電腦用鍵鼠，手機與平板用橫向觸控。單機不需要帳號或外部服務。
 
@@ -17,6 +17,12 @@
 
 脫離戰鬥約 2.4 秒後往前跑會收武加速，攜寶時不會。金光攻擊可格擋，猩紅必須閃避，紫色是控場，青綠是治療，暖金是寶物與撤離點。
 
+## 賽制與生涯
+
+1 對 1 到 5 對 5，空位由 AI 補上。AI 分新手、標準、高手三級，都會有反應延遲、瞄準飄移與漏擋。「時間與回合」可調每局 30 秒至 10 分鐘、1 至 15 回合（每回合攻守各一局）、備戰、復活與起始金幣。
+
+生涯包含十五個關卡、六項能力值（火力、精準、生存、奪寶、防守、團隊）、Elo 積分、玩家排名、英雄勝率與最近 30 場紀錄。快速賽與經典賽計入積分與全服英雄勝率，自訂與關卡不計。填寫暱稱才會上傳個人數據。生涯資料存在瀏覽器，清除網站資料會重新開始。
+
 ## 開發
 
 需要 Node.js 22.12 以上。
@@ -33,6 +39,8 @@ npm run build
 | src/core | 純 TypeScript 固定 60 Hz 模擬。world.ts 是三維碰撞、斜坡與射線；move.ts 是移動；skills.ts 是技能與落點 aimPoint() |
 | src/ai | path.ts 三維導航，brain.ts 決策 |
 | src/config | agents.ts 特務與普攻節奏，rules.ts 規則，shop.ts 九種改裝，arena.json 由 GLB 產生，請勿手改 |
+| src/career | 能力值、積分、評分公式與關卡 |
+| src/net/cloud.ts | 排名與英雄勝率。數值大改時把 SEASON 遞增即可重新累計 |
 | src/net/room.ts | 房主模擬、12 Hz 快照、輸入序號比對的本地預測 |
 | src/render | assets.ts 動畫混合，kinematics.ts 第一人稱體感，skillfx.ts 技能特效，vfx.ts 著色器與粒子 |
 | src/audio/sfx.ts | 多層合成音效。若要換成採樣，把檔案放進 public/assets/audio，並以 index.json 列出檔名（如 ["parry.ogg"]） |
@@ -40,9 +48,15 @@ npm run build
 
 連線測試需要 Java 與 Firebase Database Emulator 4.11.2：`RTDB_JAR=/path/to.jar bash tools/test-room.sh`。瀏覽器冒煙測試：`npx vite preview` 後執行 `node tools/smoke.mjs`。
 
-## 多人
+## Firebase
 
-Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 database.rules.json 的 rooms 規則合併到 Realtime Database。房主斷線會關房，沒有房主遷移。v1.2 與 v2.0 無法互連。
+Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 database.rules.json 的 `yinghao` 節點合併到 Realtime Database 規則，保留其他節點。本遊戲只使用 `yinghao` 之下的 rooms、players、heroes。房主斷線會關房，沒有房主遷移。與 v1.2 無法互連。
+
+排名與勝率由玩家端回報，規則會擋下越權、倒扣與單次過大的增量，但不能完全防止作弊。
+
+## 英雄平衡
+
+`tools/balance.ts` 以隨機陣容 AI 對戰，用邏輯迴歸估計每名英雄的強度。400 場 3 對 3 的結果介於 46% 至 53%。遊戲內「生涯 → 英雄勝率」顯示真人數據，滿 30 場且 95% 信賴區間偏離五成才標示偏強或偏弱。調整數值後請重跑。
 
 ## 素材授權
 

@@ -60,12 +60,12 @@ test("格擋技能、盾、反擊與不可格擋", () => {
   q.t.block = 0.4;
   q.cd.E = 5;
   expect(hit(g, p, q, 40, true, "ring")).toBe(false);
-  expect(q.shield).toBe(40);
+  expect(q.shield).toBe(25);
   expect(q.cd.E).toBe(3.5);
   expect(q.t.counter).toBeGreaterThan(0);
   q.t.block = 0.4;
   hit(g, p, q, 50, false, "quake");
-  expect(q.hp).toBe(330);
+  expect(q.hp).toBe(265);
 });
 test("傷害不中斷，控制暫停，交付保留當前血量", () => {
   const g = duel(),
@@ -83,7 +83,7 @@ test("傷害不中斷，控制暫停，交付保留當前血量", () => {
     p.t[k] = 0;
   }
   g.objective(p, 1);
-  expect([p.hp, p.bag, p.gold, g.scores[0]]).toEqual([185, 0, 5350, 350]);
+  expect([p.hp, p.bag, p.gold, g.scores[0]]).toEqual([195, 0, 5350, 350]);
 });
 test("流血三層與引爆回血", () => {
   const g = duel(0, 3),
@@ -92,7 +92,7 @@ test("流血三層與引爆回血", () => {
   for (let j = 0; j < 4; j++) hit(g, p, q, 1, true, "basic");
   expect(q.bleed).toBe(3);
   hit(g, p, q, 55, true, "whip");
-  expect([q.bleed, p.hp, q.hp]).toEqual([0, 156, 167]);
+  expect([q.bleed, p.hp, q.hp]).toEqual([0, 156, 187]);
 });
 test("輸入緩衝於硬直結束觸發", () => {
   const g = duel(),

@@ -14,7 +14,7 @@ export const stages: Stage[] = [
   { name: "攜寶者獵場", brief: "撤離點頻繁轉移，盯緊攜寶的敵人。", size: 3, ai: 1, rounds: 1, duration: 110, rule: { rotate: 16 }, goals: [stop(2), lead(300)] },
   { name: "中庭爭奪", brief: "完整四局，考驗攻守輪替。", size: 3, ai: 1, rounds: 2, duration: 100, goals: [bank(900), score(55)] },
   { name: "輕功試煉", brief: "低重力，高台與屋頂任你飛躍。", size: 3, ai: 1, rounds: 1, duration: 110, rule: { gravity: 12 }, goals: [kills(5), bank(600)] },
-  { name: "以一當千", brief: "敵人多一人。", size: 3, ai: 0, rounds: 1, duration: 120, rule: { bots: 4 }, goals: [kills(6), lives(3)] },
+  { name: "孤身對決", brief: "一對一連打四局，沒有隊友掩護。", size: 1, ai: 1, rounds: 2, duration: 90, goals: [kills(4), bank(700)] },
   { name: "金庫大開", brief: "寶物滿地，比誰搬得快。", size: 4, ai: 1, rounds: 1, duration: 110, rule: { lootEvery: 3, firstLoot: 11, maxLoot: 13 }, goals: [bank(1500), lead(800)] },
   { name: "雙塔夾擊", brief: "高手登場，先找掩體再出手。", size: 2, ai: 2, rounds: 1, duration: 110, foes: [2, 5], goals: [kills(3), score(55)] },
   { name: "鐵壁方陣", brief: "敵方重裝齊聚，靠控場撕開缺口。", size: 3, ai: 2, rounds: 1, duration: 120, foes: [1, 3, 5], goals: [assist(3), stop(2)] },

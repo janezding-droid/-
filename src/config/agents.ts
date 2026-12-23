@@ -22,7 +22,7 @@ const roster: [
 ][] = [
   [
     "突擊",
-    230,
+    240,
     7.5,
     "弑王徽記",
     "騎士長劍",
@@ -42,8 +42,8 @@ const roster: [
   ],
   [
     "先鋒",
-    340,
-    6.1,
+    290,
+    5.8,
     "禦守胸甲",
     "鐵鏈流星錘",
     38,
@@ -56,8 +56,8 @@ const roster: [
     45,
     0.8,
     0,
-    60,
-    130,
+    52,
+    115,
     "#ffc459",
   ],
   [
@@ -82,8 +82,8 @@ const roster: [
   ],
   [
     "築防",
-    280,
-    6.3,
+    300,
+    6.4,
     "不動心印",
     "擲石機巨礫",
     42,
@@ -146,11 +146,11 @@ export type Beat = { gap: number; wind: number; damage: number; block: boolean }
 const beat = (gap: number, wind: number, damage: number, block = true): Beat => ({ gap, wind, damage, block });
 export const gait = [
   { chain: [beat(0.36, 0.13, 25), beat(0.36, 0.13, 25), beat(0.6, 0.22, 44)], range: 3.5, speed: 0, r: 0, recoil: 0.35, sound: "blade" },
-  { chain: [beat(0.62, 0.22, 34), beat(0.62, 0.22, 34), beat(0.95, 0.36, 62, false)], range: 4, speed: 0, r: 0, recoil: 0.6, sound: "mace" },
-  { chain: [beat(1.15, 0.03, 52)], range: 75, speed: 88, r: 0.14, recoil: 1, sound: "crossbow" },
-  { chain: [beat(0.95, 0.14, 44)], range: 48, speed: 46, r: 0.36, recoil: 0.8, sound: "boulder" },
-  { chain: [beat(0.46, 0.05, 21), beat(0.46, 0.05, 21), beat(0.62, 0.12, 34)], range: 32, speed: 40, r: 0.42, recoil: 0.4, sound: "bell" },
-  { chain: [beat(0.27, 0.03, 13)], range: 38, speed: 56, r: 0.24, recoil: 0.22, sound: "halo" },
+  { chain: [beat(0.64, 0.22, 23), beat(0.64, 0.22, 23), beat(1, 0.36, 42, false)], range: 4, speed: 0, r: 0, recoil: 0.6, sound: "mace" },
+  { chain: [beat(1.1, 0.03, 60)], range: 75, speed: 88, r: 0.14, recoil: 1, sound: "crossbow" },
+  { chain: [beat(0.92, 0.14, 52)], range: 48, speed: 46, r: 0.36, recoil: 0.8, sound: "boulder" },
+  { chain: [beat(0.46, 0.05, 22), beat(0.46, 0.05, 22), beat(0.62, 0.12, 34)], range: 32, speed: 40, r: 0.42, recoil: 0.4, sound: "bell" },
+  { chain: [beat(0.27, 0.03, 14)], range: 38, speed: 56, r: 0.24, recoil: 0.22, sound: "halo" },
 ];
 /** 指定落點技能的最大投擲距離（公尺）。 */
 export const throwRange: Record<string, number> = { "2E": 24, "3R": 24, "4Q": 26, "4R": 28, "5E": 22, "5R": 20 };

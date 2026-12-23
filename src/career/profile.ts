@@ -26,7 +26,7 @@ export function merge(a: Sum, b: Sum): Sum { const o = { ...a }; for (const k of
 export function grade(p: P, g: Game) {
   const m = Math.max(0.5, p.st.time / 60), legs = Math.max(1, g.legs.length / 2), cap = (v: number) => Math.min(1.4, v);
   const v = 20 * cap(p.st.dmg / m / 260) + 17 * cap(p.kills / m / 0.85) + 24 * cap(p.score / legs / 520) + 12 * cap((p.st.assist + p.st.heal / 220) / m / 0.7) + 10 * cap((p.st.stop + p.st.save + p.st.parry * 0.4) / legs / 1.6) + 17 * cap(1.5 / (0.6 + p.st.deaths / m));
-  return Math.max(1, Math.min(100, Math.round(v)));
+  return Math.max(1, Math.min(100, Math.round(100 * (1 - Math.exp(-v / 118)))));
 }
 export const mvp = (g: Game) => g.ps.reduce((a, b) => (grade(b, g) > grade(a, g) ? b : a));
 export const axes = ["火力", "精準", "生存", "奪寶", "防守", "團隊"] as const;
