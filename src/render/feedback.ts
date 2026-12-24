@@ -46,7 +46,7 @@ export class Feedback {
       act("Ult_Cast"); snd("ult_" + a.a, 1.2); const s = agents[a.a].skills.R;
       if (mine) { kin.ultT = kin.ultD = s.wind + 0.12; this.ultra.start(a.a, s.wind); if (view.hands) view.hands.charge = 2.2; kin.shake = 0.03; } else this.ultra.call(a.a, a.team === me.team);
       this.shock(at.clone().setY(at.y + 0.2), agents[a.a].color, 5, 0.6, false);
-    } else if (k === "shot") { snd("fire_heavy"); act("Attack_1"); if (mine) { kin.recoil(2.2); kin.shake = 0.08; kin.fov += 2.5; } view.muzzleFlash(a, 2); }
+    } else if (k === "shot") { snd("fire_heavy"); act("Attack_1"); if (mine) { kin.recoil(2.2); kin.shake = 0.08; kin.fov += 2.5; } view.muzzleFlash(a, mine ? 0.7 : 2); }
     else if (k === "slash") { act("Attack_" + (e.n === 5 ? 3 : 1 + ((e.n + 1) % 2))); snd("swing_blade", e.n === 1 || e.n === 5 ? 1.5 : 1.1); if (mine) { kin.shake = Math.max(kin.shake, e.n === 1 || e.n === 5 ? 0.09 : 0.04); kin.recoil(0.7); if (e.n === 5) kin.fov += 9; } }
     else if (k === "scout") { snd("cast_7Q", 0.9); if (mine) { this.flash = 0.12; this.flashColor = "#dff0b0"; this.speed = 0.4; } }
     else if (k === "mend") { for (let i = 0; i < 8; i++) fx.dust.add({ x: q.x + (Math.random() - 0.5) * 0.7, y: q.y + 0.3, z: q.z + (Math.random() - 0.5) * 0.7 }, { x: 0, y: 2.2, z: 0 }, new T.Color("#47fac5"), 0.08, 0.6); }
