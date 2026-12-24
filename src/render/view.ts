@@ -106,6 +106,7 @@ export class View {
   cine?: Cine; private cineKey = ""; private cineDir = 0;
   meId = 0; shown: MapName = "arena"; clean = false;
   draw(g: Game, id: number, ctl: Control, dt: number, lobby = false, alpha = 1) {
+    if (!(dt > 0)) dt = 1e-5; // 零、負數或無效的間隔一律當作極短的一幀
     if (current !== this.shown) void this.field(current).catch(() => {});
     this.frame++; this.time += dt; this.meId = id;
     const me = g.ps[id], fb = this.fb, S = this.stage, still = this.cine?.kind === "kill" ? (this.cine.t < 1.1 ? 0.28 : 0.6) : fb.stop > 0 ? 0.04 : 1, adt = dt * still;
@@ -147,7 +148,7 @@ export class View {
     // ── 陰影跟隨鏡頭，並對齊貼圖格避免閃爍
     if (this.level > 0) { const u = 84 / this.sun.shadow.mapSize.x, x = Math.round(this.cam.position.x / u) * u, z = Math.round(this.cam.position.z / u) * u; this.sun.target.position.set(x, 0, z); this.sun.position.set(x + SUN.x * 80, SUN.y * 80, z + SUN.z * 80); if (this.level === 1 && this.frame % (touch ? 3 : 2) === 0) this.renderer.shadowMap.needsUpdate = true; }
     this.hand.visible = this.fpv;
-    if (this.composer) { this.composer.passes[1].enabled = this.fpv; this.composer.render(dt); }
+    if (this.composer) { this.composer.passes[1].enabled = this.fpv; this.composer.render(dt); if (this.fpv) fb.ultra.grade(this.renderer); }
     else { this.renderer.clear(); this.renderer.render(this.scene, this.cam); if (this.fpv) { this.renderer.clearDepth(); this.renderer.render(this.hand, this.eyeCam); fb.ultra.grade(this.renderer); } }
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); overlay(this.ctx, this, g, me, follow, lobby);
   }

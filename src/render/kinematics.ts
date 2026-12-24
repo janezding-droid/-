@@ -8,9 +8,16 @@ export class Kinematics {
   ground = true; fall = 0; yaw = 0; pitch = 0; first = true; step = 0; steps = 0; shake = 0; ultT = 0; ultD = 1;
   cam = { x: 0, y: 0, roll: 0, pitch: 0, yaw: 0, fov: 0 }; hand = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
   landed = 0;
-  reset(p: P) { this.y = p.y; this.first = true; }
+  reset(p: P) { this.y = p.y; this.first = true; this.heal(); }
+  /** 任何無效數值都歸零；否則會永久留在彈簧裡，手部從此消失 */
+  heal() {
+    for (const s of [this.dip, this.swayX, this.swayY, this.slide, this.push, this.kick, this.lift]) if (!Number.isFinite(s.x + s.v)) s.x = s.v = 0;
+    for (const k of ["stride", "y", "roll", "fov", "bob", "fall", "shake", "ultT", "amount"] as const) if (!Number.isFinite(this[k])) this[k] = k === "amount" ? 1 : 0;
+  }
   recoil(n: number) { this.kick.v += n * 5.2; this.push.v += n * 1.5; }
   update(p: P, yaw: number, pitch: number, dt: number, sprint: boolean) {
+    // 手機時鐘只精確到毫秒，兩幀可能同一時刻；間隔為零時不可拿來當除數
+    if (!(dt > 1e-6) || !Number.isFinite(yaw + pitch)) return; this.heal(); if (!Number.isFinite(this.yaw + this.pitch)) this.first = true;
     const m = this.amount, sin = Math.sin(yaw), cos = Math.cos(yaw), f = p.vx * sin - p.vz * cos, s = p.vx * cos + p.vz * sin, v = Math.hypot(f, s), move = Math.min(1, v / 5) * (p.ground ? 1 : 0);
     if (this.first) { this.yaw = yaw; this.pitch = pitch; this.first = false; this.ground = p.ground; }
     this.landed = 0;

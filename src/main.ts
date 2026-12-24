@@ -209,7 +209,7 @@ function finish() {
   void sync(!room || room.host);
 }
 function frame(now: number) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.1, raw); last = now; frames++;
+  requestAnimationFrame(frame); const raw = Math.max(0.001, (now - last) / 1000), dt = Math.min(0.1, raw); last = now; frames++;
   if (now - since > 700) { if (showFPS) el("perf").textContent = Math.round((1000 * frames) / (now - since)) + " FPS"; frames = 0; since = now; }
   if (show_) { ambience(false, 0); if (!lost) show_.frame(Math.min(0.5, raw)); return; }
   const local = g.ps[id], play_ = !lobby && !ended, held = !room && ((modal && modal !== "Tab") || (touch && innerHeight > innerWidth));
