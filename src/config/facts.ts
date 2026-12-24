@@ -1,4 +1,4 @@
-import { agents, gait, LOAD, melee, Qcd, SIEGE } from "./agents";
+import { agents, gait, LOAD, melee, Qcd, SIEGE, SPREAD } from "./agents";
 import { charge, coreRules, gain, marks, orbs, trim } from "./core";
 import { rules } from "./rules";
 /** 特務資料卡：文字說明加上實際數值。傷害以目前模式的倍率換算，與戰鬥計算共用同一組常數。 */
@@ -74,7 +74,7 @@ export const strikes = (a: number, core = true) => gait[a].chain.map((b) => Math
 export const headshot = (a: number, core = true) => (core ? marks[a]?.head ?? coreRules.head! : rules.head);
 export function dossier(a: number, core = true, win = 4): Dossier {
   const h = agents[a], w = gait[a], hit = strikes(a, core), gap = core ? marks[a]?.gap ?? 1 : 1, span = w.chain.reduce((s, b) => s + b.gap * gap, 0), dps = Math.round(hit.reduce((s, v) => s + v, 0) / span), unique = [...new Set(hit)].length > 1;
-  const stats: [string, string][] = [[unique ? "連段傷害" : "傷害", unique ? hit.join("／") : String(hit[0])], ["攻擊間隔", [...new Set(w.chain.map((b) => +(b.gap * gap).toFixed(2)))].join("／") + " 秒"], ["每秒傷害", String(dps)], [melee(a) ? "攻擊距離" : "射程", w.range + " 公尺"]];
+  const stats: [string, string][] = [[unique ? "連段傷害" : "傷害", unique ? hit.join("／") : String(hit[0])], ["攻擊間隔", [...new Set(w.chain.map((b) => +(b.gap * gap).toFixed(2)))].join("／") + " 秒"], ["每秒傷害", String(dps)], [melee(a) ? "攻擊距離" : "射程", w.range + " 公尺"]]; if (!melee(a)) stats.push(["跑動散射", `最多 ${((SPREAD.move * 180) / Math.PI).toFixed(1)} 度，站定無`]);
   if (!melee(a) && a !== 3) stats.push(["爆頭", `×${headshot(a, core)}（${Math.round(Math.max(...hit) * headshot(a, core))}）`]); if (a === 3) stats.push(["爆裂", String(Math.round(27 * (core ? coreRules.ttk! * trim[a] : rules.ttk)))]);
   const skill = (k: "Q" | "E" | "R"): Fact => { const [text, ...l] = raw[a + k], s = h.skills[k], cost = !core ? `冷卻 ${s.cd} 秒` : k === "Q" ? `${charge[a]} G，最多 ${LOAD} 發，間隔 ${Qcd[a]} 秒` : k === "E" ? `冷卻 ${s.cd} 秒` : `${orbs(a, win)} 點戰績`; return { name: s.name, text, tag: cost, stats: [...l.map(([t, v]) => [t, cell(a, v, core)] as [string, string]), ["施放", sec(s.wind)], ...(l.some(([t]) => t.includes("傷害")) ? [["格擋", s.blockable ? "可擋" : "不可擋"] as [string, string]] : [])] }; };
   return { passive: { name: h.passive, text: passive[a][0], stats: (passive[a].slice(1) as [string, Cell[]][]).map(([t, v]) => [t, cell(a, v, core)]) }, basic: { name: h.weapon, text: melee(a) ? "近戰" + (w.chain.some((b) => !b.block) ? "，最後一擊不可格擋" : "") : "遠程", stats }, Q: skill("Q"), E: skill("E"), R: skill("R") };

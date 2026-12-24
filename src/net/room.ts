@@ -129,6 +129,8 @@ export class Room {
   sent = 0;
   rivals: number[] = [];
   trail: Spot[] = [];
+  /** 連續幾份快照都對不上：雙方被牆角隔在兩側時，平滑補正拉不回來，改為直接對齊 */
+  private apart = 0;
   fix: V = { x: 0, y: 0, z: 0 };
   /** 採買清單：訪客每次都附上最近十二筆與累計筆數，中途漏收也能補齊；房主逐刻執行 */
   private list: number[] = []; private total = 0; private seen: Record<number, number> = {}; private queue: Record<number, number[]> = {};
@@ -162,7 +164,8 @@ export class Room {
     const was = this.trail.find((s) => s.seq >= srv.ack) ?? mine;
     this.trail = this.trail.filter((s) => s.seq >= srv.ack);
     const e = { x: srv.x - was.x, y: srv.y - was.y, z: srv.z - was.z }, l = Math.hypot(e.x, e.y, e.z);
-    if (l > 5) { me.x = srv.x; me.y = srv.y; me.z = srv.z; this.trail = []; this.fix = { x: 0, y: 0, z: 0 }; }
+    this.apart = l > 0.35 ? this.apart + 1 : 0;
+    if (l > 5 || this.apart > 9) { this.apart = 0; me.x = srv.x; me.y = srv.y; me.z = srv.z; this.trail = []; this.fix = { x: 0, y: 0, z: 0 }; }
     else if (l > (Math.hypot(srv.vx, srv.vz) > 1 ? 0.3 : 0.05)) this.fix = e;
   }
   step(i: Input) {

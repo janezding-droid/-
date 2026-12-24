@@ -2,15 +2,18 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from city import *
+from terrain import *
 import layout as L
 # ── 依配置生成
 ZONE = lambda x, z: "west" if x < -14.6 else "east" if x > 14.6 else "hall"
 FCOL = {"west": "#83736d", "east": "#6d7b83", "hall": "#8a8274"}
 def gcol(v):
     x, y, z = v; w = np.clip((-x - 13) / 5, 0, 1); e = np.clip((x - 13) / 5, 0, 1); a, b_, c = map(np.array, (srgb(FCOL["west"]), srgb(FCOL["east"]), srgb(FCOL["hall"]))); return tuple(a * w + b_ * e + c * (1 - w - e))
+LOOK = dict(west=("#a5805f", "#5c4844", WEST, "#8b6f66"), east=("#8fa6ae", "#46586a", EAST, "#7892a0"), hall=("#a89c86", "#5e5648", GOLD, "#9b8d70")); look = lambda x, z: LOOK[ZONE(x, z)]
 for x0, x1, z0, z1, y0, y1, st in L.S:
     cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
-    if st == "ground":
+    if st == "basin": t = look(cx, cz); basin(x0, x1, z0, z1, y1, t[3], t[0], t[2])
+    elif st == "ground":
         n = lambda l: max(1, round(l / 1.3)); quad((x0, 0, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), n(x1 - x0), n(z1 - z0), gcol, FL, flip=True)
         if y0 > -1:
             quad((x0, y0, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), n(x1 - x0), 3, col("#4c4a5c"), WA)
@@ -93,6 +96,15 @@ for x0, x1, z0, z1, y0, y1, dr, st in L.R:
             p = [np.array(q) for q in (f(0, w), f(ln, w), np.array(f(ln, w)) * (1, 0, 1) + (0, y0, 0))]; out = np.array((0, 0, 1 if w else -1) if al else (1 if w else -1, 0, 0))
             if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), out) < 0: p.reverse()
             M.add([tuple(q) for q in p], [[0, 1, 2]], [[(q[0] / 4 + q[2] / 4, q[1] / 4) for q in p]], col(c), WA)
+def tall(e):
+    """主廳斜牆與邊界扶壁"""
+    p = [tuple(v) for v in e["p"]]
+    if e.get("st") == "edge": prism(p, 0, 7.5, col("#6c6f78"), WA, .1, 3); trim(p, 7.4, .8, .1, col("#3f444d"), ME); cap(p, 8.2, col("#3f444d"), ME); trim(p, 3.1, .3, .04, col("#4c5059"), WA); trim(p, 6.6, .08, .03, (1, 1, 1), look(*p[0])[2]); return
+    prism(p, 0, 8, col("#a89c86"), WA, .06); trim(p, 0, .7, .03, col("#5e5648"), WA); trim(p, 7.5, .5, .03, col("#5e5648"), WA); trim(p, 3.75, .27, .02, col("#7a6c4e"), ME); trim(p, 7.2, .1, .04, (1, 1, 1), GOLD)
+    for a, t, l in edges(p):
+        if l > 2:
+            with turned(*a, t): [box(c - .22, c + .22, .6, 7.6, -.2, .04, col("#c4b89e"), WA, .05) for c in (.3, l / 2, l - .3)]; [box(c - .5, c + .5, 4.7, 6.7, -.1, .05, col("#fff"), GL, .02) for c in (l * .27, l * .73)]
+for e in L.EX: element(e, look, tall)
 # ── 主廳寶座、桁架、吊燈（高於 8 m，不影響碰撞）
 for r0, r1, m, c in ((2.2, 2.3, GOLD, (1, 1, 1)), (2.6, 3.4, PAINT, srgb("#a98a4a")), (3.5, 3.56, GOLD, (1, 1, 1)), (6.4, 6.7, PAINT, srgb("#7d6b48"))): ring(0, .014, 0, r0, r1, c, m, 64)
 for z in range(-10, 11, 5):
@@ -102,7 +114,6 @@ for z in range(-10, 11, 5):
 for z in (-5, 5): box(-4, 4, 7.72, 7.86, z - .12, z + .12, (1, 1, 1), GOLD, .02, 9); [tube([(x, 7.8, z), (x, 8.1, z)], .03, col("#333"), ME, 6) for x in (-3.5, 3.5)]
 # ── 西巷：遮雨棚、燈籠、晾繩（離地 3.4 m 以上）
 for s in (-1, 1):
-    awning(-40, -33, s * 11 + s * .02, s * 1.1, "#b5533f", "#d8c7a8"); awning(-38, -31.5, s * 17 - s * .02, -s * 1.1, "#4f7a78", "#d8c7a8"); awning(-49.5, -45.5, s * 14 + s * .02, s * 1.1, "#8a5a86", "#d8c7a8")
     for (xa, za, xb, zb, y) in ((-45, 6, -40, 8, 4.7), (-45, 11, -40, 9.5, 4.5), (-33, 7, -26, 8, 5), (-40, 18.5, -43, 21, 4.8), (-30, 20, -25, 21, 4.8), (-43, 27, -37, 30, 5.2)):
         P = [(xa + (xb - xa) * t, y - 1.1 * t * (1 - t) * 1.6, s * (za + (zb - za) * t)) for t in np.linspace(0, 1, 9)]; tube(P, .018, col("#2a2528"), ME, 5)
         for k in (2, 4, 6): lantern(P[k][0], P[k][1] - .34, P[k][2])
@@ -114,10 +125,8 @@ for k, x, y, z in L.P:
     if k == "MED": ring(x, .012, z, .9, 1.05, srgb("#5fc9a0"), PAINT)
 skyline(); shade()
 ob = M.build("ARENA_VISUAL", mats)
-# ── 具名碰撞與點位（空物件；縮放＝半尺寸）
-for i, (x0, x1, z0, z1, y0, y1, st) in enumerate(L.S): empty(f"COL_SOLID_{st}_{i:03}", (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, ((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2))
-for i, (x0, x1, z0, z1, y0, y1, dr, st) in enumerate(L.R):
-    a = {"+x": 0, "-z": 1, "-x": 2, "+z": 3}[dr]; h = ((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2); h = h if a % 2 == 0 else (h[2], h[1], h[0]); empty(f"COL_RAMP_{st}_{i:03}", (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, h, a * math.pi / 2)
+# ── 具名碰撞與點位
+nodes(L.data())
 cnt = {}
 for k, x, y, z in L.P: cnt[k] = cnt.get(k, -1) + 1; empty(f"{k}_{cnt[k]}", x, y, z)
 if "--blend" in sys.argv: bpy.ops.wm.save_as_mainfile(filepath=os.path.join(RAW, "urban_arena.blend"))

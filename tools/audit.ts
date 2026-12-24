@@ -1,5 +1,5 @@
 /** 場地稽核：①閘門開啟瞬間雙方備戰區是否互看 ②機器人備戰時是否貼著閘門 ③隨機走跳是否卡死。用法：audit.ts [sight|muster|stuck|idle] [次數] */
-import { agents } from "../src/config/agents"; import { Game } from "../src/core/game"; import { rules } from "../src/config/rules"; import { coreRules, formats } from "../src/config/core"; import { gates, spawns, useMap, V } from "../src/config/maps"; import { blocked, floorAt, sight } from "../src/core/world"; import { nodes } from "../src/ai/path"; import { move } from "../src/core/move"; import { empty } from "../src/core/model";
+import { agents } from "../src/config/agents"; import { Game } from "../src/core/game"; import { rules } from "../src/config/rules"; import { coreRules, formats } from "../src/config/core"; import { caches, exits, gates, holds, MapName, meds, siteOf, sites, spawns, tact, useMap, V } from "../src/config/maps"; import { blocked, floorAt, sight } from "../src/core/world"; import { field, locate, nodes, travel } from "../src/ai/path"; import { move } from "../src/core/move"; import { empty } from "../src/core/model";
 const [mode = "sight", n = "1"] = process.argv.slice(2);
 const core = (seed: number, extra = {}) => new Game({ ...rules, ...coreRules, ...formats.core4, size: 5, bots: 10, seed, ...extra }, [], 0);
 if (mode === "sight") {
@@ -34,4 +34,14 @@ if (mode === "idle") for (const map of ["forge", "citadel"] as const) {
     }
   }
   if (process.env.V) console.log(map, '時間占比', Object.entries(share).map(([k, v]) => k + ' ' + ((100 * v) / play).toFixed(0) + '%').join(' ')); console.log(map, Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${((100 * v) / play).toFixed(1)}%（最長 ${(max[k] / 60).toFixed(1)} 秒）`).join("　"), `｜兩名以上隊友同時呆站的秒數 ${(pair / 60).toFixed(0)}`);
+}
+/** 地形稽核：守點與戰術點能否站立、攻守雙方抵達兩區的步行距離、走不到的站位、高處佔比、高處架點看得到的範圍 */
+if (mode === "terrain") for (const map of (n === "1" ? ["arena", "forge", "citadel"] : [n]) as MapName[]) {
+  useMap(map); const home = spawns[0][2], pts: [string, V][] = [...holds.map((h, i) => ["守點" + i + h.tag, h] as [string, V]), ...Object.entries(tact).flatMap(([k, l]) => l.flatMap((a, i) => a.map((v, j) => [`${k}${i}.${j}`, v] as [string, V]))), ...[...exits, ...meds, ...caches].map((v, i) => ["點" + i, v] as [string, V]), ...spawns.flat().map((v, i) => ["出生" + i, v] as [string, V])];
+  for (const [k, v] of pts) { if (blocked(v.x, v.y, v.z)) console.log("  ✗ 卡住", k, JSON.stringify(v)); const f = floorAt(v.x, v.z, v.y); if (Math.abs(f - v.y) > 0.12) console.log("  ✗ 懸空", k, JSON.stringify(v), f); const a = travel(home, v), b = travel(v, home); if (a > 400 || b > 400) console.log("  ✗ 走不到", k, JSON.stringify(v), a.toFixed(0), b.toFixed(0)); }
+  tact.plant.forEach((l, i) => l.forEach((v, j) => { if (siteOf(v) !== i) console.log("  ✗ 不在區內", i, j); }));
+  const f = field(locate(home)), lost = nodes.filter((_, i) => f[i] > 1e5), high = nodes.filter((v, i) => v.y > 1 && f[i] < 1e5), low = nodes.filter((v) => v.y < -0.6);
+  console.log(map, `站位 ${nodes.length}　高處 ${((100 * high.length) / nodes.length).toFixed(0)}%　低處 ${((100 * low.length) / nodes.length).toFixed(0)}%　無法返回 ${lost.length}`, lost.filter((v) => v.y < 1.1).slice(0, 5).map((v) => `${v.x},${v.y},${v.z}`));
+  if (sites.length) { const s = tact.plant.map((l) => l[0]); console.log("  攻方到 A／B", s.map((v) => travel(spawns[0][2], v).toFixed(0)), "守方", s.map((v) => travel(spawns[1][2], v).toFixed(0)), "A↔B", travel(s[0], s[1]).toFixed(0)); }
+  for (const h of holds.filter((h) => h.high)) { let c = 0, m = 0; for (const v of nodes) { const d = Math.hypot(v.x - h.x, v.z - h.z); if (d < 28) { m++; if (sight(h, v)) c++; } } console.log(`  架點 ${h.tag} (${h.x},${h.y},${h.z}) 視野 ${((100 * c) / m).toFixed(0)}%`); }
 }

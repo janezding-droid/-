@@ -2,7 +2,8 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from city import *
-import importlib, core_layout
+from terrain import *
+import importlib, core_layout, shapes as SH
 NAME = next((a for a in sys.argv[1:] if a in ("forge", "citadel")), "forge"); F = importlib.import_module(NAME + "_layout"); BIG = NAME == "citadel"
 TOP = 5.4
 zone = lambda x, z: "hall" if abs(x) < 4.6 or abs(z) > F.H - 11.5 else "east" if x > 0 else "west"
@@ -14,41 +15,72 @@ roofed = lambda x, z: any(a - .1 <= x <= b + .1 and c - .1 <= z <= d + .1 for a,
 # ── 地坪
 def gc(v):
     x, y, z = v; k = np.clip((abs(x) - 3.5) / 2.5, 0, 1) * np.clip((29 - abs(z)) / 2, 0, 1); a, b_ = map(np.array, (srgb(PAL["hall"][3]), srgb(PAL["east" if x > 0 else "west"][3]))); return tuple(a * (1 - k) + b_ * k)
-quad((-W, 0, -H), (2 * W, 0, 0), (0, 0, 2 * H), 58, 61, gc, FL, flip=True)
+look = lambda x, z: PAL[zone(x, z)]
+WALLS = [e for e in F.EX if e["t"] == "wall"]; inwall = lambda x, z: any(SH.inside(e, x, z) for e in WALLS); SINK = [e for e in F.EX if e["t"] == "sink"]
+for x0, x1, z0, z1 in SH.carve(-W, W, -H, H, [e["r"] for e in SINK]): quad((x0, 0, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), max(1, round((x1 - x0) / 1.3)), max(1, round((z1 - z0) / 1.3)), gc, FL, flip=True)
+for e in SINK: t = look((e["r"][0] + e["r"][1]) / 2, (e["r"][2] + e["r"][3]) / 2); basin(*e["r"], e["y"], t[3], t[0], t[2])
 # ── 沿邊界取得每一面牆的連續線段
 runs = []
 for side, dx, dz in (("z1", 0, 1), ("z0", 0, -1), ("x1", 1, 0), ("x0", -1, 0)):   # side＝牆朝向可走區的方向
     for i in range(2 * (H if dx == 0 else W)):
         s = None
         for j in range(2 * (W if dx == 0 else H) + 1):
-            x, z = (j - W, i - H) if dx == 0 else (i - W, j - H); on = not op(x, z) and op(x + dx, z + dz)
+            x, z = (j - W, i - H) if dx == 0 else (i - W, j - H); on = not op(x, z) and op(x + dx, z + dz) and not inwall(x + dx + .5, z + dz + .5)
             if on and s is None: s = j
             if not on and s is not None: runs.append((side, i - (H if dx == 0 else W), s - (W if dx == 0 else H), j - (W if dx == 0 else H))); s = None
 q = 0
-for side, i, a0, a1 in runs:
-    A = (side, i, i + 1, i, i + 1); m = (a0 + a1) / 2; px, pz = (m, i + .5) if side[0] == "z" else (i + .5, m); t = zone(px, pz); wc, tc, gl, _ = PAL[t]; L_ = a1 - a0
+def run(side, i, a0, a1, m, px, pz, cov):
+    """一段連續牆面：底座、腰線、壁柱、窗、捲門與招牌"""
+    global q
+    A = (side, i, i + 1, i, i + 1); t = zone(px, pz); wc, tc, gl, _ = PAL[t]; L_ = a1 - a0
     face(*A, a0 + .12, a1 - .12, 0, TOP, -.1, .3, col(wc), WA, .02, step=2.6 if BIG else 1.3); face(*A, a0, a1, 0, .45, 0, .3, col(tc), WA, .05); face(*A, a0, a1, TOP - .4, TOP, 0, .5, col(tc), WA, .05); face(*A, a0 + .03, a1 - .03, 2.96, 3.16, -.02, .2, col(tc), WA, .03)
     n = max(1, round(L_ / 2.6)); w = L_ / n
     for k in range(n + 1): p = min(max(a0 + k * w, a0 + .18), a1 - .18); face(*A, p - .18, p + .18, .4, TOP - .35, 0, .3, col(tc if t != "hall" else "#c9bb9d"), WA, .05)
     if L_ > 2.2: face(*A, a0 + .4, a1 - .4, TOP - .66, TOP - .58, -.05, .06, (1, 1, 1), gl, .01)
     for k in range(n):
-        c = a0 + (k + .5) * w; h_ = w / 2 - .34; r = rng.random(); q += 1; X, Z = (c, i + .5) if side[0] == "z" else (i + .5, c)
+        c = a0 + (k + .5) * w; h_ = w / 2 - .34; r = rng.random(); q += 1
         if h_ < .4: continue
-        cov = roofed(X + (side == "x1") - (side == "x0"), Z + (side == "z1") - (side == "z0"))
         if t == "west" and r < .5: face(*A, c - h_, c + h_, .5, 2.7, -.04, .08, col(["#6b5a52", "#5b6472", "#7a4a40"][q % 3]), CO, .02); face(*A, c - h_, c + h_, 2.7, 2.86, .0, .2, col("#2b3038"), ME, .02)
         elif t == "east" and r < .6:
             face(*A, c - h_, c + h_, .7, 2.7, -.04, .08, col("#5c7080"), ME, .04); [face(*A, c - h_ + .15, c + h_ - .15, .95 + .3 * s, 1.08 + .3 * s, -.01, .06, col("#7d929c"), ME, .02) for s in range(5)]
         elif r < .85: face(*A, c - h_, c + h_, .85, 2.6, -.05, .08, col(tc), WA, .04); face(*A, c - h_ + .12, c + h_ - .12, .97, 2.48, -.03, .06, col("#fff"), GL, .01); face(*A, c - .04, c + .04, .97, 2.48, -.01, .06, col(tc), ME, .01)
         else: [face(*A, c - h_ * .7, c + h_ * .7, 1. + s * .2, 1.12 + s * .2, -.03, .08, col("#767e88"), ME, .02) for s in range(6)]
-        if not cov and rng.random() < .55: face(*A, c - h_, c + h_, 3.4, 4.6, -.06, .06, col(tc), WA, .03); face(*A, c - h_ + .1, c + h_ - .1, 3.5, 4.5, -.04, .05, col("#fff"), GL, .01)
-        elif not cov and t == "west" and q % 3 == 0 and w > 2: sign(side, i, i + 1, i, i + 1, c, 3.45, 1.9, .95, [7, 8, 12, 13][q % 4], .0)
+        if not cov(c) and rng.random() < .55: face(*A, c - h_, c + h_, 3.4, 4.6, -.06, .06, col(tc), WA, .03); face(*A, c - h_ + .1, c + h_ - .1, 3.5, 4.5, -.04, .05, col("#fff"), GL, .01)
+        elif not cov(c) and t == "west" and q % 3 == 0 and w > 2: sign(side, i, i + 1, i, i + 1, c, 3.45, 1.9, .95, [7, 8, 12, 13][q % 4], .0)
+for side, i, a0, a1 in runs:
+    m = (a0 + a1) / 2; px, pz = (m, i + .5) if side[0] == "z" else (i + .5, m)
+    run(side, i, a0, a1, m, px, pz, lambda c, side=side, i=i: roofed(*((c, i + .5 + (side == "z1") - (side == "z0")) if side[0] == "z" else (i + .5 + (side == "x1") - (side == "x0"), c))))
+# ── 斜牆：每一邊只在面向可走區的部分建立立面
+for e in WALLS:
+    p = [tuple(v) for v in e["p"]]; cap(p, TOP - .02, col("#5d6068"), FL)
+    for (ax, az), t, l in edges(p):
+        n = max(1, round(l / .25)); dx, dz = math.cos(t), math.sin(t); free = [op(math.floor(ax + dx * l * (k + .5) / n - dz * .2), math.floor(az + dz * l * (k + .5) / n + dx * .2)) and not any(o is not e and SH.inside(o, ax + dx * l * (k + .5) / n - dz * .2, az + dz * l * (k + .5) / n + dx * .2) for o in WALLS) for k in range(n)]; s0 = None
+        for k in range(n + 1):
+            on = k < n and free[k]
+            if on and s0 is None: s0 = k
+            if not on and s0 is not None:
+                u0, u1 = l * s0 / n, l * k / n; s0 = None
+                if u1 - u0 < .4: continue
+                w = lambda u, ax=ax, az=az, dx=dx, dz=dz: (ax + dx * u, az + dz * u); m = (u0 + u1) / 2
+                with turned(ax, az, t): run("z1", -1, u0, u1, m, *w(m), lambda c, w=w, dx=dx, dz=dz: roofed(w(c)[0] - dz * .5, w(c)[1] + dx * .5))
 # ── 區域標示：各入口上方的 A／B 大字與地面箭頭
 for side, i, a, y, k in F.SIGNS:
+    x, z, dx, dz = (a, i, 0, 1 if side == "z1" else -1) if side[0] == "z" else (i, a, 1 if side == "x1" else -1, 0)
+    if op(math.floor(x), math.floor(z)) or not op(math.floor(x + dx), math.floor(z + dz)) or inwall(x + dx + .5 * (dz != 0), z + dz + .5 * (dx != 0)): print("招牌位置無效，略過", (side, i, a, k)); continue
     if y: sign(side, i, i + 1, i, i + 1, a, y, 2.9, 1.45, k, .02)
 for x, z, a, c in F.ARROWS: arrow(x, z, a, c)
+DATA = core_layout.data(F); FLOOR = DATA["solids"] + DATA["ramps"]; up = lambda x, z: SH.height(FLOOR, x, z, 1.6)
 for (x0, x1, z0, z1), c in zip(F.SITES, ("#3d9cba", "#c8573e")):
-    for (a, b_, d, e) in ((x0, x1, z0, z0 + .16), (x0, x1, z1 - .16, z1), (x0, x0 + .16, z0, z1), (x1 - .16, x1, z0, z1)): quad((a, .012, d), (b_ - a, 0, 0), (0, 0, e - d), 1, 1, srgb(c), PAINT, flip=True)
-    X, Z = (x0 + x1) / 2, (z0 + z1) / 2; ring(X, .012, Z, 2.5, 2.62, srgb(c), PAINT); ring(X, .012, Z, 1.6, 2., srgb(c), PAINT)
+    # 區域邊線逐格貼合地面高低，斜坡與牆內略過
+    for (a, b_, d, e) in ((x0, x1, z0, z0 + .16), (x0, x1, z1 - .16, z1), (x0, x0 + .16, z0, z1), (x1 - .16, x1, z0, z1)):
+        n = round(max(b_ - a, e - d) / .5); al = b_ - a > e - d
+        for k in range(n):
+            u0, u1 = (a + (b_ - a) * k / n, a + (b_ - a) * (k + 1) / n) if al else (a, b_); v0, v1 = (d, e) if al else (d + (e - d) * k / n, d + (e - d) * (k + 1) / n); h = [up(u, v) for u in (u0, u1) for v in (v0, v1)]
+            if max(h) - min(h) < .02 and not inwall(u0, v0): quad((u0, h[0] + .014, v0), (u1 - u0, 0, 0), (0, 0, v1 - v0), 1, 1, srgb(c), PAINT, flip=True)
+    for q_ in F.EX:
+        if q_["t"] == "plat" and len(q_["p"]) == 8:
+            cx, cz = sum(v[0] for v in q_["p"]) / 8, sum(v[1] for v in q_["p"]) / 8; r = math.hypot(q_["p"][0][0] - cx, q_["p"][0][1] - cz)
+            if x0 < cx < x1 and z0 < cz < z1: ring(cx, q_["y1"] + .012, cz, r * .78, r * .82, srgb(c), PAINT); ring(cx, q_["y1"] + .012, cz, r * .5, r * .62, srgb(c), PAINT)
 # ── 屋頂、門楣、掩體、高台
 for x0, x1, z0, z1 in F.ROOF:
     t = zone((x0 + x1) / 2, (z0 + z1) / 2); wc, tc, gl, _ = PAL[t]; box(x0 - .3, x1 + .3, 4.2, 4.62, z0, z1, col(tc), WA, .05, 1.5); al = x1 - x0 > z1 - z0; n = max(1, round(max(x1 - x0, z1 - z0) / 3))
@@ -60,29 +92,9 @@ for x0, x1, z0, z1 in F.ROOF:
         p = (x0 if al else z0) + .2 + (max(x1 - x0, z1 - z0) - .4) * (k + .5) / n; cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
         if al: box(p - .7, p + .7, 4.12, 4.19, cz - .08, cz + .08, (1, 1, 1), gl, .01)
         else: box(cx - .08, cx + .08, 4.12, 4.19, p - .7, p + .7, (1, 1, 1), gl, .01)
-for x0, x1, z0, z1, h, st in F.COVER:
-    gl = PAL[zone((x0 + x1) / 2, (z0 + z1) / 2)][2]
-    if st == "crate":
-        crate(x0, x1, z0, z1, -.07, min(h, 1.25), gl, ["#b4c2d0", "#cbb48e", "#a3c4be"][int(abs(x0 * 3)) % 3])
-        if h > 1.3: crate(x0, x1, z0, z1, 1.25, h, gl, "#a5b3c2")
-    elif st == "barrier": box(x0 + .05, x1 - .05, -.1, h - .1, z0 + .05, z1 - .05, col("#8d8474"), WA, .08); box(x0, x1, h - .2, h, z0, z1, col("#4b5058"), ME, .05); box(x0 + .02, x1 - .02, .55, .62, z0 + .02, z1 - .02, (1, 1, 1), gl, .01)
-    else:
-        c = "#4c8c98" if x0 > 0 else "#b0603c"; box(x0 + .08, x1 - .08, .12, h - .06, z0 + .08, z1 - .08, col(c), CO, .02)
-        for a in (x0, x1 - .16):
-            for b_ in (z0, z1 - .16): box(a, a + .16, 0, h, b_, b_ + .16, col("#39424c"), ME, .03)
-        for y in (0, h - .16):
-            for b_ in (z0, z1 - .16): box(x0, x1, y, y + .16, b_, b_ + .16, col("#39424c"), ME, .03)
-            for a in (x0, x1 - .16): box(a, a + .16, y, y + .16, z0, z1, col("#39424c"), ME, .03)
-for x0, x1, z0, z1, y0, y1 in F.PLAT:
-    t = zone((x0 + x1) / 2, 0); box(x0, x1, y0, y1, z0, z1, col("#8299a3" if t == "east" else "#957468"), FL, .05, 1.2); box(x0 + .02, x1 - .02, y1 - .3, y1 - .22, z0 - .015, z1 + .015, (1, 1, 1), PAL[t][2], .005); box(x0 - .015, x1 + .015, y1 - .3, y1 - .22, z0 + .02, z1 - .02, (1, 1, 1), PAL[t][2], .005)
-for x0, x1, z0, z1, y0, y1, d in F.RAMP:
-    al = d[1] == "x"; up = d[0] == "+"; ln = (x1 - x0) if al else (z1 - z0); wd = (z1 - z0) if al else (x1 - x0); f = lambda q_, w, dy=0: ((x0 + (q_ if up else ln - q_), y0 + (y1 - y0) * q_ / ln + dy, z0 + w) if al else (x0 + w, y0 + (y1 - y0) * q_ / ln + dy, z0 + (q_ if up else ln - q_)))
-    def sq(q0, q1, w0, w1, c, m, dy, n=1, k=1): o = np.array(f(q0, w0, dy)); u = np.array(f(q1, w0, dy)) - o; v = np.array(f(q0, w1, dy)) - o; quad(o, u, v, n, k, c, m, flip=np.cross(u, v)[1] < 0)
-    gl = PAL[zone(x0, 0)][2]; sq(0, ln, 0, wd, col("#7892a0" if x0 > 0 else "#8b6f66"), FL, 0, 4, 3); [sq(k + .4, k + .52, .25, wd - .25, col("#4c4f57"), PAINT, .012) for k in range(int(ln))]; [sq(.1, ln - .1, w, w + .06, (1, 1, 1), gl, .014) for w in (.08, wd - .14)]
-    for w in (0, wd):
-        p = [np.array(v) for v in (f(0, w), f(ln, w), np.array(f(ln, w)) * (1, 0, 1) + (0, y0, 0))]; out = np.array((0, 0, 1 if w else -1) if al else (1 if w else -1, 0, 0))
-        if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), out) < 0: p.reverse()
-        M.add([tuple(v) for v in p], [[0, 1, 2]], [[(v[0] / 4 + v[2] / 4, v[1] / 4) for v in p]], col("#6d7f88" if x0 > 0 else "#7d645b"), WA)
+for x0, x1, z0, z1, h, st in F.COVER: piece(x0, x1, z0, z1, 0, h, st, look, ((x0 + x1) / 2, (z0 + z1) / 2))
+for e in F.EX:
+    if e["t"] not in ("wall", "sink"): element(e, look)
 # ── 牆後樓房：退縮量體、窗與屋頂設備，讓露天區望出去仍是城市
 for x0, x1, z0, z1 in core_layout.walls(F):
     if x1 - x0 < 4 or z1 - z0 < 4: continue
@@ -106,6 +118,6 @@ for z, hw in F.FLAGS: box(-hw, hw, 4.7, 4.95, z - .15, z + .15, col("#5e5648"), 
 for z, pa, pb in F.PIPES: tube([(pa, 4.75, z), (pb, 4.75, z)], .16, col("#5f727c"), PAINT, 10); [box(x - .22, x + .22, 4.5, 5, z - .22, z + .22, col("#46586a"), ME, .04) for x in np.linspace(pa + 3, pb - 1, 4)]
 skyline(F.H + 14); shade()
 ob = M.build(NAME.upper() + "_VISUAL", mats); d = core_layout.data(F)
-for i, b_ in enumerate(d["solids"]): empty(f"COL_SOLID_{b_['k']}_{i:03}", b_["x"], (b_["b"] + b_["t"]) / 2, b_["z"], (b_["w"], (b_["t"] - b_["b"]) / 2, b_["h"]))
+nodes(d)
 for t, l in enumerate(d["spawns"]): [empty(f"SPAWN_{t}_{i}", v["x"], v["y"], v["z"]) for i, v in enumerate(l)]
 export(os.path.join(RAW, NAME + ".glb"), export_image_format="AUTO", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_tangents=False)

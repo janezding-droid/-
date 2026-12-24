@@ -3,7 +3,7 @@ import { Game } from "../core/game";
 import { rules } from "../config/rules";
 import { coreRules, coreSetup, economy, formats, marks, orbs, trim } from "../config/core";
 import { gates, holds, ramps, siteOf, sites, solids, spawns, tact, useMap } from "../config/maps";
-import { blocked, sight } from "../core/world";
+import { blocked, floorAt, sight } from "../core/world";
 import { locate, nodes, travel } from "../ai/path";
 import { move } from "../core/move";
 import { hit } from "../core/hit";
@@ -18,7 +18,7 @@ const duel = (a = 2, b = 3, fmt: keyof typeof formats = "core4") => {
 };
 const start = (g: Game) => { g.phase = "play"; g.time = g.r.duration; };
 const hold = (g: Game, id: number, sec: number, use = true) => { for (let i = 0; i < sec * 60 && g.phase === "play"; i++) g.step({ [id]: { ...empty(), yaw: g.ps[id].yaw, use } }); };
-const toSite = (g: Game, id: number, s = 0) => { const r = sites[s] as any, p = g.ps[id]; Object.assign(p, { x: ((r.x0 ?? r[0]) + (r.x1 ?? r[2])) / 2, y: 0, z: ((r.z0 ?? r[1]) + (r.z1 ?? r[3])) / 2, vx: 0, vz: 0, ground: true }); };
+const toSite = (g: Game, id: number, s = 0) => { const r = sites[s] as any, p = g.ps[id]; const x = ((r.x0 ?? r[0]) + (r.x1 ?? r[2])) / 2, z = ((r.z0 ?? r[1]) + (r.z1 ?? r[3])) / 2; Object.assign(p, { x, y: floorAt(x, z, 1.5), z, vx: 0, vz: 0, ground: true }); };
 const sides = (g: Game) => [g.ps.find((p) => p.team === g.attack)!, g.ps.find((p) => p.team !== g.attack)!];
 test("安裝、放手中斷、半程保留與拆除", () => {
   const g = duel(); start(g); const [a, d] = sides(g); toSite(g, a.id); Object.assign(d, { x: a.x + 1, y: 0, z: a.z });

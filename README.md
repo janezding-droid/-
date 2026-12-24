@@ -1,4 +1,4 @@
-# 特戰英灝 v3.6.3
+# 特戰英灝 v3.7.0
 
 瀏覽器第一人稱特務競技遊戲（原名英昊城奪寶）。十三名特務，兩種玩法：核心死鬥與寶物攻防。電腦用鍵鼠，手機與平板用橫向觸控。單機不需要帳號或外部服務。
 
@@ -21,9 +21,13 @@
 
 輔助瞄準在「操作與設定」調整：關閉、標準、強力。觸控預設強力，鍵鼠預設標準。準星靠近可見敵人時會減速、跟隨並計入提前量，不會隔牆或隔煙鎖定。
 
+遠程普攻站定時完全準確；跑動時最多偏 1.9 度，離地再加 1.2 度。準星張開的大小就是實際散射範圍。
+
 ## 核心死鬥
 
 A、B 兩個據點與中路。三對三以下在「英灝工坊」（76 × 80 公尺），四對四以上在「英灝要塞」（100 × 100 公尺，每區三個入口）。進攻方安裝核心後守到引爆，防守方須拆除。每人每局一條命。
+
+兩張場地都有多層高低差：每個據點的攻守雙方各有高處架點（1.2 至 2.6 公尺，附胸牆），並有下沉廣場、壕溝、棧橋與斜牆。開閘前雙方互相看不見。
 
 - 四勝制：每三局換邊，先贏四局。六勝制：每五局換邊，先贏六局。
 - 安裝 3 秒，拆除 6 秒，過半會保留進度。引爆倒數工坊 24 秒、要塞 30 秒。
@@ -41,7 +45,7 @@ A、B 兩個據點與中路。三對三以下在「英灝工坊」（76 × 80 �
 
 ## 寶物攻防與生涯
 
-1 對 1 到 5 對 5，空位由 AI 補上。AI 分新手、標準、高手三級，都會有反應延遲、瞄準飄移與漏擋。「時間與回合」可調每局 30 秒至 10 分鐘、1 至 15 回合（每回合攻守各一局）、備戰、復活與起始金幣。
+1 對 1 到 5 對 5，空位由 AI 補上。AI 分新手、標準、高手三級，都會有反應延遲、瞄準飄移與漏擋。任何難度的反應都不低於 0.2 秒，瞄準依據也是 0.2 秒前看到的位置。標準與高手的走位、架點、集火與進攻時機由自我對戰訓練而來。「時間與回合」可調每局 30 秒至 10 分鐘、1 至 15 回合（每回合攻守各一局）、備戰、復活與起始金幣。
 
 生涯包含十五個關卡、六項能力值（火力、精準、生存、奪寶、防守、團隊）、Elo 積分、玩家排名、英雄勝率與最近 30 場紀錄。快速賽與經典賽計入積分與全服英雄勝率，自訂與關卡不計。填寫暱稱才會上傳個人數據。生涯資料存在瀏覽器，清除網站資料會重新開始。
 
@@ -62,13 +66,14 @@ npm run build
 | src/ai | path.ts 三維導航，brain.ts 決策 |
 | src/core/core.ts | 核心死鬥的安裝、拆除、勝負與經濟 |
 | src/ai/tactics.ts | 核心死鬥的隊伍戰術：分路、守點、回防、拆除 |
-| src/config | maps.ts 切換場地（arena 英灝城、forge 英灝工坊、citadel 英灝要塞），core.ts 核心死鬥數值，agents.ts 特務與普攻節奏，rules.ts 規則，shop.ts 九種改裝，arena.json 與 forge.json 由腳本產生，請勿手改 |
+| src/config | maps.ts 切換場地（arena 英灝城、forge 英灝工坊、citadel 英灝要塞），core.ts 核心死鬥數值，agents.ts 特務與普攻節奏，rules.ts 規則，shop.ts 九種改裝，arena.json、forge.json 與 citadel.json 由 tools/blender 的配置腳本產生，請勿手改；ai.ts 是 AI 難度與訓練出的戰術參數 |
 | src/career | 能力值、積分、評分公式與關卡 |
 | src/net/cloud.ts | 排名與英雄勝率。數值大改時把 SEASON 遞增即可重新累計 |
 | src/net/room.ts | 房主模擬、12 Hz 快照、輸入序號比對的本地預測 |
 | src/render | assets.ts 動畫混合，kinematics.ts 第一人稱體感，skillfx.ts 技能特效，vfx.ts 著色器與粒子，thrift.ts 自動節能 |
 | src/audio/sfx.ts | 多層合成音效。若要換成採樣，把檔案放進 public/assets/audio，並以 index.json 列出檔名（如 ["parry.ogg"]） |
-| tools/audit.ts | 場地稽核：開門互看、機器人推擠閘門、隨機走跳卡死 |
+| tools/audit.ts | 場地稽核：開門互看、機器人推擠閘門、隨機走跳卡死、守點與高低差（terrain） |
+| tools/train.ts | AI 戰術訓練：自我對戰演化參數（evolve），並與原始戰術對照（versus） |
 | tools | Blender 美術管線，見 tools/README.md |
 
 連線測試需要 Java 與 Firebase Database Emulator 4.11.2：`RTDB_JAR=/path/to.jar bash tools/test-room.sh`。瀏覽器冒煙測試：`npx vite preview` 後執行 `node tools/smoke.mjs`。
@@ -81,7 +86,7 @@ Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 d
 
 ## 英雄平衡
 
-`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。工坊 3 對 3 與要塞 5 對 5 共 330 場，特務勝率 43% 至 56%。普攻節奏在 src/config/core.ts 的 marks：遠程打掉 230 生命約需 1.6 至 2.6 秒。
+`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。v3.7 新地形下工坊 3 對 3 與要塞 5 對 5 共 250 場，特務勝率 45% 至 59%，攻方回合勝率約 52% 至 58%。普攻節奏在 src/config/core.ts 的 marks：遠程打掉 230 生命約需 1.6 至 2.6 秒。
 
 ## 素材授權
 
@@ -90,6 +95,8 @@ Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 d
 ## 素材載入
 
 `src/render/depot.ts` 負責下載：優先序、12 秒停頓偵測、最多重試 4 次、大小驗證、本機快取（依雜湊更新）。`src/ui/loading.ts` 顯示逐項進度，失敗時可重試或先進場。模型以 gzip 壓成 `.bin`，清單 `src/config/assets.json` 由 `tools/pack.mjs` 產生。所有素材就緒並編譯完成後才開始計時。
+
+地形元件（斜牆、多邊形平台、任意方向坡道、胸牆、下沉區）在 `tools/blender/shapes.py`，外觀在 `terrain.py`。多邊形必須為凸，否則會直接報錯。奪寶場地的配置是 `layout.py`。
 
 新增核心死鬥場地：仿照 `tools/blender/citadel_layout.py` 寫配置，執行該檔、`forge.py <名稱>`、`tools/pack.mjs`，再用 `tools/audit.ts` 檢查視線、推擠與卡死。
 

@@ -4,21 +4,24 @@ import citadel from "./citadel.json";
 /** 場地資料由 tools/pack.mjs 從 GLB 的具名節點產生，請勿手改 arena.json 與 forge.json。
  *  以下匯出為即時綁定：useMap() 切換後，所有模組讀到的都是目前場地。 */
 export type V = { x: number; y: number; z: number };
-export type Box = { x: number; z: number; w: number; h: number; b: number; t: number; k?: string; dx?: number; dz?: number };
+/** 方體：中心 x z、半尺寸 w h、底 b、頂 t。a 為水平旋轉（弧度）；p 為凸多邊形輪廓（此時 w h 是外框）；dx dz 為上坡方向（旋轉方體以自身座標計） */
+export type Box = { x: number; z: number; w: number; h: number; b: number; t: number; k?: string; dx?: number; dz?: number; a?: number; p?: number[][] };
 export type Rect = { x0: number; x1: number; z0: number; z1: number };
 export type Gate = Rect & { side: number };
 export type MapName = "arena" | "forge" | "citadel";
+/** 守點：站位、注視點（ly 為注視高度）；high 表示高處架點 */
+export type Hold = V & { tag: string; lx: number; lz: number; ly?: number; high?: boolean };
 export type Tact = { stage: V[][]; plant: V[][]; smoke: V[][] };
 type Area = Rect & { name: string };
-type Data = { solids: Box[]; ramps: Box[]; exits: V[]; meds: V[]; loot: (V & { hot: boolean })[]; spawns: V[][]; sites?: Rect[]; gates?: Gate[]; holds?: (V & { tag: string; lx: number; lz: number })[]; limit?: number; tact?: Tact; areas?: Area[] };
+type Data = { solids: Box[]; ramps: Box[]; exits: V[]; meds: V[]; loot: (V & { hot: boolean })[]; spawns: V[][]; sites?: Rect[]; gates?: Gate[]; holds?: Hold[]; limit?: number; tact?: Tact; areas?: Area[] };
 export const point = (x: number, z: number, y = 0): V => ({ x, y, z });
-const all: Record<MapName, Data> = { arena, forge, citadel };
+const all = { arena, forge, citadel } as unknown as Record<MapName, Data>;
 /** 場地名稱與適用人數：核心死鬥三對三以下在工坊，四對四以上在要塞 */
 export const mapName: Record<MapName, string> = { arena: "英灝城", forge: "英灝工坊", citadel: "英灝要塞" };
 export const coreMap = (size: number): MapName => (size > 3 ? "citadel" : "forge");
-export let current: MapName = "arena", solids: Box[] = arena.solids, ramps: Box[] = arena.ramps, exits: V[] = arena.exits, meds: V[] = arena.meds, caches: (V & { hot: boolean })[] = arena.loot, spawns: V[][] = arena.spawns, limit = 51.5;
+export let current: MapName = "arena", solids: Box[] = all.arena.solids, ramps: Box[] = all.arena.ramps, exits: V[] = arena.exits, meds: V[] = arena.meds, caches: (V & { hot: boolean })[] = arena.loot, spawns: V[][] = arena.spawns, limit = 51.5;
 export let tact: Tact = { stage: [[], []], plant: [[], []], smoke: [[], []] }, areas: Area[] = [];
-export let sites: Rect[] = [], gates: Gate[] = [], holds: (V & { tag: string; lx: number; lz: number })[] = [];
+export let sites: Rect[] = [], gates: Gate[] = [], holds: Hold[] = [];
 const watch: (() => void)[] = [];
 /** 場地切換時重建各模組的快取（碰撞格、導航點） */
 export const onMap = (f: () => void) => { watch.push(f); f(); };

@@ -1,9 +1,9 @@
 import * as T from "three";
 import type { Game } from "../core/game";
 import { P, angle, dist, dist3, wrap } from "../core/model";
-import { agents, gait, melee } from "../config/agents";
+import { agents, gait, melee, spread } from "../config/agents";
 import { fuseText } from "../config/core";
-import { current, exits, sites, solids, ramps, zone } from "../config/maps";
+import { Box, current, exits, sites, solids, ramps, zone } from "../config/maps";
 import { sight } from "../core/world";
 import { objective } from "../ui/signals";
 import type { View } from "./view";
@@ -14,8 +14,14 @@ const plans = new Map<string, HTMLCanvasElement>();
 function base() {
   const had = plans.get(current); if (had) return had;
   const plan = document.createElement("canvas"); plans.set(current, plan); const forge = sites.length > 0; plan.width = plan.height = 832; const c = plan.getContext("2d")!; c.scale(8, 8); c.translate(52, 52); c.fillStyle = "#1b2430"; c.fillRect(-52, -52, 104, 104); if (forge) { c.fillStyle = "#2f3b49"; const f = solids[0]; c.fillRect(f.x - f.w, f.z - f.h, f.w * 2, f.h * 2); sites.forEach((s, i) => { c.fillStyle = i ? "#6b3a33" : "#2f5a6e"; c.fillRect(s.x0, s.z0, s.x1 - s.x0, s.z1 - s.z0); }); } else { c.fillStyle = "#101720"; c.fillRect(-31, -2, 14, 4); c.fillRect(17, -2, 14, 4); }
-  for (const b of [...solids].sort((a, b) => a.t - b.t)) if (b.k === "ceil") continue; else if (b.k === "block") { c.globalAlpha = 1; c.fillStyle = "#0e141b"; c.fillRect(b.x - b.w, b.z - b.h, b.w * 2, b.h * 2); } else if (b.t > 0.5 && Math.abs(b.x) < 52 && Math.abs(b.z) < 52) { c.fillStyle = b.k === "deck" || b.k === "terrace" || b.k === "roof" ? "#40576a" : b.t > 6.5 && b.k === "tower" ? "#5d7a8f" : b.t < 1.6 ? "#4a4d55" : "#7d8794"; c.globalAlpha = b.k === "deck" ? 0.8 : 1; c.fillRect(b.x - b.w, b.z - b.h, b.w * 2, b.h * 2); }
-  c.globalAlpha = 1; for (const b of ramps) { const l = c.createLinearGradient(b.x - b.w * b.dx!, b.z - b.h * b.dz!, b.x + b.w * b.dx!, b.z + b.h * b.dz!); l.addColorStop(0, "#26323f"); l.addColorStop(1, "#6d8799"); c.fillStyle = l; c.fillRect(b.x - b.w, b.z - b.h, b.w * 2, b.h * 2); }
+  const trace = (b: Box) => { const n = b.a ?? 0, u = Math.cos(n), v = Math.sin(n); c.beginPath(); for (const [x, z] of b.p ?? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [b.x + i * b.w * u - j * b.h * v, b.z + i * b.w * v + j * b.h * u])) c.lineTo(x, z); c.closePath(); c.fill(); };
+  const tone = (y: number) => (y < -0.5 ? "#182233" : y < 0.5 ? "#374555" : y < 1.6 ? "#46596b" : y < 3 ? "#5a7488" : y < 4.6 ? "#6b899e" : "#86a3b6");
+  for (const b of [...solids].sort((a, b) => a.t - b.t)) {
+    if (b.k === "ceil" || b.k === "tunnel") continue; c.globalAlpha = b.k === "deck" ? 0.85 : 1;
+    if (b.k === "block" || b.k === "edge") c.fillStyle = "#0e141b"; else if (b.k === "ground") { if (forge && b.t < -0.5) c.fillStyle = tone(b.t); else continue; } else if (b.k === "basin") c.fillStyle = tone(b.t); else c.fillStyle = ["deck", "terrace", "roof", "tower"].includes(b.k ?? "") ? tone(b.t) : b.k === "parapet" ? "#9fb0bd" : b.t - Math.max(-1.2, b.b) < 1.6 ? "#4a4d55" : "#7d8794";
+    trace(b);
+  }
+  c.globalAlpha = 1; for (const b of ramps) { const n = b.a ?? 0, ux = b.dx! * Math.cos(n) - b.dz! * Math.sin(n), uz = b.dx! * Math.sin(n) + b.dz! * Math.cos(n), r = b.dx ? b.w : b.h, l = c.createLinearGradient(b.x - ux * r, b.z - uz * r, b.x + ux * r, b.z + uz * r); l.addColorStop(0, tone(b.b)); l.addColorStop(1, tone(b.t)); c.fillStyle = l; trace(b); }
   if (forge) { c.textAlign = "center"; c.textBaseline = "middle"; c.font = "900 7px system-ui"; c.fillStyle = "#ffffffb0"; sites.forEach((s, i) => c.fillText("AB"[i], (s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2)); }
   return plan;
 }
@@ -86,7 +92,7 @@ function coreMarks(c: CanvasRenderingContext2D, g: Game, p: P, me: P, proj: (x: 
   if (g.phase !== "end") sites.forEach((s, i) => { const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2; if (Math.hypot(p.x - x, p.z - z) > 12) badge(x, 3.2, z, "AB"[i], i ? "#ff9a7a" : "#7fdcff"); });
 }
 function crosshair(c: CanvasRenderingContext2D, view: View, g: Game, p: P, x: number, y: number, s: number) {
-  const fb = view.fb, w = gait[p.a], v = Math.hypot(p.vx, p.vz), gap = (4 + fb.spread * 15 + Math.min(1, v / 7) * 4 + (p.ground ? 0 : 5)) * s, cd = Math.min(1, p.cd.A / Math.max(0.01, w.chain[p.stage]?.gap ?? 1));
+  const fb = view.fb, w = gait[p.a], wide = (Math.tan(spread(p.a, p.vx, p.vz, p.ground)) * view.h) / 2 / Math.tan((view.cam.fov * Math.PI) / 360), gap = (fb.aim += (wide - fb.aim) * 0.35) + (4 + fb.spread * 15) * s, cd = Math.min(1, p.cd.A / Math.max(0.01, w.chain[p.stage]?.gap ?? 1));
   const bar = (a: number, r0: number, r1: number, col: string, l: number) => { c.beginPath(); c.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); c.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); c.strokeStyle = col; c.lineWidth = l; c.stroke(); };
   const charged = p.t.charge > 0 || p.t.counter > 0, col = charged ? hue.loot : "#ffffff"; c.lineCap = "butt";
   if (melee(p.a)) { for (const a of [Math.PI * 0.25, Math.PI * 0.75]) for (const [k, l] of [["#0a0d12a0", 4], [col, 2]] as const) bar(a, gap + 2, gap + 9 * s, k, l); }

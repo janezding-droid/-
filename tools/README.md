@@ -4,10 +4,11 @@
 
 | 指令 | 產物（tools/raw） |
 | --- | --- |
+| `python tools/blender/layout.py`（奪寶）、`forge_layout.py`、`citadel_layout.py` | 由配置輸出 src/config 的碰撞與戰術點 JSON |
 | `python tools/blender/arena.py` | urban_arena.glb：場地、COL_／EXIT_／LOOT_／MED_／SPAWN_ 節點 |
 | `python tools/blender/make_agents.py [編號]` | n.glb（第三人稱）、n_fp.glb（第一人稱手臂） |
 | `python tools/blender/props.py` | props.glb：弩塔、爆桶、岩障、寶物等 |
-| `node tools/pack.mjs` | 壓縮到 public，並產生 src/config/arena.json |
+| `node tools/pack.mjs` | 壓縮到 public，並核對場地碰撞節點與 src/config 的 JSON（ONLY=forge,citadel 可只打包指定檔案） |
 
 人體底模與蒙皮權重取自 [MPFB2 / MakeHuman](https://github.com/makehumancommunity/mpfb2) 的 CC0 資產，先 git clone，再設定 `MPFB_DATA=.../src/mpfb/data`。
 

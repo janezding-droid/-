@@ -10,7 +10,7 @@ export type Label = { v: T.Vector3; n: string; t: number; color: string; big: bo
 const hits = ["hit", "head", "counter", "crit", "burst"];
 /** 事件 → 動畫、特效、音效、鏡頭回饋。模擬層只產生事件，不依賴此檔。 */
 export class Feedback {
-  seq = 0; stop = 0; slow = 0; confirm = 0; heavy = false; kill = 0; spread = 0; flash = 0; flashColor = "#fff"; pulse = 0; pulseColor = "#fff"; hurt = 0; speed = 0; blind = 0; blindMax = 1; beep = 0; count = 0; round = -1; medal = { n: 0, t: 0, head: false, k: "", c: "#fff" };
+  seq = 0; stop = 0; slow = 0; confirm = 0; heavy = false; kill = 0; spread = 0; aim = 0; flash = 0; flashColor = "#fff"; pulse = 0; pulseColor = "#fff"; hurt = 0; speed = 0; blind = 0; blindMax = 1; beep = 0; count = 0; round = -1; medal = { n: 0, t: 0, head: false, k: "", c: "#fff" };
   incoming: { angle: number; t: number }[] = []; labels: Label[] = []; shocks: { v: T.Vector3; t: number; d: number; c: string; r: number; face: boolean }[] = []; title = { text: "", sub: "", t: 0, color: "" };
   ultra = new Ultra();
   constructor(public view: View) {}

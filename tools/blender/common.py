@@ -60,8 +60,9 @@ def material(name, base=(1, 1, 1), rough=.7, metal=0., emit=None, strength=1., t
 
 class Mesh:
     """以頂點、面、UV、頂點色累積的網格。"""
-    def __init__(self): self.v, self.f, self.uv, self.c, self.m = [], [], [], [], []
+    def __init__(self): self.v, self.f, self.uv, self.c, self.m = [], [], [], [], []; self.T = None
     def add(self, verts, faces, uvs, col, mat):
+        if self.T: verts = [self.T(v) for v in verts]
         o = len(self.v); self.v += verts
         for f, u in zip(faces, uvs):
             self.f.append([i + o for i in f]); self.uv.append(u)

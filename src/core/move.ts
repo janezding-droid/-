@@ -2,16 +2,19 @@ import { agents } from "../config/agents";
 import { has } from "../config/shop";
 import type { Rules } from "../config/rules";
 import { P, Input, Effect, dir } from "./model";
-import { blocked, floorAt } from "./world";
+import { blocked, floorAt, press } from "./world";
 export { sight } from "./world";
-/** 水平位移，逐軸滑牆，並容許跨上半公尺內的台階 */
+/** 水平位移，逐軸滑牆，撞上斜牆則順著牆面滑行，並容許跨上半公尺內的台階 */
 export function shift(p: P, x: number, z: number, fx: Effect[]) {
   const n = Math.max(1, Math.ceil(Math.hypot(x, z) / 0.2));
   for (let j = 0; j < n; j++) {
+    const ox = p.x, oz = p.z;
     for (const axis of ["x", "z"] as const) {
       const v = p[axis] + (axis === "x" ? x : z) / n, a = axis === "x" ? v : p.x, b = axis === "z" ? v : p.z;
       if (!blocked(a, p.y, b, fx)) p[axis] = v;
     }
+    const dx = x / n, dz = z / n, got = (p.x - ox) * dx + (p.z - oz) * dz, l = dx * dx + dz * dz;
+    if (got < l * 0.98) { const q = press(ox + dx, p.y, oz + dz); if (q && (q.x - ox) * dx + (q.z - oz) * dz > got + l * 0.02 && Math.hypot(q.x - ox, q.z - oz) < Math.sqrt(l) * 1.05 && !blocked(q.x, p.y, q.z, fx)) { p.x = q.x; p.z = q.z; } }
     if (p.ground) {
       const f = floorAt(p.x, p.z, p.y, fx);
       if (f >= p.y - 0.4) p.y = f;

@@ -167,6 +167,9 @@ export const gait = [
   { chain: [beat(0.82, 0.12, 47)], range: 55, speed: 64, r: 0.18, recoil: 0.8, sound: "spear" },
 ];
 /** 指定落點技能的最大投擲距離（公尺）。 */
+/** 遠程普攻的移動散射（弧度，最大偏角）：站定或慢走時完全準確，跑動時全速約 1.9 度，離地再加 1.2 度。準星大小與此一致。 */
+export const SPREAD = { from: 1.2, full: 6, move: 0.0332, air: 0.021 };
+export const spread = (a: number, vx: number, vz: number, ground: boolean) => (gait[a].speed ? Math.max(0, Math.min(1, (Math.hypot(vx, vz) - SPREAD.from) / (SPREAD.full - SPREAD.from))) * SPREAD.move + (ground ? 0 : SPREAD.air) : 0);
 /** 近戰特務 */
 export const melee = (a: number) => !gait[a].speed;
 export const throwRange: Record<string, number> = { "7E": 30, "7R": 30, "9R": 34, "10Q": 14, "10E": 15, "10R": 24, "12Q": 22, "2E": 24, "3R": 24, "4Q": 26, "4R": 28, "5E": 22, "5R": 20 };

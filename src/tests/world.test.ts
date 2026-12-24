@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { caches, exits, meds, ramps, solids, spawns } from "../config/maps";
-import { blocked, clear, floorAt, ray } from "../core/world";
+import { caches, exits, holds, meds, ramps, solids, spawns, tact, useMap } from "../config/maps";
+import { blocked, clear, floorAt, ray, sight } from "../core/world";
 import { field, locate, nodes } from "../ai/path";
 import { player, empty, dir, Input } from "../core/model";
 import { move } from "../core/move";
@@ -39,7 +39,7 @@ test("斜坡能走上高台，走出邊緣會墜落並著地", () => {
   const f = at(37, 4, 12); run(f, { x: -1 }, 10); run(f, { x: -1 }, 90); expect(f.y).toBeLessThan(0.5);
 });
 test("跳躍可上 1.2 m 掩體，不能跳上 2.6 m 貨櫃", () => {
-  const p = at(-9, 0, 21.2); run(p, { z: -1, jump: true }, 1); run(p, { z: -1 }, 32); expect(p.y).toBeCloseTo(1.2, 1);
+  const p = at(-11, 0, 23); run(p, { z: -1, jump: true }, 1); run(p, { z: -1 }, 32); expect(p.y).toBeCloseTo(1.2, 1);
   const q = at(22, 0, 11.5); run(q, { z: -1, jump: true }, 1); run(q, { z: -1 }, 60); expect(q.y).toBeCloseTo(0, 1);
 });
 test("急停：反向輸入 0.06 秒內歸零", () => {
@@ -52,4 +52,26 @@ test("射線命中斜面與地面，落點貼合高台", () => {
   const v = aimPoint(p, "3R", []); expect(Number.isFinite(v.x + v.y + v.z)).toBe(true);
   const q = at(46.4, 7, 0, 2); q.yaw = -Math.PI / 2; q.pitch = -0.5; const u = aimPoint(q, "2E", []); expect(floorAt(u.x, u.z, u.y)).toBeCloseTo(u.y, 1);
   expect(dir(0, Math.PI / 2).y).toBeCloseTo(1);
+});
+test("地形不再方正：三張場地都有斜牆或斜向量體、三種以上高度與下沉區", () => {
+  for (const m of ["arena", "forge", "citadel"] as const) {
+    useMap(m); const skew = [...solids, ...ramps].filter((b) => b.a || b.p), y = new Set(nodes.map((n) => Math.round(n.y * 2) / 2)); expect(skew.length / (solids.length + ramps.length), m).toBeGreaterThan(0.4);
+    expect(y.size, m).toBeGreaterThan(5); expect(nodes.some((n) => n.y < -0.9), m).toBe(true); expect(nodes.filter((n) => n.y > 1).length / nodes.length, m).toBeGreaterThan(0.1);
+  }
+  useMap("arena");
+});
+test("斜向坡道、斜牆與多邊形平台：能走上去、擋得住人與彈道、法線朝外", () => {
+  useMap("forge"); const r = ramps.find((b) => b.a && b.t > 2 && Math.abs(Math.sin(2 * b.a)) > 0.9)!, c = Math.cos(r.a!), s = Math.sin(r.a!), p = at(r.x - c * (r.w + 0.6), 0, r.z - s * (r.w + 0.6)); run(p, { x: c, z: s }, 90); expect(p.y).toBeCloseTo(r.t, 1);
+  const w = solids.find((b) => b.k === "block" && b.p && b.p.length === 3 && b.x < -8 && b.x > -13 && b.z < -34)!, [, a, b] = w.p!, m = { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2 }, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = { x: Math.abs(b[1] - a[1]) / l, z: Math.abs(b[0] - a[0]) / l }, h = ray({ x: m.x + n.x * 3, y: 1, z: m.z + n.z * 3 }, { x: -n.x, y: 0, z: -n.z }, 9);
+  expect(h.t).toBeCloseTo(3, 1); expect(h.n.x).toBeCloseTo(n.x, 2); expect(h.n.z).toBeCloseTo(n.z, 2); expect(blocked(m.x + n.x * 0.3, 0, m.z + n.z * 0.3)).toBe(true); expect(blocked(m.x + n.x * 0.6, 0, m.z + n.z * 0.6)).toBe(false);
+  useMap("arena");
+});
+test("每個據點都有攻守雙方可用的高處架點，且看得到區內", () => {
+  for (const m of ["forge", "citadel"] as const) { useMap(m); for (const [i, tags] of [[0, "Aa"], [1, "Bb"]] as const) for (const t of tags) { const l = holds.filter((h) => h.tag === t && h.high); expect(l.length, m + t).toBeGreaterThan(1); expect(l.some((h) => tact.plant[i].some((v) => sight(h, v))), m + t).toBe(true); } }
+  useMap("arena");
+});
+test("貼著斜牆跑會順著牆面滑行，不會停住或穿牆", () => {
+  useMap("forge"); const w = solids.find((b) => b.k === "block" && b.p && b.p.length === 3 && b.x < -8 && b.x > -13 && b.z < -34)!, [, a, b] = w.p!, m = { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2 };
+  const p = at(m.x + 1.2, 0, m.z + 1); run(p, { z: -1 }, 24); expect(p.x).toBeGreaterThan(m.x + 0.6); const x = p.x, z = p.z; const q = at(m.x + 1, 0, m.z + 1); run(q, { x: -1 }, 60); expect(q.z).toBeGreaterThan(m.z + 1.2); expect(blocked(q.x, q.y, q.z)).toBe(false); expect(Number.isFinite(x + z)).toBe(true);
+  useMap("arena");
 });

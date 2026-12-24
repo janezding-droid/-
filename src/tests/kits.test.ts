@@ -9,7 +9,7 @@ import { rules } from "../config/rules";
 import { ramps, solids, useMap } from "../config/maps";
 gain.fill(1); // 驗證規格基準值，不含個別平衡係數
 // 把要塞的障礙全部移除，只留地板，當作淨空的測試場
-useMap("citadel"); const floor = solids.reduce((a, b) => (b.w * b.h > a.w * a.h && b.t < 0.2 ? b : a)); solids.splice(0, solids.length, floor); ramps.splice(0); useMap("forge"); useMap("citadel");
+useMap("citadel"); solids.splice(0, solids.length, { x: 0, z: 0, w: 50, h: 50, b: -1, t: 0, k: "ground" }); ramps.splice(0); useMap("forge"); useMap("citadel");
 /** 兩隊各兩人；0 與 2 為甲隊，1 與 3 為乙隊。放在工坊 A 區空地 */
 const field = (a: number, b = 1, c = 9, d = 3) => {
   const g = new Game({ ...rules, ...coreRules, ...formats.core4, map: "citadel", size: 2, bots: 0, seed: 3 }, [a, b, c, d], 4); g.phase = "play"; g.time = 100; g.fx = [];

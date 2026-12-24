@@ -1,6 +1,6 @@
 import { marks } from "../config/core";
 import type { Game } from "./game";
-import { agents, areaOf, gait, Qcd, throwRange, SIEGE } from "../config/agents";
+import { agents, areaOf, gait, Qcd, spread, throwRange, SIEGE } from "../config/agents";
 import { P, V, Effect, angle, body, chest, dir, dist, dist3, eye, lift, near, offset, wrap, EYE } from "./model";
 import { bulwark, cut, guard, hit, heal, launch, push } from "./hit";
 import { shift } from "./move";
@@ -76,7 +76,10 @@ function release(g: Game, p: P, f: Effect) {
     p.st.shot++;
     const w = gait[p.a], kind = "basic";
     if (!w.speed) field(kind, p, w.range, 0.12).stage = f.stage;
-    else { const e = bolt(kind, w.r, w.speed, w.range); e.stage = f.stage; if (p.a === 3) e.vy = 2.2; }
+    else {
+      // 移動中開火會散射：在圓錐內均勻分布
+      const m = spread(p.a, p.vx, p.vz, p.ground), q = m ? Math.sqrt(g.rand()) * m : 0, c = m ? g.rand() * 6.2832 : 0;
+      const e = bolt(kind, w.r, w.speed, w.range, n, b, y + (Math.cos(c) * q) / Math.max(0.3, Math.cos(u)), u + Math.sin(c) * q); e.stage = f.stage; if (p.a === 3) e.vy = 2.2; }
     return;
   }
   const line = (kind: string, yaw: number, n0: number, count: number, gap: number, wait: number, r: number, t: number, pass: boolean) => { for (let j = 0; j < count; j++) { const v = ground(offset(p, yaw, n0 + j * gap)); if (!pass && !clear({ ...o, y: p.y + 0.9 }, { ...v, y: v.y + 0.9 }, g.fx)) break; const e = field(kind, v, r, t); e.wait = 0.001 + j * wait; e.yaw = yaw; e.stage = j; } };
