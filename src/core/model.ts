@@ -20,8 +20,8 @@ export function player(id: number, a: number, gold: number, bot = true) {
     mods: [] as number[], offer: [] as number[], free: 1,
     combo: 0, stage: 0, ack: 0, name: "", st: stats(),
     cd: { A: 0, B: 0, D: 0, Q: 0, E: 0, R: agents[a].skills.R.cd, aegis: 0 },
-    t: { safe: 0, jam: 0, lock: 0, block: 0, counter: 0, dodge: 0, air: 0, mute: 0, weak: 0, bleed: 0, shield: 0, speed: 0, slow: 0, buff: 0, root: 0, blind: 0, mark: 0, cloak: 0, seal: 0, rush: 0, hit: 0, combat: 0, charge: 0, coyote: 0, chain: 0 },
-    shield: 0, armor: 0, weapon: 0, load: 0, orb: 0, use: false, bleed: 0, buffer: "" as Action | "", ttl: 0, anim: "", intent: "", assist: {} as Record<number, number>,
+    t: { safe: 0, jam: 0, lock: 0, block: 0, counter: 0, dodge: 0, air: 0, mute: 0, weak: 0, bleed: 0, shield: 0, speed: 0, slow: 0, buff: 0, root: 0, blind: 0, mark: 0, cloak: 0, seal: 0, rush: 0, hit: 0, combat: 0, charge: 0, coyote: 0, chain: 0, icd: 0, ward: 0, bind: 0, chill: 0, tag: 0, haste: 0, frenzy: 0, swift: 0, halo: 0, stream: 0, hooked: 0, prey: 0, wet: 0, scout: 0, spin: 0 },
+    shield: 0, frost: 0, halo: -1, prey: -1, armor: 0, weapon: 0, load: 0, orb: 0, use: false, bleed: 0, buffer: "" as Action | "", ttl: 0, anim: "", intent: "", assist: {} as Record<number, number>,
   };
 }
 export type P = ReturnType<typeof player>;

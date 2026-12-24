@@ -46,7 +46,10 @@ export class Feedback {
       act("Ult_Cast"); snd("ult_" + a.a, 1.2); const s = agents[a.a].skills.R;
       if (mine) { kin.ultT = kin.ultD = s.wind + 0.12; this.ultra.start(a.a, s.wind); if (view.hands) view.hands.charge = 2.2; kin.shake = 0.03; } else this.ultra.call(a.a, a.team === me.team);
       this.shock(at.clone().setY(at.y + 0.2), agents[a.a].color, 5, 0.6, false);
-    } else if (k === "shot") { snd("fire_heavy"); if (mine) { kin.recoil(1.6); kin.shake = 0.08; } view.muzzleFlash(a, 2); }
+    } else if (k === "shot") { snd("fire_heavy"); act("Attack_1"); if (mine) { kin.recoil(3.4); kin.shake = 0.13; kin.fov += 5; } view.muzzleFlash(a, 2); }
+    else if (k === "slash") { act("Attack_" + (e.n === 5 ? 3 : 1 + ((e.n + 1) % 2))); snd("swing_blade", e.n === 1 || e.n === 5 ? 1.5 : 1.1); if (mine) { kin.shake = Math.max(kin.shake, e.n === 1 || e.n === 5 ? 0.09 : 0.04); kin.recoil(0.7); if (e.n === 5) kin.fov += 9; } }
+    else if (k === "scout") { snd("cast_7Q", 0.9); if (mine) { this.flash = 0.12; this.flashColor = "#dff0b0"; this.speed = 0.4; } }
+    else if (k === "mend") { for (let i = 0; i < 8; i++) fx.dust.add({ x: q.x + (Math.random() - 0.5) * 0.7, y: q.y + 0.3, z: q.z + (Math.random() - 0.5) * 0.7 }, { x: 0, y: 2.2, z: 0 }, new T.Color("#47fac5"), 0.08, 0.6); }
     else if (k === "dash") { act("Dodge"); snd("dash"); if (mine) this.speed = 0.3; for (let i = 0; i < 14; i++) fx.dust.add({ x: a.x + (Math.random() - 0.5) * 0.7, y: a.y + 0.2 + Math.random() * 1.5, z: a.z + (Math.random() - 0.5) * 0.7 }, { x: a.vx * 0.3, y: 0, z: a.vz * 0.3 }, new T.Color(agents[a.a].color), 0.06, 0.3, 0.12); }
     else if (k === "guard") { act("Block"); snd("guard"); }
     else if (k === "parry") {
@@ -58,7 +61,7 @@ export class Feedback {
       const v = new T.Vector3(q.x, q.y + (k === "head" ? 1.62 : 1.15), q.z), w = Math.min(1, e.n / 70), d = new T.Vector3(q.x - a.x, 0.2, q.z - a.z).normalize(), c = k === "burst" ? "#ff4065" : k === "hit" ? "#ffe2b8" : hue.loot;
       fx.burst(v, c, 8 + Math.round(w * 22), 5 + w * 6, 10, 0.05 + w * 0.03, d); if (w > 0.45 || k !== "hit") this.shock(v, c, 0.8 + w, 0.2);
       if (other) { other.flash.value = 1; if (e.n > 14 && !q.dead) { if (!["Block", "Ult_Cast", "Skill_Q", "Skill_E"].includes(other.shot)) other.play("Hit"); } }
-      snd(e.source === "basic" || e.source === "splash" ? "impact_" + gait[a.a].sound : "hit_" + ({ shard: "meteor", snare: "seal" }[e.source] ?? e.source), 0.7 + w * 0.6); if (k === "head") snd("head_flesh", mine || onMe ? 1.25 : 0.9);
+      snd(e.source === "basic" || e.source === "splash" ? "impact_" + gait[a.a].sound : "hit_" + (({ shard: "meteor", snare: "seal" } as Record<string, string>)[e.source] ?? e.source), 0.7 + w * 0.6); if (k === "head") snd("head_flesh", mine || onMe ? 1.25 : 0.9);
       if (mine) { this.confirm = 0.2; this.heavy = k !== "hit"; if (k === "head") play("headshot", 1.1); else play("confirm", 0.8); this.stop = Math.max(this.stop, melee(a.a) && e.source === "basic" ? 0.03 + w * 0.055 : w > 0.5 ? 0.035 : 0); kin.shake = Math.max(kin.shake, 0.012 + w * 0.045); this.label(v, (k === "burst" ? "引爆 " : k === "counter" ? "反擊 " : "") + e.n, k === "hit" ? "#ffffff" : c, k !== "hit", ((e.seq % 3) - 1) * 28); }
       if (onMe) { this.incoming.push({ angle: angle(me, a), t: 0.75 }); this.incoming = this.incoming.slice(-4); this.hurt = Math.min(0.8, 0.3 + w * 0.5); kin.shake = Math.max(kin.shake, 0.03 + w * 0.07); view.hands && !view.hands.shot && view.hands.play("Hit"); play("hurt", 0.7 + w * 0.5); }
     } else if (k === "kill") {

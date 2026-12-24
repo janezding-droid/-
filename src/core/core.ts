@@ -1,7 +1,7 @@
 import type { Game } from "./game";
-import { agents } from "../config/agents";
+import { agents, LOAD } from "../config/agents";
 import { charge, economy, gear, orbs, plate } from "../config/core";
-import { gates, siteOf, sites, useMap } from "../config/maps";
+import { gates, siteOf, sites, spawns, useMap } from "../config/maps";
 import { Input, P, V, dist, dist3, chest } from "./model";
 import { clear, floorAt } from "./world";
 import { add } from "./skills";
@@ -22,9 +22,13 @@ export function resetCore(g: Game) {
   for (const p of g.ps) if (p.bot) shopBot(g, p);
 }
 export const price = (p: P, i: number) => (i === 4 ? charge[p.a] : gear[i].cost);
-export function owned(p: P, i: number) { return i < 2 ? p.weapon > i : i < 4 ? p.armor >= plate[i - 1] : p.load >= 2; }
+export function owned(p: P, i: number) { return i < 2 ? p.weapon > i : i < 4 ? p.armor >= plate[i - 1] : p.load >= LOAD; }
+/** 可否採買：備戰期間，或開戰十二秒內還沒離開出生點、也沒交戰 */
+export const shopping = (g: Game, p: P) => g.r.core && !p.dead && (g.phase === "prep" || (g.phase === "play" && g.r.duration - g.time < 12 && g.core.st !== "live" && !p.t.combat && spawns[p.team === g.attack ? 0 : 1].some((s) => dist(s, p) < 7)));
+/** 一鍵採買的順序：重甲、名匠武器、精鍛武器、輕甲、技能充能；買不起的自動略過 */
+export const quickBuy = [3, 1, 0, 2, 4, 4, 4];
 export function buy(g: Game, p: P, i: number) {
-  if (g.phase !== "prep" || !gear[i] || owned(p, i) || p.gold < price(p, i)) return false;
+  if (!shopping(g, p) || !gear[i] || owned(p, i) || p.gold < price(p, i)) return false;
   p.gold -= price(p, i);
   if (i < 2) p.weapon = i + 1; else if (i < 4) p.armor = plate[i - 1]; else p.load++;
   return true;
@@ -32,9 +36,9 @@ export function buy(g: Game, p: P, i: number) {
 /** 機器人採買：有錢全買，缺錢存錢，全隊同調 */
 function shopBot(g: Game, p: P) {
   const first = g.leg % g.r.swap === 0, team = g.ps.filter((q) => q.team === p.team), avg = team.reduce((s, q) => s + q.gold, 0) / team.length, last = g.leg % g.r.swap === g.r.swap - 1 || g.scores[1 - p.team] === g.r.win - 1;
-  if (first) { buy(g, p, p.id % 4 < 2 ? 2 : 4); buy(g, p, 4); return; }
+  if (first) { buy(g, p, p.id % 4 < 2 ? 2 : 4); for (let i = 0; i < LOAD; i++) buy(g, p, 4); return; }
   if (avg < 2600 && !last) { if (p.gold > 2800) buy(g, p, 2); return; }
-  if (p.gold >= 4100) buy(g, p, 1); buy(g, p, 3); buy(g, p, 0); buy(g, p, 2); buy(g, p, 4); buy(g, p, 4);
+  if (p.gold >= 4100) buy(g, p, 1); buy(g, p, 3); buy(g, p, 0); buy(g, p, 2); for (let i = 0; i < LOAD; i++) buy(g, p, 4);
 }
 /** 長按互動：進攻方安裝，防守方拆除。回傳是否正在互動（期間不能移動與攻擊）。 */
 export function interact(g: Game, p: P, i: Input, dt: number) {

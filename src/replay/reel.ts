@@ -18,7 +18,7 @@ export class Reel {
   }
   get length() { return (this.clip.frames.length - 1) / this.clip.rate + 0.7; }
   rewind() {
-    const v = this.view, f = this.clip.frames[0]; this.t = this.at = 0; this.over = false; v.fb.reset(); v.fb.seq = (f.ev[0]?.seq ?? 1) - 1; v.fb.round = this.clip.leg; v.shot = this.shot; v.spin = f.ps[this.who].yaw + 2.4; v.lastDead = 0; v.dust.life.fill(0); this.pose(0, 0, []); v.kin.reset(this.g.ps[this.who]); this.cam.yaw = this.g.ps[this.who].yaw; v.camPos.set(0, 0, 0);
+    const v = this.view, f = this.clip.frames[0]; this.t = this.at = 0; this.over = false; v.fb.reset(); v.fb.seq = (f.ev[0]?.seq ?? 1) - 1; v.fb.round = this.clip.leg; v.shot = this.shot; v.spin = f.ps[this.who].yaw + 2.4; v.lastDead = 0; v.dust.life.fill(0); this.pose(0, 0, []); v.kin.reset(this.g.ps[this.who]); this.cam.yaw = this.g.ps[this.who].yaw;
   }
   private pose(k: number, u: number, ev: Game["events"]) {
     const F = this.clip.frames, a = F[Math.min(k, F.length - 1)], b = F[Math.min(k + 1, F.length - 1)], g = this.g;

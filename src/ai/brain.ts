@@ -56,7 +56,9 @@ export function decide(g: Game, p: P): Input {
   let m = minds.get(p);
   if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0, toss: 0, noise: 0, bored: 0, roamT: 0, mark: { x: p.x, y: p.y, z: p.z }, markT: 0 }));
   const human = g.ps.find((q) => !q.bot), L = keen(levels[human && human.team === p.team ? 1 : g.r.ai] ?? levels[1], g.r.core && g.r.ai > 0);
-  const c_ = g.core.st, dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team), atk = p.team === g.attack, ex = exits[g.exit], core = g.r.core, w = gait[p.a], melee = !w.speed;
+  // 操控靈鷹：朝最近的敵人飛，沒看見就飛向目標點
+  if (p.t.scout) { const f = g.fx.find((f) => f.owner === p.id && f.kind === "hawk"); if (f) { const q = near(f, g.ps.filter((q) => !q.dead && q.team !== p.team && !q.t.cloak && dist3(q, f) < 34 && clear(f, chest(q), g.fx))), v = q ? chest(q) : m.goal ? { ...m.goal, y: m.goal.y + 2 } : { ...f, y: f.y }; if (q) report(g, p.team, q); return { x: 0, z: 0, yaw: q || dist(f, v) > 3 ? (q ? angle(f, v) : bearing(f, v)) : f.yaw, pitch: q ? lift(f, v) : 0.05 }; } }
+  const c_ = g.core.st, dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team && !q.t.scout), atk = p.team === g.attack, ex = exits[g.exit], core = g.r.core, w = gait[p.a], melee = !w.speed;
   if (--m.look <= 0) { m.look = 5; m.view = p.t.blind > 0.3 ? [] : foes.filter((q) => { const l = dist3(p, q); if (l > 60 || (q.t.cloak && l > 5)) return false; if (core && l > 4 && !q.t.mark && g.tick - (p.assist[q.id] ?? -999) > 50 && Math.cos(angle(p, q) - p.yaw) < 0.42) return false; return sight(p, q, g.fx); }); if (core) for (const q of m.view) report(g, p.team, q); }
   const seen = m.view.filter((q) => !q.dead);
   const foe = seen.reduce<P | undefined>((b, q) => { const c = (a: P) => dist3(p, a) - (a.bag ? 14 : 0) - (a.hp < a.max * 0.35 ? 5 : 0); return !b || c(q) < c(b) ? q : b; }, undefined);
@@ -105,8 +107,8 @@ export function decide(g: Game, p: P): Input {
   const fight = !!foe && (melee ? d < 16 : d < w.range - 4.5);
   if (core && o) {
     if (m.hide && m.cover) look = go(m.cover, 0.5);
-    else if (foe && !o.use && fight) {
-      const near_ = melee ? w.range * 0.62 : 0;
+    else if (foe && !o.use && fight && o.plan !== "退守") {
+      const near_ = p.t.spin ? 1 : melee ? w.range * 0.62 : 0;
       if (melee && d > near_ + 1) look = go(foe);
       else {
         // 橫移急停開火：射擊瞬間停步，冷卻時換位
@@ -148,7 +150,7 @@ export function decide(g: Game, p: P): Input {
   if (m.stall > 0.35) { const e = Math.atan2(out.x, -out.z) + m.side * (m.stall > 0.8 ? 1.5 : 0.5); out.x = Math.sin(e); out.z = -Math.cos(e); out.jump = m.stall < 0.8; if (m.stall > 1.5) { m.stall = 0; m.side *= -1; } }
   if (foe) {
     // 預判移動並加入隨機瞄準誤差，誤差隨觀察時間收斂
-    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (core && o?.hold && !atk ? 0.76 : 1) * (p.a === 2 ? 1.08 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
+    const lead = w.speed ? Math.min(0.7, d / w.speed) : 0, sway = L.sway * (core && o?.hold && !atk ? 0.62 : 1) * (p.a === 2 ? 1.08 : 1) * (0.5 + 1 / (1 + m.seen * 1.1)) * (1 + Math.min(0.6, Math.hypot(foe.vx, foe.vz) / 14)), at = { x: foe.x + foe.vx * lead * L.lead, y: foe.y + 1.05, z: foe.z + foe.vz * lead * L.lead };
     // 瞄準誤差＝規律飄移＋偶發的失手偏移，每 0.4 至 1 秒換一次
     if ((m.drift -= dt) <= 0) { m.drift = 0.4 + g.rand() * 0.6; m.off = (g.rand() + g.rand() - 1) * 1.1; }
     look = angle(p, at) + (Math.sin(g.tick * 0.051 + p.id * 9) * 0.6 + m.off) * sway;
@@ -169,7 +171,7 @@ export function decide(g: Game, p: P): Input {
   m.cast = Math.max(0, m.cast - dt); m.rest -= dt;
   if (m.rest < -1.6 * L.duty) m.rest = 1.6 * (1 - L.duty) * (0.6 + g.rand() * 0.8);
   // 原地架槍的人比推進中的人早一步反應
-  if (!foe || m.hide || m.seen < L.react * (o?.hold ? (atk ? 0.8 : 0.5) : 1)) return out;
+  if (!foe || m.hide || m.seen < L.react * (o?.hold ? (atk ? 0.85 : 0.38) : 1)) return out;
   // 看見可格擋的攻勢才舉盾，且不是每次都成功
   if (!p.cd.B && (g.tick + p.id * 7) % 7 === 0 && g.fx.some((f) => f.b && g.ps[f.owner].team !== p.team && dist3(f, p) < (f.speed ? 5 : 4.5) && (f.speed || f.kind.startsWith("cast")))) { if (g.rand() < L.block) out.act = "B"; return out; }
   if (!p.cd.D && g.fx.some((f) => !f.b && f.kind.startsWith("cast") && f.kind !== "castA" && g.ps[f.owner].team !== p.team && dist3(f, p) < f.r + 0.6) && g.rand() < L.dodge) { out.act = "D"; const e = angle(p, foe) + m.side * 1.6; out.x = Math.sin(e); out.z = -Math.cos(e); return out; }
@@ -185,16 +187,17 @@ export function decide(g: Game, p: P): Input {
 /** 依局勢挑技能，保留大招給關鍵時刻，不照固定順序傾倒 */
 function choose(g: Game, p: P, q: P, d: number, foes: P[], hurt: number) {
   const mates = g.ps.filter((a) => a.team === p.team && !a.dead && dist3(a, p) < 8), pack = foes.filter((a) => dist(a, q) < 6).length, key = q.bag > 0 || (g.r.core && (q.bar > 0 || foes.length >= 2)) || pack > 1 || (q.hp < q.max * 0.55 && q.hp > 45) || (g.time < 25 && hurt < 0.7);
-  const e = exits[g.exit], hold = dist(q, e) < 7, threw = (k: string) => d < throwRange[p.a + k] && Math.abs(q.y - p.y) < 7;
+  if (p.t.spin || p.t.bind) return undefined;
+  const e = exits[g.exit], hold = !g.r.core && dist(q, e) < 7, threw = (k: string) => d < throwRange[p.a + k] && Math.abs(q.y - p.y) < 7;
   const can = (k: "Q" | "E" | "R") => !p.cd[k] && !locked(g, p, k) && !p.t.seal;
   if (can("R") && key) {
-    if (p.a === 6 && d < 9) return "R"; if (p.a === 8 && d < 22) return "R"; if (p.a === 11 && d < 28) return "R"; if (p.a === 12 && d < 32) return "R"; if ((p.a === 7 || p.a === 9 || p.a === 10) && threw("R") && (hold || pack > 1 || g.r.core)) return "R";
-    if (p.a === 0 && d < 22) return "R"; if (p.a === 1 && d < 7) return "R"; if (p.a === 2 && d < 45) return "R";
+    if (p.a === 6 && d < 5.5) return "R"; if (p.a === 8 && d < 22) return "R"; if (p.a === 11 && d < 28) return "R"; if (p.a === 12 && d < 32) return "R"; if ((p.a === 7 || p.a === 9 || p.a === 10) && threw("R") && (hold || pack > 1 || g.r.core)) return "R";
+    if (p.a === 0 && d < 20 && (d > 5 || hurt < 0.6)) return "R"; if (p.a === 1 && d < 7) return "R"; if (p.a === 2 && d < 45) return "R";
     if (p.a === 3 && threw("R") && (hold || pack > 1 || q.t.slow)) return "R"; if (p.a === 4 && threw("R") && (hold || pack > 1)) return "R"; if (p.a === 5 && d < 15 && hurt < 0.75) return "R";
   }
   const gate = (g.tick + p.id * 11) % 40 === 0;
-  if (can("Q") && [q.bleed >= 2 && d < 5.6, d < 16 && q.a > 1 && gate, d < 18 && gate, d < 5, threw("Q") && (hold || gate), (hurt < 0.7 || mates.some((a) => a.hp < a.max * 0.6)) && d < 25, d < 6, d < 30 && gate, d < 14 && gate, d > 6 && d < 18 && gate, threw("Q") && gate, d > 3.5 && d < 11, threw("Q") && (hold || gate)][p.a]) return "Q";
-  if (can("E") && [d < 24 && d > 4 && gate, d < 14 && d > 3 && gate, threw("E") && (hold || gate), d < 20 && gate, d < 20 && gate, threw("E") && (d < 6 || hold), d > 3.5 && d < 9, false, d > 3 && d < 9, hurt < 0.7 || (gate && mates.length > 1), hurt < 0.35 && gate, d < 14 && gate, hurt < 0.4 && gate][p.a]) return "E";
+  if (can("Q") && [q.bleed >= 2 && d < 5.6 && !!p.cd.E, d < 16 && q.a > 1 && gate, d < 18 && gate, d < 5, threw("Q") && (hold || gate), (hurt < 0.7 || mates.some((a) => a.hp < a.max * 0.6)) && d < 25, d < 6, d > 9 && d < 32 && gate && hurt < 0.75, d < 14 && gate, d > 6 && d < 18 && gate, threw("Q") && gate, d > 3 && d < (q.t.prey ? 18 : 13), threw("Q") && (hold || gate)][p.a]) return "Q";
+  if (can("E") && [d < 24 && d > 3.5, d < 18 && d > 3, threw("E") && gate, d < 22 && gate, d < 22 && (q.t.hooked > 0 || gate), threw("E") && (d < 7 || hold || gate), d > 3 && d < 9, d < 16 && hurt < 0.55 && gate, d > 2.5 && d < 9.5, hurt < 0.75 || (gate && mates.length > 1), (hurt < 0.45 || d < 13) && gate, d < 12, (hurt < 0.5 || d > 14) && gate][p.a]) return "E";
   return undefined;
 }
 export { field };

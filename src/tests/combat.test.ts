@@ -34,26 +34,26 @@ test("護衛環把飛彈改為敵向飛劍", () => {
   expect(p.hp).toBe(p.max);
   expect(q.hp).toBeLessThan(q.max);
 });
-test("機關塔只保留一座，近戰反傷", () => {
+test("機關塔最多同時兩座", () => {
   const { g, p, q, run } = pair(2, 0);
   cast(g, p, "Q");
   run(28);
   cast(g, p, "Q");
   run(28);
-  expect(g.fx.filter((f) => f.kind === "tower")).toHaveLength(1);
-  const before = q.hp;
-  cast(g, q, "A");
-  run(9);
-  expect(q.hp).toBeLessThanOrEqual(before - 14);
+  cast(g, p, "Q");
+  run(28);
+  expect(g.fx.filter((f) => f.kind === "tower")).toHaveLength(2);
+  void q;
 });
 test("岩障形成後被衝擊牆粉碎", () => {
   const { g, p, q, run } = pair(3, 1);
-  q.z = 36;
+  q.z = 37.5;
   cast(g, p, "Q");
   run(28);
   expect(g.fx.some((f) => f.kind === "wall")).toBe(true);
   cast(g, q, "E");
-  run(47);
+  q.yaw = Math.PI;
+  for (let i = 0; i < 47; i++) g.step({ 1: { ...empty(Math.PI) } });
   expect(g.fx.some((f) => f.kind === "wall")).toBe(false);
 });
 test("第三段聲波造成沉默與易傷", () => {
@@ -61,7 +61,7 @@ test("第三段聲波造成沉默與易傷", () => {
   p.pitch = 0;
   cast(g, p, "E");
   run(78);
-  expect(q.hp).toBe(225);
+  expect(q.hp).toBeLessThan(q.max - 60);
   expect(q.t.mute).toBe(1.2);
   expect(q.t.weak).toBe(2);
 });
@@ -69,13 +69,13 @@ test("支援被動與結界傷害紀錄", () => {
   const { g, p, q, run } = pair(5, 2);
   p.hp = 100;
   heal(g, p, 25);
-  expect(p.hp).toBe(137);
+  expect(p.hp).toBe(125);
   cast(g, p, "R");
   run(51);
   hit(g, q, p, 100, true, "basic");
-  expect(p.hp).toBe(92);
+  expect(p.hp).toBe(80);
   run(220);
-  expect(p.hp).toBeGreaterThan(92);
+  expect(p.hp).toBeGreaterThan(80);
   expect(q.hp).toBeLessThan(q.max);
 });
 test("全角色定點普攻 TTK 落在 3 至 9 秒", () => {

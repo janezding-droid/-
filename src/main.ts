@@ -9,6 +9,7 @@ import { bindTabs, clock, report } from "./ui/report";
 import { bindCareer, bindRank, careerHtml, rankHtml } from "./ui/career";
 import { chip, isCore, joinHtml, modeOf, rail, roomHtml, seg, setupText, sheet, soloHtml } from "./ui/lobby";
 import { Game } from "./core/game";
+import { quickBuy, shopping } from "./core/core";
 import { hit } from "./core/hit";
 import { dist3, angle, wrap } from "./core/model";
 import { surface } from "./core/world";
@@ -17,6 +18,7 @@ import { mapName, MapName, useMap } from "./config/maps";
 import { files } from "./render/assets";
 import { hideLoading, Item, loading } from "./ui/loading";
 import { View, quality } from "./render/view";
+import { Save, saveMode } from "./render/thrift";
 import { Control, touch } from "./input/control";
 import { el, hud, board } from "./ui/hud";
 import { icon } from "./ui/icons";
@@ -150,9 +152,10 @@ function show(k: string, title: string, body: string, can = true) {
 const home = '<button onclick="location.reload()">回到大廳</button>';
 function settings(k: string, title: string, extra = "") {
   const q = ["流暢", "均衡", "精緻"];
-  show(k, title, `<label>畫質<select id="sq">${q.map((n, i) => `<option value="${i}" ${quality() === i ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>視角靈敏度<input id="ss" type="range" min="0.3" max="2.5" step="0.05" value="${ctl.sens}"></label><label>鏡頭晃動<input id="sm" type="range" min="0" max="1.2" step="0.1" value="${view.kin.amount}"></label><label>輔助瞄準<select id="sa">${["關閉", "標準", "強力"].map((n, i) => `<option value="${i}" ${ctl.assist === i ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-<dl>${touch ? "<dt>左側</dt><dd>拖曳移動，推到底收武衝刺</dd><dt>右側</dt><dd>拖曳轉向；按住技能可拖曳瞄準，移到取消圈放棄</dd>" : "<dt>WASD　滑鼠</dt><dd>移動與瞄準，反向鍵急停</dd><dt>左鍵　右鍵</dt><dd>普攻　格擋金光攻擊</dd><dt>空白　Shift</dt><dd>跳躍　閃避</dd><dt>Q　E　R</dt><dd>按住預覽落點，放開施放，右鍵取消</dd><dt>F　Tab</dt><dd>拾取，核心死鬥中長按安裝或拆除　戰況</dd><dt>1 至 5</dt><dd>採買階段購買裝備</dd><dt>H</dt><dd>技能與數值</dd>"}</dl><button id="fps">${showFPS ? "隱藏" : "顯示"}幀率</button><button id="snd">音效開關</button>${extra}`);
+  show(k, title, `<label>畫質<select id="sq" ${view.thrift.level ? "data-saving" : ""}>${q.map((n, i) => `<option value="${i}" ${quality() === i ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>節能<select id="sv">${[["auto", "自動" + (saveMode() === "auto" && view.thrift.level ? `（目前第 ${view.thrift.level} 級）` : "")], ["max", "最省，極慢裝置"], ["off", "關閉"]].map(([v, n]) => `<option value="${v}" ${saveMode() === v ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>視角靈敏度<input id="ss" type="range" min="0.3" max="2.5" step="0.05" value="${ctl.sens}"></label><label>鏡頭晃動<input id="sm" type="range" min="0" max="1.2" step="0.1" value="${view.kin.amount}"></label><label>輔助瞄準<select id="sa">${["關閉", "標準", "強力"].map((n, i) => `<option value="${i}" ${ctl.assist === i ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+<dl>${touch ? "<dt>左側</dt><dd>拖曳移動，推到底收武衝刺</dd><dt>右側</dt><dd>拖曳轉向；按住技能可拖曳瞄準，移到取消圈放棄</dd>" : "<dt>WASD　滑鼠</dt><dd>移動與瞄準，反向鍵急停</dd><dt>左鍵　右鍵</dt><dd>普攻　格擋金光攻擊</dd><dt>空白　Shift</dt><dd>跳躍　閃避</dd><dt>Q　E　R</dt><dd>按住預覽落點，放開施放，右鍵取消</dd><dt>F　Tab</dt><dd>拾取，核心死鬥中長按安裝或拆除　戰況</dd><dt>1 至 5</dt><dd>採買裝備，6 為一鍵採買</dd><dt>H</dt><dd>技能與數值</dd>"}</dl><button id="fps">${showFPS ? "隱藏" : "顯示"}幀率</button><button id="snd">音效開關</button>${extra}`);
   (el("sq") as HTMLSelectElement).onchange = (e) => { localStorage.yhQuality = (e.target as HTMLSelectElement).value; view.resize(); };
+  el("sv").onchange = (e) => { const v = (e.target as HTMLSelectElement).value as Save; localStorage.yhSave = v; view.thrift.set(v); view.settle(); };
   el("ss").oninput = (e) => (localStorage.yhSens = ctl.sens = +(e.target as HTMLInputElement).value); el("sm").oninput = (e) => (localStorage.yhMotion = view.kin.amount = +(e.target as HTMLInputElement).value);
   el("sa").onchange = (e) => { ctl.assist = +(e.target as HTMLSelectElement).value; localStorage.yhAim = ctl.assist; };
   el("fps").onclick = () => { showFPS = !showFPS; el("perf").textContent = ""; el("fps").textContent = (showFPS ? "隱藏" : "顯示") + "幀率"; }; el("snd").onclick = () => (el("snd").textContent = mute() ? "開啟音效" : "關閉音效");
@@ -167,7 +170,7 @@ function toggle(k: string, on = true) {
 el("options").onclick = () => settings("options", "設定"); panel.addEventListener("click", () => { if (modal === "Tab") close(); });
 el("board").onclick = () => toggle("Tab", modal !== "Tab"); el("menu").onclick = () => toggle("Escape"); el("intel").onclick = () => toggle("H");
 document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && ctl.active && !modal && !ended && !touch) toggle("Escape"); });
-addEventListener("keydown", (e) => { const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].indexOf(e.code); if (n >= 0 && !lobby && g.r.core && g.phase === "prep") { ctl.buy = n; play("buy"); return; } if (n >= 0 && !lobby && g.phase === "prep" && g.ps[id].offer[n] >= 0) { ctl.buy = n; play("pick"); } });
+addEventListener("keydown", (e) => { const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].indexOf(e.code); if (!lobby && g.r.core && shopping(g, g.ps[id])) { if (n >= 0) { ctl.buy = n; play("buy"); return; } if (e.code === "Digit6") { quickBuy.forEach((i) => (ctl.buy = i)); play("buy"); return; } } if (n >= 0 && !lobby && g.phase === "prep" && g.ps[id].offer[n] >= 0) { ctl.buy = n; play("pick"); } });
 el("go").onclick = () => { if (!room && g.phase === "prep") g.time = Math.min(g.time, g.r.core ? 1 : 0); };
 async function begin(game: Game, net?: Room, at = -1) {
   const own = game.ps[net?.id ?? 0].a; holding = true; preload++; if (panel.open) panel.close(); useMap(game.r.map);
@@ -178,7 +181,8 @@ async function begin(game: Game, net?: Room, at = -1) {
   await loading(view.manager.depot, `${mapName[game.r.map]}　${game.r.size} 對 ${game.r.size}`, wants(game.r.map, game.ps.map((p) => p.a), own), async (tell) => { tell("建立場地", 0.05); await view.field(game.r.map, 0); await view.manager.loadProps(0); await view.stagePrep(game.ps, own, tell); });
   // 先在載入畫面後方畫一次完整畫面，掀開時場地與角色已全部就位
   try { view.draw(g, id, ctl, 0.0001, false, 0); } catch (e) { console.warn(e); }
-  acc = 0; last = performance.now(); holding = false; hideLoading(); ctl.active = true; ctl.reset(); lock();
+  await room?.gather((a, b) => { el("boot").hidden = false; el("boot").style.opacity = "1"; el("goal").textContent = "等待其他玩家載入"; el("steps").innerHTML = ""; el("pct").textContent = `${a}／${b}`; el("loading").textContent = "全員就緒後開始採買，最多等 45 秒"; });
+  acc = 0; last = performance.now(); holding = false; hideLoading(); view.thrift.rest(2.5); ctl.active = true; ctl.reset(); lock();
 }
 function aimHome() { const p = g.ps[id]; ctl.yaw = g.r.core ? p.yaw : p.team ? Math.PI : 0; ctl.pitch = 0; view.kin.reset(p); }
 /** 腳步聲：每名角色依實際位移與腳下材質發聲 */
@@ -208,23 +212,31 @@ function finish() {
   if (!room) el("again").onclick = () => (s ? runStage(next ? stage + 1 : stage) : begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])));
   void sync(!room || room.host);
 }
+/** 視角跟隨：連斬期間鏡頭由招式決定；操控靈鷹結束後，視線回到身體原本的方向 */
+let flying = false, painted = 0, shownPhase = "";
+function follow() {
+  const p = g.ps[id]; if (p.t.bind && !p.dead) { ctl.yaw = p.yaw; ctl.pitch = p.pitch; }
+  const up = !!p.t.scout && !p.dead; if (flying && !up) { ctl.yaw = p.yaw; ctl.pitch = p.pitch; ctl.aim = ""; } flying = up;
+}
 function frame(now: number) {
-  requestAnimationFrame(frame); const raw = Math.max(0.001, (now - last) / 1000), dt = Math.min(0.1, raw); last = now; frames++;
+  requestAnimationFrame(frame); const raw = Math.max(0.001, (now - last) / 1000), dt = Math.min(0.1, raw); last = now; frames++; ctl.lag = Math.min(1200, Math.max(raw * 1000, ctl.lag * 0.8));
+  if (!holding && !lost && document.visibilityState === "visible") view.pace(raw);
   if (now - since > 700) { if (showFPS) el("perf").textContent = Math.round((1000 * frames) / (now - since)) + " FPS"; frames = 0; since = now; }
   if (show_) { ambience(false, 0); if (!lost) show_.frame(Math.min(0.5, raw)); return; }
   const local = g.ps[id], play_ = !lobby && !ended, held = !room && ((modal && modal !== "Tab") || (touch && innerHeight > innerWidth));
   ambience(lobby, play_ && g.phase === "play" ? Math.min(1, (g.time < 25 ? 0.6 : 0.15) + (local.bag || g.core.st === "live" ? 0.4 : 0) + (local.t.combat ? 0.25 : 0)) : 0);
   if (play_ && !held && !holding && !lost) {
     // 單機擊倒與完美彈反的短暫慢動作；連線不改變模擬時間
-    acc += dt * (!room && view.fb.slow > 0 ? 0.32 : 1); const h = 1 / g.r.hz; let n = 0;
-    while (acc >= h && g.phase !== "end" && n++ < 8) { view.snap(g); const i = ctl.read(g, id); if (room) room.step(i); else g.step({ 0: i }); tape.push(g); acc -= h; }
-    if (n >= 8) acc = 0; if (modal === "Tab" && g.tick % 15 === 0) panel.innerHTML = board(g, id);
+    // 多人房不能因為自己掉幀就拖慢所有人，允許一次補算較多步
+    const most = room ? 30 : 8; acc += (room ? Math.min(0.5, raw) : dt) * (!room && view.fb.slow > 0 ? 0.32 : 1); const h = 1 / g.r.hz; let n = 0;
+    while (acc >= h && g.phase !== "end" && n++ < most) { view.snap(g); follow(); const i = ctl.read(g, id); if (room) room.step(i); else g.step({ 0: i }); tape.push(g); acc -= h; }
+    if (n >= most) acc = 0; follow(); if (modal === "Tab" && g.tick % 15 === 0) panel.innerHTML = board(g, id);
     const real = Math.min(0.5, raw); direct(real);
     if (phase !== g.phase) { phase = g.phase; if (phase === "prep") { aimHome(); ctl.reset(); view.fb.shocks = []; } if (phase === "end") endAt = director.tail + real; }
     if (endAt && !director.shots.length && (endAt -= real) <= 0) { endAt = 0; direct(0); finish(); }
     if (g.phase === "play" || (g.r.core && g.phase === "prep")) steps(dt);
   }
-  if (!lobby) hud(g, id, ctl); else if (frames % 8 === 0) { const j = view.manager.depot.jobs.get("agents/" + hero), n = el("fetching"); n.textContent = !j || j.state === "done" ? "" : j.state === "fail" || j.state === "retry" ? `${agents[hero].name}：${j.why}，自動重試中` : `載入${agents[hero].name}模型 ${Math.round((100 * j.got) / j.size)}%`; }
+  if (!lobby) { if (now - painted >= view.cut.hud || phase !== shownPhase) { painted = now; shownPhase = phase; hud(g, id, ctl); } } else if (frames % 8 === 0) { const j = view.manager.depot.jobs.get("agents/" + hero), n = el("fetching"); n.textContent = !j || j.state === "done" ? "" : j.state === "fail" || j.state === "retry" ? `${agents[hero].name}：${j.why}，自動重試中` : `載入${agents[hero].name}模型 ${Math.round((100 * j.got) / j.size)}%`; }
   if (lost || (holding && !lobby)) return;
   view.draw(g, id, ctl, held && !lobby ? 0.0001 : dt, lobby, Math.min(1, acc * g.r.hz));
 }

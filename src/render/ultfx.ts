@@ -3,7 +3,7 @@ import { agents } from "../config/agents";
 import { icon } from "../ui/icons";
 /** 大招演出：蓄力時畫面四周收攏成主色，離手瞬間爆開，場地型大招在持續期間保留淡色邊框。
  *  每名特務有自己的邊框圖樣，全部畫在準星之外；同時繪於疊層畫布，高光影片也會錄到。 */
-export const linger = [0.9, 1.1, 1, 2.6, 3.5, 3.5, 1.4, 3.2, 2.3, 4.6, 5, 4.5, 1.5];
+export const linger = [2, 1.1, 6, 2.6, 3.5, 3.5, 3, 3.2, 2.3, 4.6, 5, 4.5, 1.5];
 type C = CanvasRenderingContext2D; type Pt = { x: number; y: number; a: number };
 const TAU = Math.PI * 2, clamp = (v: number) => Math.max(0, Math.min(1, v)), out = (u: number) => 1 - (1 - clamp(u)) ** 3, rnd = (i: number) => { const v = Math.sin(i * 127.1) * 43758.5453; return v - Math.floor(v); };
 /** 畫面邊緣一圈的點，a 為朝向中心的角度 */

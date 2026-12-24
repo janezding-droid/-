@@ -29,7 +29,9 @@ export function overlay(c: CanvasRenderingContext2D, view: View, g: Game, me: P,
   if (fb.pulse) rim(fb.pulseColor, Math.min(1, fb.pulse * 1.6) * (0.4 + 0.12 * Math.sin(t * 24)), 0.42);
   if (fb.hurt) rim("#ff2038", fb.hurt * 0.75, 0.4);
   if (view.fpv && p.hp < p.max * 0.3) rim("#c40f28", 0.28 + 0.1 * Math.sin(t * 5), 0.5);
-  if (view.fpv && p.t.block) rim(hue.parry, 0.28, 0.5); if (view.fpv && (p.t.mute || p.t.jam || p.t.slow)) rim(hue.control, 0.32, 0.45);
+  if (view.fpv && p.t.block) rim(hue.parry, 0.28, 0.5); if (view.fpv && (p.t.mute || p.t.jam || p.t.slow)) rim(hue.control, 0.32, 0.45); else if (view.fpv && p.t.chill) rim("#7fc8ff", 0.2, 0.5);
+  if (view.fpv && p.t.bind) rim(agents[p.a].color, 0.34, 0.42);
+  if (p === me && p.t.scout) { rim("#dff0b0", 0.22, 0.5); c.strokeStyle = "#eaf6cf"; c.lineWidth = 2; for (const k of [-1, 1]) { c.beginPath(); c.moveTo(mid + k * 16, cy - 10); c.lineTo(mid + k * 26, cy); c.lineTo(mid + k * 16, cy + 10); c.stroke(); } c.fillStyle = "#eaf6cf"; c.fillRect(mid - 1.5, cy - 1.5, 3, 3); }
   if (fb.blind > 0) { const u = fb.blind / fb.blindMax; c.globalAlpha = Math.min(1, u * 1.7); c.fillStyle = "#fffdf2"; c.fillRect(0, 0, w, h); c.globalAlpha = 1; }
   if (fb.flash) { c.globalAlpha = fb.flash * 3.2; c.fillStyle = fb.flashColor; c.fillRect(0, 0, w, h); c.globalAlpha = 1; }
   // 衝刺速度線

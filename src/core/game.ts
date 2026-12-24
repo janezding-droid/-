@@ -7,7 +7,7 @@ import { Effect, Event, Input, P, player, dist, dist3, near, empty, angle, dir, 
 import { move, shift } from "./move";
 import { clear } from "./world";
 import { decide } from "../ai/brain";
-import { add, cast, update } from "./skills";
+import { add, cast, steer, update } from "./skills";
 import { heal } from "./hit";
 export type Loot = V & { value: number; drop: boolean };
 export class Game {
@@ -19,8 +19,11 @@ export class Game {
     this.time = r.prep; this.seed = r.seed;
     for (let j = 0; j < Math.min(r.size * 2, heroes.length + r.bots); j++)
       this.ps.push(player(j, heroes[j] >= 0 ? heroes[j] : this.draft(j), r.gold, !(heroes[j] >= 0) || j >= people));
+    for (const p of this.ps) this.vital(p);
     this.reset();
   }
+  /** 核心死鬥的生命倍率 */
+  vital(p: P) { p.max = p.hp = agents[p.a].hp * this.r.vital; }
   /** 各局得分與擊殺，供結算逐局回顧 */
   legs: { s: number[]; k: number[]; t: number; a?: number; why?: string }[] = [];
   /** 機器人選角：同隊不重複，讓對局統計有意義 */
@@ -64,7 +67,7 @@ export class Game {
   }
   respawn(p: P, reset = false) {
     const { id, a, gold, mods, offer, free, bot, kills, score, deaths, ack, name, st, weapon, armor, load, orb } = p, charge = p.cd.R;
-    Object.assign(p, player(id, a, gold, bot), { mods, offer, free, kills, score, ack, name, st, weapon, armor, load, orb, deaths: reset && !this.r.core ? 0 : deaths }, spawns[this.r.core ? (p.team === this.attack ? 0 : 1) : id % 2][Math.floor(id / 2) % 5]);
+    Object.assign(p, player(id, a, gold, bot), { mods, offer, free, kills, score, ack, name, st, weapon, armor, load, orb, deaths: reset && !this.r.core ? 0 : deaths }, spawns[this.r.core ? (p.team === this.attack ? 0 : 1) : id % 2][Math.floor(id / 2) % 5]); this.vital(p);
     if (this.r.core) { p.yaw = p.team === this.attack ? 0 : Math.PI; p.cd.R = 0; p.offer = []; p.free = 0; return; }
     if (!reset) p.cd.R = charge;
     if (this.r.quick) p.t.safe = this.r.protection;
@@ -99,7 +102,9 @@ export class Game {
     const a = p.ttl > 0 ? p.buffer : "";
     p.ttl = Math.max(0, p.ttl - dt);
     if ((a === "D" || a === "B") && !p.cd[a] && t.lock <= 0.12 && !this.fx.some((f) => f.owner === p.id && f.kind.startsWith("cast"))) t.lock = 0;
-    if (t.rush && a !== "A") return;
+    // 操控靈鷹時，再按一次普攻或 Q 可提前引爆
+    if (t.scout) { if (a === "A" || a === "Q") for (const f of this.fx) if (f.owner === p.id && f.kind === "hawk") f.stage = 9; p.ttl = 0; p.buffer = ""; return; }
+    if (t.bind || t.spin || (t.rush && a !== "A")) return;
     if (!a || t.lock || t.mute || t.air || t.dodge || t.block) return;
     if (a === "F") this.collect(p, this.r.pickup);
     else if (p.cd[a] > 0 || locked(this, p, a) || (t.seal && a !== "A" && a !== "B")) return;
@@ -112,7 +117,7 @@ export class Game {
       p.vx = v.x * this.r.dodgeSpeed; p.vz = v.z * this.r.dodgeSpeed;
       if (!p.ground) p.vy = Math.max(p.vy, 0.5);
     } else if (a === "B") { t.block = this.r.block; p.cd.B = this.r.blockCD; t.combat = this.r.combat; this.emit("guard", p); }
-    else cast(this, p, a);
+    else if (!cast(this, p, a)) return;
     p.ttl = 0; p.buffer = "";
   }
   /** 角色互相推開，不重疊 */
@@ -163,8 +168,11 @@ export class Game {
       if (!t.bleed) p.bleed = 0;
       p.st.lone = p.a === 11 && !this.ps.some((q) => q !== p && !q.dead && q.team === p.team && dist(p, q) < 10) ? 1 : 0;
       if (p.a === 12 && !t.combat && p.hp < p.max && Math.hypot(p.vx, p.vz) < 0.5) heal(this, p, 6 * dt);
+      if (!t.halo) p.halo = -1;
       let i = p.bot ? decide(this, p) : inputs[p.id] || empty(p.yaw);
+      if (this.r.core && !p.bot && i.buy != null) buy(this, p, i.buy);
       if (this.r.core && interact(this, p, i, dt)) i = { ...i, x: 0, z: 0, act: undefined, jump: false };
+      if (t.scout) { const f = this.fx.find((f) => f.owner === p.id && f.kind === "hawk"); if (f) steer(f, i.yaw, i.pitch, dt); }
       move(p, i, this.fx, this.r, dt);
       if (this.r.quick && !p.bot && !p.t.mute && !p.t.air && !p.t.dodge) this.collect(p, this.r.magnet);
       this.action(p, i, dt);

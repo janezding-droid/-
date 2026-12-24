@@ -4,9 +4,9 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import type { Game } from "../core/game";
-import { P, dir, dist, eye } from "../core/model";
+import { Effect, P, dir, dist, eye, wrap } from "../core/model";
 import { sprinting } from "../core/move";
-import { aimPoint } from "../core/skills";
+import { aimPoint, prey } from "../core/skills";
 import { ray, floorAt } from "../core/world";
 import { agents, areaOf, gait, melee, throwRange } from "../config/agents";
 import { trail } from "../ai/path";
@@ -21,21 +21,30 @@ import { SkillFx } from "./skillfx";
 import { Particles, Ribbon, Stage, gateMaterial, hue, smokeMaterial } from "./vfx";
 import { overlay } from "./overlay";
 import { Control, touch } from "../input/control";
+import { Thrift, cuts, guess, saveMode } from "./thrift";
 const SUN = new T.Vector3(-0.52, 0.74, 0.43).normalize();
+/** 用臨時畫布查顯示卡名稱，才能在建立主畫布前決定要不要反鋸齒 */
+const machine = () => { let gpu = ""; try { const c = document.createElement("canvas").getContext("webgl2")!, x = c.getExtension("WEBGL_debug_renderer_info"); gpu = String(c.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : c.RENDERER)); c.getExtension("WEBGL_lose_context")?.loseContext(); } catch {} const n = navigator as unknown as { deviceMemory?: number }; return { gpu, memory: n.deviceMemory, cores: navigator.hardwareConcurrency }; };
+const kept = () => { try { return localStorage.yhThrift; } catch { return undefined; } };
 export const quality = () => Number(localStorage.yhQuality ?? (touch ? 0 : 1));
 export class View {
+  thrift!: Thrift; get cut() { return cuts[this.fixed ? 0 : this.thrift.level]; }
+  /** 依實際幀時間調整節能級數 */
+  pace(raw: number) { if (this.fixed || !this.thrift.feed(raw)) return; this.settle(); }
+  settle() { try { localStorage.yhThrift = this.thrift.level; } catch {} this.resize(); this.thrift.rest(); }
   renderer: T.WebGLRenderer; scene = new T.Scene(); cam = new T.PerspectiveCamera(66, 1, 0.06, 260); hand = new T.Scene(); eyeCam = new T.PerspectiveCamera(62, 1, 0.02, 6);
   manager = new AssetManager(); actors = new Map<number, Actor>(); hands?: Hands; handsOf = -1; pool = new Map<number, Hands>();
   stage = new Stage(this.scene); dust = new Particles(touch ? 700 : 1500); skills = new SkillFx(this.stage, this.dust, this.manager); kin = new Kinematics(); fb = new Feedback(this);
   sun = new T.DirectionalLight(0xffe2bd, 3); vmSun = new T.DirectionalLight(0xffe8cf, 2.6); vmSky = new T.HemisphereLight(0xcfe2ff, 0x8a7a6a, 1.5); shade = 1;
   ribbon = new Ribbon(0.17); ribbons = new Map<number, Ribbon>(); lamps: { l: T.PointLight; t: number; d: number; p: number }[] = [];
-  composer?: EffectComposer; bloom?: UnrealBloomPass; ctx: CanvasRenderingContext2D; w = 1; h = 1; dpr = 1; level = -1; frame = 0; yaw = 0; preview = 0; time = 0; prev = new Map<number, T.Vector3>(); lastDead = 0; camPos = new T.Vector3(); fpv = true; route: { v: T.Vector3; y: number }[] = []; routeT = 0;
+  composer?: EffectComposer; bloom?: UnrealBloomPass; ctx: CanvasRenderingContext2D; w = 1; h = 1; dpr = 1; level = -1; frame = 0; yaw = 0; preview = 0; time = 0; prev = new Map<number, T.Vector3>(); lastDead = 0; fpv = true; route: { v: T.Vector3; y: number }[] = []; routeT = 0;
   constructor(canvas: HTMLCanvasElement, public overlayCanvas: HTMLCanvasElement) {
-    this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.thrift = new Thrift(kept() ?? guess(machine()), saveMode());
+    this.renderer = new T.WebGLRenderer({ canvas, antialias: this.thrift.level < 2, powerPreference: "high-performance" });
     this.renderer.toneMapping = T.NeutralToneMapping; this.renderer.toneMappingExposure = 1.12; this.renderer.autoClear = false; this.renderer.shadowMap.type = T.PCFShadowMap;
     this.ctx = overlayCanvas.getContext("2d")!;
-    const sky = new T.Mesh(new T.SphereGeometry(200, 32, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN } }, vertexShader: "varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: "varying vec3 d;uniform vec3 sun;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){vec3 v=normalize(d);float y=max(0.,v.y);vec3 c=mix(vec3(1.,.74,.52),vec3(.42,.66,.9),smoothstep(0.,.32,y));c=mix(c,vec3(.12,.3,.62),smoothstep(.25,.95,y));vec2 q=v.xz/(y+.22)*1.6;float f=n(q)*.5+n(q*2.1+3.)*.3+n(q*4.3)*.2;c=mix(c,vec3(1.,.93,.86),smoothstep(.5,.82,f)*.75*smoothstep(.02,.2,y));float s=max(0.,dot(v,sun));c+=vec3(1.,.75,.45)*(pow(s,14.)*.35+pow(s,900.)*6.);gl_FragColor=vec4(c,1.);}" }));
+    const sky = new T.Mesh(new T.SphereGeometry(200, 32, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, lite: this.plainSky }, vertexShader: "varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: "varying vec3 d;uniform vec3 sun;uniform float lite;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){vec3 v=normalize(d);float y=max(0.,v.y);vec3 c=mix(vec3(1.,.74,.52),vec3(.42,.66,.9),smoothstep(0.,.32,y));c=mix(c,vec3(.12,.3,.62),smoothstep(.25,.95,y));if(lite>.5){gl_FragColor=vec4(c+vec3(1.,.75,.45)*pow(max(0.,dot(v,sun)),14.)*.35,1.);return;}vec2 q=v.xz/(y+.22)*1.6;float f=n(q)*.5+n(q*2.1+3.)*.3+n(q*4.3)*.2;c=mix(c,vec3(1.,.93,.86),smoothstep(.5,.82,f)*.75*smoothstep(.02,.2,y));float s=max(0.,dot(v,sun));c+=vec3(1.,.75,.45)*(pow(s,14.)*.35+pow(s,900.)*6.);gl_FragColor=vec4(c,1.);}" }));
     sky.renderOrder = -1; sky.frustumCulled = false; sky.onBeforeRender = (_r, _s, c) => { sky.position.setFromMatrixPosition(c.matrixWorld); sky.updateMatrixWorld(); sky.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse, sky.matrixWorld); }; this.scene.add(sky);
     const env = new T.Scene(); env.add(sky.clone()); const pm = new T.PMREMGenerator(this.renderer); const tex = pm.fromScene(env, 0.02).texture; pm.dispose();
     this.scene.environment = this.hand.environment = tex; this.scene.environmentIntensity = 0.8; this.hand.environmentIntensity = 0.65;
@@ -58,19 +67,19 @@ export class View {
   async stagePrep(list: { id: number; a: number }[], own: number, tell: (s: string, u: number) => void) {
     for (const [k, a] of this.actors) if (!list.some((p) => p.id * 20 + p.a === k)) { this.scene.remove(a.root); this.actors.delete(k); }
     for (const p of list) { const k = p.id * 20 + p.a; if (!this.actors.has(k)) { const a = this.manager.actor(p.a); this.scene.add(a.root); this.actors.set(k, a); } }
-    this.pre(own); await new Promise((r) => setTimeout(r, 0));
+    for (const a of this.actors.values()) a.thin(this.manager.low); this.pre(own); await new Promise((r) => setTimeout(r, 0));
     const tex = new Set<T.Texture>(); for (const s of [this.scene, this.hand, ...[...this.pool.values()].map((h) => h.root)]) s.traverse((o) => { if (o instanceof T.Mesh) for (const m of [o.material].flat() as unknown as Record<string, unknown>[]) for (const v of Object.values(m)) if (v instanceof T.Texture && v.image) tex.add(v); });
     let n = 0; for (const t of tex) { tell(`上傳貼圖 ${++n}／${tex.size}`, (n / tex.size) * 0.5); try { this.renderer.initTexture(t); } catch {} if (n % 3 === 0) await new Promise((r) => setTimeout(r, 0)); }
     tell("編譯著色器", 0.6); for (const a of this.actors.values()) a.root.visible = true; await this.warm([own]); tell("準備完成", 1);
   }
   /** 以 visualViewport 為準：行動瀏覽器工具列伸縮時畫布與觸控區保持一致 */
   resize() {
-    const vw = Math.round(visualViewport?.width ?? innerWidth), vh = Math.round(visualViewport?.height ?? innerHeight), q = quality(), F = this.fixed, w = F ? F[0] : vw, h = F ? F[1] : vh;
+    const vw = Math.round(visualViewport?.width ?? innerWidth), vh = Math.round(visualViewport?.height ?? innerHeight), F = this.fixed, L = F ? 0 : this.thrift.level, q = L ? 0 : quality(), cut = cuts[L], w = F ? F[0] : vw, h = F ? F[1] : vh;
     if (w < 2 || h < 2) return;
     this.w = w; this.h = h; document.documentElement.style.setProperty("--vh", vh + "px"); document.documentElement.style.setProperty("--vw", vw + "px");
-    this.renderer.setPixelRatio(F ? 1 : Math.min(devicePixelRatio, [touch ? 1 : 0.8, touch ? 1.4 : 1.5, 2][q])); this.renderer.setSize(w, h, false);
+    this.renderer.setPixelRatio(F ? 1 : Math.min(devicePixelRatio, [touch ? 1 : 0.8, touch ? 1.4 : 1.5, 2][q]) * cut.pixel); this.renderer.setSize(w, h, false);
     for (const c of [this.renderer.domElement, this.overlayCanvas]) { const k = F ? Math.min(vw / w, vh / h) : 1; c.style.width = w * k + "px"; c.style.height = h * k + "px"; c.style.left = F ? (vw - w * k) / 2 + "px" : ""; c.style.top = F ? (vh - h * k) / 2 + "px" : ""; }
-    this.dpr = F ? 1 : Math.min(devicePixelRatio, 2); this.overlayCanvas.width = w * this.dpr; this.overlayCanvas.height = h * this.dpr;
+    this.dpr = F ? 1 : Math.min(devicePixelRatio, cut.over); this.dust.keep = cut.dust; const low = L > 1; this.plainSky.value = low ? 1 : 0; if (low !== this.manager.low) { this.manager.tune(this.manager.mode, low); if (low) for (const m of this.manager.maps.values()) void this.manager.lite(m); for (const a of this.actors.values()) a.thin(low); for (const h of this.pool.values()) h.thin(low); } this.overlayCanvas.width = w * this.dpr; this.overlayCanvas.height = h * this.dpr;
     // 直式或窄畫面放大垂直視角，維持水平視野
     const a = w / h; this.eyeCam.fov = a < 0.8 ? 78 : 62; for (const c of [this.cam, this.eyeCam]) { c.aspect = a; c.updateProjectionMatrix(); }
     if (q !== this.level) {
@@ -92,7 +101,8 @@ export class View {
   }
   snap(g: Game) { for (const p of g.ps) { const v = this.prev.get(p.id); if (v) v.set(p.x, p.y, p.z); else this.prev.set(p.id, new T.Vector3(p.x, p.y, p.z)); } }
   light(v: T.Vector3Like, c: string, power: number, d: number) { const s = this.lamps.reduce((a, b) => (a.t < b.t ? a : b)); s.l.position.set(v.x, v.y, v.z); s.l.color.set(c); s.p = power; s.t = s.d = d; }
-  pre(a: number) { if (!this.pool.has(a)) { const h = this.manager.hands(a); this.pool.set(a, h); } return this.pool.get(a)!; }
+  pre(a: number) { if (!this.pool.has(a)) { const h = this.manager.hands(a); h.thin(this.manager.low); this.pool.set(a, h); } return this.pool.get(a)!; }
+  private plainSky = { value: 0 }; private sunlit = 1;
   /** 視圖模型空間 → 世界空間 */
   fpWorld(n: string) { const v = this.hands!.at(n); this.cam.updateMatrixWorld(); return this.cam.localToWorld(v.multiplyScalar(0.9)); }
   muzzle(p: P, me: P) { return p === me && this.fpv && this.hands ? this.fpWorld("FP_Muzzle") : this.actors.get(p.id * 20 + p.a)?.at("Muzzle_Socket") ?? new T.Vector3(p.x, p.y + 1.3, p.z); }
@@ -112,7 +122,8 @@ export class View {
     const me = g.ps[id], fb = this.fb, S = this.stage, still = this.cine?.kind === "kill" ? (this.cine.t < 1.1 ? 0.28 : 0.6) : fb.stop > 0 ? 0.04 : 1, adt = dt * still;
     const cine = lobby ? undefined : this.cine, own = me.dead || this.shot !== "fp" || cine ? undefined : me, spec = me.dead ? g.ps.find((a) => a.team === me.team && !a.dead && a !== me) : undefined; this.lastDead = me.dead ? this.lastDead + dt : 0;
     const follow = cine ? g.ps[cine.id] : own ?? (this.lastDead > 1.6 && spec ? spec : me);
-    this.fpv = !lobby && !!own; this.yaw = own ? ctl.yaw : follow.yaw;
+    const bird = own?.t.scout ? g.fx.find((f) => f.owner === own.id && f.kind === "hawk") : undefined;
+    this.fpv = !lobby && !!own && !bird; this.yaw = own ? ctl.yaw : follow.yaw;
     S.begin(dt); this.skills.dt = dt;
     if (!lobby) fb.run(g, id, dt); else fb.tick(dt);
     // ── 第三人稱角色
@@ -124,10 +135,10 @@ export class View {
       a.root.visible = !(q === me && this.fpv); a.rimColor.set(lobby ? agents[q.a].color : q.team === me.team ? "#38f0d0" : "#ff2740"); a.rimPower.value = lobby ? 0.8 : q.team === me.team ? 0.45 : 0.8;
       const y = q === me && own ? ctl.yaw : q.yaw, s = Math.sin(y), c = Math.cos(y), f = q.vx * s - q.vz * c, r = q.vx * c + q.vz * s;
       if (lobby) { a.root.position.set(0, 0, 19); a.root.rotation.y = 0.32 + Math.sin(this.time * 0.4) * 0.12; a.update(dt, 0, 0, true, 0, false); continue; }
-      a.root.position.copy(pos(q)); a.root.rotation.y = Math.PI - y;
+      a.root.position.copy(pos(q)); a.root.rotation.y = Math.PI - y + (q.t.spin && !q.dead ? this.time * 21 : 0);
       if (q.dead) { if (a.shot !== "Death") a.play("Death", true); if (a.time > 2.6) a.root.position.y -= (a.time - 2.6) * 0.7; } else if (a.shot === "Death") { a.shot = ""; for (const k of Object.values(a.clips)) { k.low.setEffectiveWeight(0); k.up.setEffectiveWeight(0); } }
       const moving = (g.phase === "play" || (g.r.core && g.phase !== "end")) && !q.dead; ghost(a.root, q.t.cloak ? (q.team === me.team || lobby ? 0.32 : dist(q, me) < 5 ? 0.22 : 0.04) : 1); if (moving && !q.ground && q.vy > 5 && a.air < 0.1 && !a.shot) a.play("Jump_Start"); if (moving && q.ground && a.air > 0.75 && !a.shot) a.play("Land");
-      a.update(adt, moving ? f : 0, moving ? r : 0, q.ground, q.pitch, !!q.dead);
+      a.thin(this.manager.low); if (!this.idleActor(a, q, own ?? follow, adt)) { const rest = a.skipped; a.skipped = 0; a.update(adt + rest, moving ? f : 0, moving ? r : 0, q.ground, q.pitch, !!q.dead); }
       if (melee(q.a) && !(q === me && this.fpv)) { let b = this.ribbons.get(q.id); if (!b) { b = new Ribbon(0.2); this.scene.add(b.mesh); this.ribbons.set(q.id, b); } b.color.set(q.team === me.team ? agents[q.a].color : a.shot === "Attack_3" && (q.a === 1 || q.a === 6) ? hue.danger : hue.parry); this.slash(b, a.shot, a.time, q.a, adt, () => [a!.at("Weapon_Base"), a!.at("Weapon_Tip")]); }
       if (!q.dead) {
         const v = a.root.position; if (q.bag) { const o = this.skills.prop("P_Loot" + (q.bag >= 350 ? 2 : q.bag >= 200 ? 1 : 0), hue.loot, 4); if (q !== me || !this.fpv) { o.position.set(v.x, v.y + 2.35, v.z); o.rotation.y = this.time * 2; o.scale.setScalar(0.8); } else o.visible = false; }
@@ -135,9 +146,9 @@ export class View {
       }
     }
     // ── 鏡頭
-    if (lobby) this.lobbyCam(dt, me); else if (cine) this.cineCam(cine, pos(g.ps[cine.id]), g.ps[cine.id], cine.by >= 0 ? pos(g.ps[cine.by]) : undefined); else if (own) this.fpCam(g, own, ctl, dt, adt, pos(own)); else if (this.shot === "orbit") this.orbitCam(pos(follow), dt); else this.tpCam(follow, pos(follow), dt);
+    if (lobby) this.lobbyCam(dt, me); else if (cine) this.cineCam(cine, pos(g.ps[cine.id]), g.ps[cine.id], cine.by >= 0 ? pos(g.ps[cine.by]) : undefined); else if (bird) this.birdCam(bird, ctl, alpha); else if (own) this.fpCam(g, own, ctl, dt, adt, pos(own)); else if (this.shot === "orbit") this.orbitCam(pos(follow), dt); else this.tpCam(follow, pos(follow), dt);
     if (!lobby) {
-      this.skills.items(g, follow); if (own) this.aim(g, own, ctl);
+      this.skills.items(g, follow); if (own && !bird) this.aim(g, own, ctl);
       if (own) this.guide(g, own, dt);
       for (const f of g.fx) { const p = g.ps[f.owner]; if (f.wait > 0) continue; if (f.kind.startsWith("cast")) this.skills.tell(g, me, f, this.muzzle(p, me)); else this.skills.draw(g, me, f, f.speed && f.time < 0.14 && !["ram", "meteor", "reflect", "shard", "bolt"].includes(f.kind) && !f.stage ? this.muzzle(p, me) : undefined); }
     }
@@ -151,6 +162,11 @@ export class View {
     if (this.composer) { this.composer.passes[1].enabled = this.fpv; this.composer.render(dt); if (this.fpv) fb.ultra.grade(this.renderer); }
     else { this.renderer.clear(); this.renderer.render(this.scene, this.cam); if (this.fpv) { this.renderer.clearDepth(); this.renderer.render(this.hand, this.eyeCam); fb.ultra.grade(this.renderer); } }
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); overlay(this.ctx, this, g, me, follow, lobby);
+  }
+  /** 節能時，鏡頭外或遠處的角色隔幾幀才更新一次骨架；累積的時間下次一併補上 */
+  private idleActor(a: Actor, q: P, eyeOf: P, dt: number) {
+    const n = this.cut.skip; if (n < 2 || !a.root.visible || a.shot === "Death") return false; const d = dir(this.yaw), x = q.x - this.cam.position.x, z = q.z - this.cam.position.z, off = x * d.x + z * d.z < -1.5, far = dist(q, eyeOf) > 16;
+    if ((!off && !far) || (this.frame + q.id) % (off ? n * 2 : n) === 0) return false; a.skipped = Math.min(0.6, a.skipped + dt); return true;
   }
   slash(b: Ribbon, shot: string, t: number, a: number, dt: number, at: () => [T.Vector3, T.Vector3]) {
     const n = Number(shot.slice(-1)) - 1, w = shot.startsWith("Attack") ? gait[a].chain[Math.min(n, 2)].wind : 0, u = agents[a].skills.R.wind;
@@ -169,10 +185,16 @@ export class View {
     h.update(adt, run && k.bob > 0.4); ghost(h.root, p.t.cloak ? 0.62 : 1); const near = touch && p.a === 12 ? 1 : 0; // 觸控時右手避開攻擊鍵
     const o = h.root, sp = h.sprint, ph = k.stride * Math.PI; o.position.set(k.hand.x - near * 0.1 + sp * Math.cos(ph) * 0.03, k.hand.y + near * 0.045 - sp * Math.abs(Math.sin(ph)) * 0.035, k.hand.z); o.rotation.set(k.hand.rx + sp * Math.sin(ph * 2) * 0.03, k.hand.ry + sp * Math.cos(ph) * 0.05, k.hand.rz, "YXZ"); o.updateMatrixWorld(true);
     // 手部光照與所在位置一致：進入陰影時同步變暗
-    const e = eye(p), lit = ray(e, SUN, 70, g.fx).hit ? 0.16 : 1; this.shade = damp(this.shade, lit, 7, dt); this.vmSun.intensity = 0.7 + 2.3 * this.shade; this.vmSky.intensity = 1.7 + 0.5 * this.shade; this.vmSun.position.copy(SUN).applyQuaternion(c.quaternion.clone().invert());
+    if (this.frame % (this.cut.skip * 2 - 1) === 0) this.sunlit = ray(eye(p), SUN, 70, g.fx).hit ? 0.16 : 1; const lit = this.sunlit; this.shade = damp(this.shade, lit, 7, dt); this.vmSun.intensity = 0.7 + 2.3 * this.shade; this.vmSky.intensity = 1.7 + 0.5 * this.shade; this.vmSun.position.copy(SUN).applyQuaternion(c.quaternion.clone().invert());
     if (melee(p.a)) { this.ribbon.color.set(agents[p.a].color); this.slash(this.ribbon, h.shot, h.time, p.a, adt, () => [h.at("FP_Weapon_Base"), h.at("FP_Weapon_Tip")]); } else this.ribbon.update(dt);
     // 技能蓄力時雙手聚能
     if (["Skill_Q", "Skill_E", "Ult_Cast"].includes(h.shot) && h.time < 0.8 && this.frame % 2 === 0) for (const n of ["FP_LeftHand_VFX", "FP_Weapon_Tip"]) { const q = this.fpWorld(n); this.dust.add({ x: q.x + (Math.random() - 0.5) * 0.12, y: q.y + (Math.random() - 0.5) * 0.12, z: q.z + (Math.random() - 0.5) * 0.12 }, { x: p.vx, y: 0.5 + p.vy * 0.5, z: p.vz }, new T.Color(agents[p.a].color), 0.03, 0.25); }
+  }
+  /** 操控靈鷹：緊跟在鷹後上方 */
+  birdCam(f: Effect, ctl: Control, alpha: number) {
+    const d = dir(ctl.yaw, ctl.pitch), u = (alpha - 1) / 60, v = dir(f.yaw, f.pitch), o = { x: f.x + v.x * f.speed * u, y: f.y + v.y * f.speed * u, z: f.z + v.z * f.speed * u }, back = Math.max(0.15, Math.min(1.5, ray(o, { x: -d.x, y: -d.y, z: -d.z }, 1.7).t - 0.2)), c = this.cam;
+    c.position.set(o.x - d.x * back, o.y - d.y * back + 0.32 * (back / 1.5), o.z - d.z * back); c.rotation.set(ctl.pitch, -ctl.yaw, 0, "YXZ"); if (c.fov !== 78) { c.fov = 78; c.updateProjectionMatrix(); }
+    const h = this.skills.prop("P_Hawk", agents[7].color, 3.4), t = this.time; h.position.set(o.x, o.y - 0.1, o.z); this.skills.aimed(h, f.yaw, f.pitch); h.rotateZ(Math.max(-0.6, Math.min(0.6, wrap(f.yaw - ctl.yaw) * 1.6))); h.scale.set(0.62 * (1 - 0.16 * Math.sin(t * 15)), 0.62 * (1 + 0.6 * Math.sin(t * 15)), 0.62);
   }
   tpCam(p: P, v: T.Vector3, dt: number) {
     const d = dir(p.yaw), o = { x: v.x, y: v.y + 1.75, z: v.z }, b = new T.Vector3(-d.x * 3.6 + Math.cos(p.yaw) * 0.7, 1.05, -d.z * 3.6 + Math.sin(p.yaw) * 0.7), l = b.length(); b.normalize();
@@ -202,12 +224,13 @@ export class View {
   aim(g: Game, p: P, ctl: Control) {
     const k = ctl.aim; if (!k || k === "取消") return;
     const key = p.a + k, S = this.stage, ready = !p.cd[k as "Q"] && !p.t.mute, c = ready ? agents[p.a].color : "#8a8f98", a = ready ? 1.2 : 0.6;
+    if (key === "0R") { const q = prey(g, p, ctl.yaw, ctl.pitch); if (q) { S.field("danger", q, 1.1, "#ff4768", 1.6, 1); const o = S.glow("ring", { x: q.x, y: q.y + 1.1, z: q.z }, 0.8, 0.8, 0.8, "#ff4768", 3); o.quaternion.copy(this.cam.quaternion); } return; }
     if (key in throwRange) {
       const v = aimPoint(p, key, g.fx, ctl.yaw, ctl.pitch), o = this.fpWorld("FP_LeftHand_VFX"), n = 14, l = o.distanceTo(new T.Vector3(v.x, v.y, v.z)); S.field("aim", v, areaOf[key], c, a);
       const lim = throwRange[key]; S.field("bell", { x: p.x, y: p.y, z: p.z }, lim, c, 0.16); S.glow("beam", { x: v.x, y: v.y + 1.2, z: v.z }, 0.03, 0.03, 2.4, c, 2, 0.8).rotation.x = Math.PI / 2;
       for (let j = 1; j < n; j++) { const u = (j + ((this.time * 2) % 1)) / n; if (u > 0.98) continue; const q = o.clone().lerp(new T.Vector3(v.x, v.y, v.z), u); q.y += Math.sin(u * Math.PI) * l * 0.13; S.glow("ball", q, 0.035, 0.035, 0.035, c, 2.6, 0.9); }
     } else if (key === "1E" || key === "3E" || key === "8Q" || key === "8E" || key === "8R" || key === "11Q" || key === "11R" || key === "12R" || key === "6E") { const w = ({ "1E": 2.1, "8Q": 1.9, "8R": 3.4, "11R": 2, "12R": 1.6, "6E": 1.4 } as Record<string, number>)[key] ?? 0.95, d = dir(ctl.yaw); S.field("lane", { x: p.x + d.x * 8, y: p.y, z: p.z + d.z * 8 }, w, c, a, 1, ctl.yaw, 8); }
-    else if (key === "1R") { const d = dir(ctl.yaw); for (const q of [4.6, -4.6]) S.field("aim", { x: p.x + d.x * q, y: floorAt(p.x + d.x * q, p.z + d.z * q, p.y + 0.3), z: p.z + d.z * q }, 4.7, c, a); }
+    else if (key === "1R") { const d = dir(ctl.yaw); for (const [i, j] of [[4.6, 0], [-4.6, 0], [0, 4.6], [0, -4.6]]) { const x = p.x + d.x * i - d.z * j, z = p.z + d.z * i + d.x * j; S.field("aim", { x, y: floorAt(x, z, p.y + 0.3), z }, 4.7, c, a * 0.8); } }
     else if (key in areaOf) S.field("aim", p, areaOf[key], c, a);
     else { const d = dir(ctl.yaw, ctl.pitch), e = eye(p), h = ray(e, d, 60, g.fx), v = { x: e.x + d.x * h.t, y: e.y + d.y * h.t, z: e.z + d.z * h.t }, o = S.glow("ring", v, 0.5, 0.5, 0.5, c, 2.4); o.lookAt(v.x + h.n.x, v.y + h.n.y, v.z + h.n.z); }
   }

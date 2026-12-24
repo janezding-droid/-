@@ -2,8 +2,23 @@ import * as T from "three";
 import { clone as skinClone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { agents } from "../config/agents";
 import { Depot } from "./depot";
+import { lighten, liteOf } from "./lite";
 import type { MapName } from "../config/maps";
 export const files: Record<MapName, string> = { arena: "urban_arena", forge: "forge", citadel: "citadel" };
+const light = (n: string) => `mix(vec3(.47,.41,.36),vec3(.72,.745,.77),${n}.y*.5+.5)+vec3(.95,.84,.7)*max(0.,dot(${n},vec3(-.519,.739,.429)))`;
+/** 低負擔材質：極慢裝置使用。每個像素只取一次貼圖；角色的光照與敵我邊緣光在頂點算完，場地依面朝向打光（簡化後的網格沒有可靠的頂點法線） */
+export function plain(full: T.MeshStandardMaterial, rimC?: T.Color, rimP?: { value: number }, hit?: { value: number }) {
+  const k = new T.MeshBasicMaterial({ map: full.map, color: full.color.clone(), vertexColors: full.vertexColors, side: full.side }); k.name = full.name; k.polygonOffset = full.polygonOffset; k.polygonOffsetFactor = full.polygonOffsetFactor; k.polygonOffsetUnits = full.polygonOffsetUnits; const actor = !!rimC;
+  k.onBeforeCompile = (s) => {
+    if (actor) { s.uniforms.rimC = { value: rimC }; s.uniforms.rimP = rimP!; s.uniforms.hitF = hit!; }
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 litC;" + (actor ? "varying vec3 rimV;uniform vec3 rimC;uniform float rimP,hitF;" : ""))
+      .replace("#include <project_vertex>", `#include <project_vertex>
+${actor ? "vec3 vn=normalize(transformedNormal);vec3 wn=normalize((vec4(vn,0.)*viewMatrix).xyz);float rk=pow(1.-clamp(dot(normalize(-mvPosition.xyz),vn),0.,1.),3.);rimV=rimC*rk*rimP+vec3(1.,.82,.7)*hitF*(.35+rk);" : ""}
+${actor ? "litC=" + light("wn") : "litC=(modelMatrix*vec4(transformed,1.)).xyz"};`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 litC;" + (actor ? "varying vec3 rimV;" : "")).replace("#include <opaque_fragment>", actor ? "outgoingLight=outgoingLight*litC+rimV;\n#include <opaque_fragment>" : `vec3 fn=normalize(cross(dFdx(litC),dFdy(litC)));outgoingLight*=(${light("fn")});\n#include <opaque_fragment>`);
+  };
+  k.customProgramCacheKey = () => (actor ? "plain-actor" : "plain"); return k;
+}
 /** 隱身：整體淡出並加強邊緣光 */
 export function ghost(root: T.Object3D, alpha: number) {
   if (root.userData.ghost === alpha) return; root.userData.ghost = alpha;
@@ -41,14 +56,18 @@ export class AssetManager {
   get(path: string, rank = 5) { return this.depot.get(path, rank); }
   maps = new Map<string, T.Object3D>(); mode = -1; swap = new Map<T.Material, T.Material[]>();
   /** 場地材質等級：0 流暢（漫反射，省去環境反射與法線）、1 折衷（保留法線）、2 完整 PBR */
-  tune(mode = this.mode) {
-    this.mode = mode;
+  low = false;
+  /** low：改用逐頂點光照 */
+  tune(mode = this.mode, low = this.low) {
+    this.mode = mode; this.low = low;
     for (const m of this.maps.values()) m.traverse((o) => {
-      if (!(o instanceof T.Mesh)) return; const full = (o.userData.full ??= o.material) as T.MeshStandardMaterial; if (full.name.startsWith("Glow") || ["Signs", "Skyline", "Glass"].includes(full.name)) return;
+      if (!(o instanceof T.Mesh)) return; const shape = (o.userData.shape ??= o.geometry) as T.BufferGeometry; o.geometry = low ? liteOf(shape) : shape; const full = (o.userData.full ??= o.material) as T.MeshStandardMaterial; if (full.name.startsWith("Glow") || ["Signs", "Skyline"].includes(full.name) || (full.name === "Glass" && !low)) { if (full.name === "Glass") o.material = full; return; }
       let l = this.swap.get(full); if (!l) { const mk = (n: boolean) => { const k = new T.MeshLambertMaterial({ map: full.map, normalMap: n ? full.normalMap : null, color: full.color.clone().multiplyScalar(n ? 1.12 : 1.16), vertexColors: full.vertexColors, side: full.side }); k.name = full.name; if (full.normalScale) k.normalScale.copy(full.normalScale); k.polygonOffset = full.polygonOffset; k.polygonOffsetFactor = full.polygonOffsetFactor; k.polygonOffsetUnits = full.polygonOffsetUnits; return k; }; this.swap.set(full, (l = [mk(false), mk(true), full])); }
-      o.material = l[mode] ?? full;
+      o.material = low ? (l[3] ??= plain(full)) : l[mode] ?? full;
     });
   }
+  /** 產生並套用簡化網格；完成前先用原本的 */
+  async lite(map: T.Object3D) { const l: T.BufferGeometry[] = []; map.traverse((o) => { if (o instanceof T.Mesh) l.push((o.userData.shape ??= o.geometry) as T.BufferGeometry); }); await lighten(l, 0.15, 0.006).catch(console.warn); if (this.low) this.tune(); }
   /** 場地：下載、設定材質並切塊，只做一次 */
   private making = new Map<string, Promise<void>>();
   map(name: MapName, scene: T.Scene, ready: () => void, rank = 1) {
@@ -63,7 +82,7 @@ export class AssetManager {
         for (const t of [a.map, a.normalMap, a.roughnessMap]) if (t) t.anisotropy = 4;
         if (a.name === "Skyline") a.fog = true;
       });
-      split(m.scene, matchMedia("(pointer: coarse)").matches ? 22 : 14); m.scene.visible = false; this.maps.set(name, m.scene); this.tune(); scene.add(m.scene); ready();
+      split(m.scene, matchMedia("(pointer: coarse)").matches ? 22 : 14); m.scene.visible = false; this.maps.set(name, m.scene); this.tune(); scene.add(m.scene); ready(); if (this.low) return this.lite(m.scene);
     }).finally(() => this.making.delete(name));
     this.making.set(name, job); return job;
   }
@@ -95,7 +114,9 @@ export class Actor {
   sockets: Record<string, T.Object3D> = {};
   rimColor = new T.Color(); rimPower = { value: 0.5 }; flash = { value: 0 };
   phase = 0; idle = 0; shot = ""; time = 0; weight = 0; air = 0; w: Record<string, number> = { Idle: 1 };
-  lean = 0; hold = false;
+  lean = 0; hold = false; skipped = 0; private skins: { o: T.SkinnedMesh; full: T.Material; shape: T.BufferGeometry; low?: T.Material }[] = []; private isLow = false;
+  /** 切換逐頂點光照 */
+  thin(low: boolean) { if (low === this.isLow || !this.skins.length) return; this.isLow = low; const put = () => { for (const s of this.skins) s.o.geometry = this.isLow ? liteOf(s.shape) : s.shape; }; if (low) void lighten(this.skins.map((s) => s.shape), 0.13, 0.05).then(put).catch(console.warn); put(); const g = this.root.userData.ghost; for (const s of this.skins) s.o.material = low ? (s.low ??= plain(s.full as T.MeshStandardMaterial, this.rimColor, this.rimPower, this.flash)) : s.full; if (g !== undefined) { this.root.userData.ghost = undefined; ghost(this.root, g); } }
   constructor(m: AssetManager, public a: number) {
     const temp = placeholder(agents[a].name);
     this.root.add(temp);
@@ -108,7 +129,7 @@ export class Actor {
         if (c instanceof T.SkinnedMesh) {
           c.castShadow = true; c.receiveShadow = true; c.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 2.4);
           const k = (c.material as T.MeshStandardMaterial).clone(); c.material = k;
-          if (!k.name.startsWith("Glow")) rim(k, this.rimColor, this.rimPower, this.flash);
+          if (!k.name.startsWith("Glow")) { rim(k, this.rimColor, this.rimPower, this.flash); this.skins.push({ o: c, full: k, shape: c.geometry }); }
         }
       });
       this.mixer = new T.AnimationMixer(o);
@@ -166,15 +187,21 @@ export class Hands {
   clips: Record<string, T.AnimationAction> = {};
   sockets: Record<string, T.Object3D> = {};
   glow: T.MeshStandardMaterial[] = [];
+  private skins: { o: T.SkinnedMesh; full: T.Material; shape: T.BufferGeometry; low?: T.Material }[] = []; private isLow = false;
+  /** 低負擔：雙手也用頂點光照與簡化網格 */
+  thin(low = this.isLow) {
+    this.isLow = low; if (!this.skins.length) return; const put = () => { for (const s of this.skins) { s.o.geometry = this.isLow ? liteOf(s.shape) : s.shape; if (!s.full.name.startsWith("Glow")) s.o.material = this.isLow ? (s.low ??= plain(s.full as T.MeshStandardMaterial, new T.Color(0), { value: 0 }, { value: 0 })) : s.full; } };
+    if (low) void lighten(this.skins.map((s) => s.shape), 0.3, 0.012).then(put).catch(console.warn); put();
+  }
   shot = ""; time = 0; idle = 0; sprint = 0; charge = 0; prev = ""; mix = 1; hold = 0;
   constructor(m: AssetManager, public a: number) {
     m.depot.sure("agents/" + a + "_fp").then((g) => {
       const o = skinClone(g.scene); o.rotation.y = Math.PI; this.root.add(o);
       o.traverse((c) => {
         if (c.name.startsWith("FP_")) this.sockets[c.name] = c;
-        if (c instanceof T.SkinnedMesh) { c.frustumCulled = false; const k = (c.material as T.MeshStandardMaterial).clone(); c.material = k; if (k.name.startsWith("Glow")) { k.userData.base = k.emissiveIntensity; this.glow.push(k); } }
+        if (c instanceof T.SkinnedMesh) { c.frustumCulled = false; const k = (c.material as T.MeshStandardMaterial).clone(); c.material = k; if (k.name.startsWith("Glow")) { k.userData.base = k.emissiveIntensity; this.glow.push(k); } this.skins.push({ o: c, full: k, shape: c.geometry }); }
       });
-      this.mixer = new T.AnimationMixer(o);
+      this.thin(); this.mixer = new T.AnimationMixer(o);
       for (const c of g.animations) { const x = this.mixer.clipAction(c); x.play(); x.setEffectiveWeight(0); x.setEffectiveTimeScale(0); this.clips[c.name] = x; }
     }).catch(console.warn);
   }

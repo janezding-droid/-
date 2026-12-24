@@ -7,7 +7,7 @@ import type { Game } from "../core/game";
 /** 本遊戲在資料庫的唯一根節點，避免與同專案的其他遊戲衝突 */
 export const ROOT = "yinghao";
 /** 平衡數值大改時遞增，勝率重新累計 */
-export const SEASON = "s1";
+export const SEASON = "s2";
 export type Link = { db: Database; uid: string };
 export type Row = { uid: string; name: string; rating: number; xp: number; ov: number; ab: number[]; all: Sum; fav: number; ts: number };
 export type HeroRow = { g: number; w: number; k: number; d: number; s: number; m: number };

@@ -58,6 +58,8 @@ export const gateMaterial = () => new T.ShaderMaterial({ ...blend, uniforms: { c
   fragmentShader: `varying vec2 q;uniform vec3 color;uniform vec2 size;uniform float t;${noise}void main(){vec2 p=q*size;vec2 g=vec2(p.x+.5*step(.5,fract(p.y*.5))*1.,p.y);float e=min(abs(fract(g.x)-.5),abs(fract(p.y)-.5));float d=smoothstep(.46,.5,.5-e+.0)*.0+line(fract(p.y*1.2-t*.5)-.5,.03)*.5+line(fract(p.x+p.y)-.5,.03)*.35+line(fract(p.x-p.y)-.5,.03)*.35+.16+smoothstep(.12,.0,min(min(q.x,1.-q.x)*size.x,min(q.y,1.-q.y)*size.y))*1.4;gl_FragColor=vec4(color*d,.12);}` });
 /** 單一批次粒子：軟光、曳線、煙塵。速度拉伸在頂點著色器處理。 */
 export class Particles {
+  /** 節能時只保留部分粒子 */
+  keep = 1;
   mesh: T.InstancedMesh; n = 0; life: Float32Array; max: Float32Array; pos: Float32Array; vel: Float32Array; col: Float32Array; par: Float32Array; ext: Float32Array;
   constructor(public cap: number) {
     const g = new T.InstancedBufferGeometry(); g.index = new T.PlaneGeometry(1, 1).index; g.setAttribute("position", new T.PlaneGeometry(1, 1).getAttribute("position"));
@@ -69,7 +71,7 @@ export class Particles {
     this.mesh = new T.InstancedMesh(g, m, 0); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
   add(p: T.Vector3Like, v: T.Vector3Like, c: T.Color, size: number, life: number, stretch = 0, grav = 0, smoke = 0, drag = 0) {
-    if (this.n >= this.cap) return;
+    if (this.n >= this.cap || (this.keep < 1 && Math.random() > this.keep)) return;
     const i = this.n++; this.pos.set([p.x, p.y, p.z], i * 3); this.vel.set([v.x, v.y, v.z], i * 3); this.col.set([c.r, c.g, c.b, 1], i * 4); this.par.set([size, stretch, smoke, Math.random() * 6], i * 4); this.ext.set([grav, drag], i * 2); this.life[i] = this.max[i] = life;
   }
   update(dt: number) {

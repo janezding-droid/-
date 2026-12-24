@@ -9,7 +9,8 @@ import {
   runTransaction,
 } from "firebase/database";
 import { Game } from "../core/game";
-import { Input, V, actions, player, P, Effect } from "../core/model";
+import { Input, V, actions, dir, player, P, Effect } from "../core/model";
+import { steer } from "../core/skills";
 import { rules, Rules } from "../config/rules";
 import { useMap } from "../config/maps";
 import { move } from "../core/move";
@@ -90,11 +91,12 @@ export async function connect(config: object, code: string, me: { name: string; 
         subs.push(onValue(node("inputs/" + u), (snap) => {
           const v = snap.val(); if (!v || ![v.x, v.z, v.yaw, v.pitch].every(Number.isFinite)) return;
           const act = actions.find((a) => a === v.act), old = now.pending[j];
-          now.pending[j] = { x: Math.max(-1, Math.min(1, v.x)), z: Math.max(-1, Math.min(1, v.z)), yaw: v.yaw, pitch: Math.max(-1.45, Math.min(1.45, v.pitch)), act: act || old?.act, jump: v.jump === true || old?.jump, use: v.use === true, buy: Number.isInteger(v.buy) ? v.buy : old?.buy };
-          now.game.ps[j].ack = Number(v.seq) || 0; now.last[j] = now.game.tick;
+          now.pending[j] = { x: Math.max(-1, Math.min(1, v.x)), z: Math.max(-1, Math.min(1, v.z)), yaw: v.yaw, pitch: Math.max(-1.45, Math.min(1.45, v.pitch)), act: act || old?.act, jump: v.jump === true || old?.jump, use: v.use === true };
+          now.order(j, v.list, v.total); now.game.ps[j].ack = Number(v.seq) || 0; now.last[j] = now.game.tick;
         }));
       });
-      now.send = (v) => void set(node("state"), v); hooks.begin(now);
+      now.send = (v) => void set(node("state"), v); now.guests = () => order.map((u, j) => (u && u !== uid && members[u] ? j : -1)).filter((j) => j >= 0);
+      now.send(pack(now.game, true)); hooks.begin(now); // 先送出開場狀態，訪客可與房主同時載入
     },
     async leave() { if (gone) return; gone = true; stop(); await onDisconnect(node(host ? "" : "members/" + uid)).cancel(); await remove(node(host ? "" : "members/" + uid)); },
   };
@@ -128,7 +130,20 @@ export class Room {
   rivals: number[] = [];
   trail: Spot[] = [];
   fix: V = { x: 0, y: 0, z: 0 };
+  /** 採買清單：訪客每次都附上最近十二筆與累計筆數，中途漏收也能補齊；房主逐刻執行 */
+  private list: number[] = []; private total = 0; private seen: Record<number, number> = {}; private queue: Record<number, number[]> = {};
+  order(j: number, list: unknown, total: unknown) {
+    if (!Array.isArray(list) || !Number.isInteger(total)) return; const had = this.seen[j] ?? 0, fresh = Math.max(0, Math.min(12, list.length, (total as number) - had)); if (!fresh) return;
+    this.seen[j] = total as number; (this.queue[j] ??= []).push(...list.slice(-fresh).filter((n) => Number.isInteger(n) && n >= 0 && n < 8)); this.queue[j] = this.queue[j].slice(-24);
+  }
+  /** 仍在房內的訪客座位 */
+  guests: () => number[] = () => [];
   constructor(public game: Game, public host: boolean, public id: number) {}
+  /** 房主載入完成後等所有訪客就緒（收到第一份操作輸入）才開始計時，慢裝置不會一進場就錯過採買 */
+  async gather(tell: (ready: number, all: number) => void, limit = 45000) {
+    if (!this.host) return; const from = performance.now();
+    for (;;) { const l = this.guests(), n = l.filter((j) => this.last[j] !== undefined).length; if (n >= l.length || performance.now() - from > limit) return; tell(n + 1, l.length + 1); await new Promise((r) => setTimeout(r, 200)); }
+  }
   receive(next: Game) {
     if (next.r) useMap(next.r.map);
     const old = this.game.ps, first = !this.target || this.target.leg !== next.leg, mine = old[this.id];
@@ -141,6 +156,8 @@ export class Room {
     // 本地預測：以房主確認的輸入序號比對當時位置，只補正真正的誤差
     const me = this.game.ps[this.id], srv = next.ps[this.id];
     if (me.dead || mine.dead) { this.trail = []; this.fix = { x: 0, y: 0, z: 0 }; return; }
+    // 連斬與操控靈鷹時身體由房主決定，不套用本地視角
+    if (srv.t.bind || srv.t.scout) { me.x = srv.x; me.y = srv.y; me.z = srv.z; this.trail = []; this.fix = { x: 0, y: 0, z: 0 }; return; }
     if (!srv.t.air && !srv.t.mute) Object.assign(me, local);
     const was = this.trail.find((s) => s.seq >= srv.ack) ?? mine;
     this.trail = this.trail.filter((s) => s.seq >= srv.ack);
@@ -153,17 +170,21 @@ export class Room {
     this.ticks++;
     if (this.host) {
       this.pending[this.id] = i;
-      for (const [j, last] of Object.entries(this.last)) if (g.tick - last > 22) delete this.pending[+j];
+      for (const [j, last] of Object.entries(this.last)) if (g.tick - last > 45) delete this.pending[+j];
+      for (const [j, l] of Object.entries(this.queue)) if (l.length) this.pending[+j] = { ...(this.pending[+j] ?? { x: 0, z: 0, yaw: g.ps[+j].yaw, pitch: g.ps[+j].pitch }), buy: l.shift() };
       g.step(this.pending);
       for (const v of Object.values(this.pending)) { delete v.act; delete v.buy; delete v.jump; }
       if (g.tick % Math.round(g.r.hz / (g.r.size > 3 ? 10 : g.r.snapshotHz)) === 0 || g.phase === "end") this.send(pack(g, this.sent++ % 12 === 0 || g.phase !== "play"));
       return;
     }
+    if (i.buy != null) { this.list = [...this.list, i.buy].slice(-12); this.total++; }
     if ((i.act && i.act !== "A") || i.jump || i.buy != null || this.ticks % 3 === 0 || (i.act === "A" && !g.ps[this.id].cd.A && this.ticks % 2 === 0))
-      this.send(JSON.parse(JSON.stringify({ ...i, seq: this.ticks })));
+      this.send(JSON.parse(JSON.stringify({ ...i, buy: undefined, seq: this.ticks, ...(this.total ? { list: this.list, total: this.total } : {}) })));
     if (g.phase === "break" || g.phase === "end") { const me = g.ps[this.id]; me.vx = me.vz = 0; }
     // 快照之間本地續算時鐘，倒數不會一格一格跳
     if (g.phase === "play") { g.time = Math.max(0, g.time - 1 / g.r.hz); if (g.core.st === "live") g.core.t = Math.max(0, g.core.t - 1 / g.r.hz); }
+    // 自己操控的靈鷹在快照之間本地續飛
+    if (g.ps[this.id].t.scout) for (const f of g.fx) if (f.owner === this.id && f.kind === "hawk") { const d = 1 / g.r.hz; steer(f, i.yaw, i.pitch, d); const v = dir(f.yaw, f.pitch); f.x += v.x * f.speed * d; f.y += v.y * f.speed * d; f.z += v.z * f.speed * d; }
     g.ps.forEach((p, j) => {
       const q = this.target!.ps[j];
       if (j === this.id) {

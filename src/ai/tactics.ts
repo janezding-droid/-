@@ -48,9 +48,14 @@ export function tactics(g: Game, p: P, foe: P | undefined): Order {
     if ((near === p && !busy) || busy === p) return { goal: c, plan: "拆除", stop: 0.9, use: dist3(p, c) < 1.6 && (!foe || p.bar > 4.2 || c.t < g.r.defuse + 1.5), face: intel[0] };
     const chase = intel.sort((a, b) => dist(a, p) - dist(b, p))[0]; return chase && dist(chase, c) < 24 ? { goal: chase, plan: "清點" } : { goal: dist(p, c) > 6 ? c : p, plan: "掩護拆除", face: intel[0] ?? c, hold: dist(p, c) <= 6 };
   }
-  // 依回合編排 2-2-1，並依情報回防
-  const five = ["A", "B", "M", "B", "A"], three = ["A", "B", "M"], base = (alive.length > 3 ? five : three)[(alive.indexOf(p) + g.leg) % (alive.length > 3 ? 5 : 3)], heat = [0, 1].map((s) => intel.filter((v) => dist(v, { x: (sites[s].x0 + sites[s].x1) / 2, z: (sites[s].z0 + sites[s].z1) / 2, y: 0 }) < 21).length + (c.st === "carry" && siteOf(g.ps[c.by]) === s && intel.length ? 1 : 0));
-  const hot = heat[0] >= 2 && heat[0] > heat[1] ? "A" : heat[1] >= 2 && heat[1] > heat[0] ? "B" : base === "M" && heat[0] !== heat[1] && Math.max(...heat) >= 1 ? (heat[0] > heat[1] ? "A" : "B") : "", anchor = alive.indexOf(p) === (g.leg + 1) % alive.length, at = hot && !(anchor && base !== hot && base !== "M") ? hot : base, h = spot(at);
+  // 五人時兩名居中機動，任一區出現敵蹤就近支援；情報確認主攻後全員回防，留一人看住另一區
+  const five = ["A", "B", "M", "M", g.leg % 2 ? "A" : "B"], three = ["A", "B", "M"], base = (alive.length > 3 ? five : three)[(alive.indexOf(p) + g.leg) % (alive.length > 3 ? 5 : 3)], heat = [0, 1].map((s) => intel.filter((v) => dist(v, { x: (sites[s].x0 + sites[s].x1) / 2, z: (sites[s].z0 + sites[s].z1) / 2, y: 0 }) < 21).length + (c.st === "carry" && siteOf(g.ps[c.by]) === s && intel.length ? 1 : 0));
+  const need = mates.length > 3 ? 2 : 1, hot = heat[0] >= need && heat[0] > heat[1] ? "A" : heat[1] >= need && heat[1] > heat[0] ? "B" : base === "M" && heat[0] !== heat[1] && Math.max(...heat) >= 1 ? (heat[0] > heat[1] ? "A" : "B") : "", anchor = alive.indexOf(p) === (g.leg + 1) % alive.length, at = hot && !(anchor && base !== hot && base !== "M") ? hot : base, h = spot(at);
+  // 人數明顯吃虧時不逐個送頭：退向趕來的隊友，會合後一起奪回
+  if (g.phase === "play" && g.r.ai > 0) {
+    const many = intel.filter((v) => dist(v, p) < 22).length, pals = alive.filter((q) => dist(q, p) < 13), help = alive.filter((q) => !pals.includes(q)).sort((a, b) => travel(p, a) - travel(p, b))[0];
+    if (many >= pals.length + 2 && help && travel(p, help) < 60 && !(foe && dist(foe, p) < 7)) return { goal: help, plan: "退守", stop: 3 };
+  }
   const toss = g.phase === "play" && [10, 12].includes(p.a) && !p.cd.Q && p.load > 0 && dist(p, h) < 2.5 && g.time > 60 ? { k: "Q" as const, v: { x: p.x + (h.lx - p.x) * 0.55, y: 0, z: p.z + (h.lz - p.z) * 0.55 } } : undefined;
   return { ...hold(h, at === hot ? "回防" : "架點"), toss };
 }

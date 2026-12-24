@@ -11,15 +11,19 @@ const skillKeys: Record<string, "Q" | "E" | "R"> = { KeyQ: "Q", KeyE: "E", KeyR:
 type Finger = { x: number; y: number; k: string; yaw: number; pitch: number; moved: number; t: number };
 export class Control {
   fingers = new Map<number, Finger>(); yaw = 0; pitch = 0; held = false; down = new Set<string>(); queue: { action: Action; time: number }[] = []; hop = 0;
-  buy?: number; stick = { x: 0, z: 0 }; aim = ""; active = false; hero = 2; sens = Number(localStorage.yhSens ?? 1); assist = Number(localStorage.yhAim ?? (touch ? 2 : 1)); drag = 1; lock = -1; bear = 0; moved = 0; canceled = false;
+  /** 上一幀耗時（毫秒）：幀率越低，按鍵保留越久，避免還沒處理就過期 */
+  lag = 16; get keep() { return 170 + this.lag * 2.5; }
+  /** 採買依序排隊，連點多件不會互相覆蓋 */
+  buys: number[] = []; set buy(n: number | undefined) { if (n !== undefined && this.buys.length < 12) this.buys.push(n); } get buy() { return this.buys[0]; }
+  stick = { x: 0, z: 0 }; aim = ""; active = false; hero = 2; sens = Number(localStorage.yhSens ?? 1); assist = Number(localStorage.yhAim ?? (touch ? 2 : 1)); drag = 1; lock = -1; bear = 0; moved = 0; canceled = false;
   press(action: Action) {
-    const time = performance.now(); this.queue = this.queue.filter((x) => time - x.time < 170 && x.action !== action);
+    const time = performance.now(); this.queue = this.queue.filter((x) => time - x.time < this.keep && x.action !== action);
     if (action === "B" || action === "D") this.queue.unshift({ action, time }); else this.queue.push({ action, time });
     this.queue = this.queue.slice(0, 4); this.pop(action);
   }
   jump() { this.hop = performance.now(); this.pop("J"); }
   private pop(k: string) { for (const b of [document.querySelector<HTMLElement>(`[data-k=${k}]`), document.getElementById("key" + k)]) b?.animate([{ transform: "scale(.9)", filter: "brightness(1.9)" }, { transform: "scale(1)", filter: "brightness(1)" }], { duration: 140 }); }
-  consume() { const now = performance.now(); while (this.queue.length) { const e = this.queue.shift()!; if (now - e.time < 170) return e.action; } return this.held && !this.aim ? ("A" as const) : undefined; }
+  consume() { const now = performance.now(); while (this.queue.length) { const e = this.queue.shift()!; if (now - e.time < this.keep) return e.action; } return this.held && !this.aim ? ("A" as const) : undefined; }
   reset() { this.fingers.clear(); this.held = false; this.down.clear(); this.queue = []; this.stick = { x: 0, z: 0 }; this.aim = ""; this.hop = 0; const n = document.getElementById("nub"); if (n) n.style.display = "none"; }
   turn(x: number, y: number, s = 0.0022) { s *= this.drag; this.moved = performance.now(); this.yaw = wrap(this.yaw + x * s * this.sens); this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - y * s * this.sens)); }
   constructor(canvas: HTMLCanvasElement, toggle: (s: string, on?: boolean) => void) {
@@ -89,7 +93,7 @@ export class Control {
     if (p.dead) this.aim = "";
     let x = this.active ? h("KeyD") - h("KeyA") + this.stick.x : 0, z = this.active ? h("KeyS") - h("KeyW") + this.stick.z : 0; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
     this.help(g, p);
-    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), buy = this.buy, jump = this.active && performance.now() - this.hop < 130; this.buy = undefined; if (jump && (p.ground || p.jumps === 1)) this.hop = 0;
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), buy = this.buys.shift(), jump = this.active && performance.now() - this.hop < this.keep - 40; if (jump && (p.ground || p.jumps === 1)) this.hop = 0;
     return { yaw: this.yaw, pitch: this.pitch, x: c * x - s * z, z: s * x + c * z, act: this.active ? this.consume() : undefined, jump: jump || undefined, buy, use: (g.r.core && this.active && (this.down.has("KeyF") || [...this.fingers.values()].some((f) => f.k === "F"))) || undefined };
   }
 }

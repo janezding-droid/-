@@ -13,7 +13,7 @@ const none: Box[] = [];
 /** 臨時地形（岩障）轉為碰撞方體 */
 export const extra = (fx: Effect[]): Box[] => {
   let out = none;
-  for (const e of fx) if ((e.kind === "wall" || e.kind === "gate") && e.life > 0) (out === none ? (out = []) : out).push(e.kind === "wall" ? { x: e.x, z: e.z, w: 0.6, h: 0.6, b: e.y - 0.4, t: e.y + 2.3 } : { x: e.x, z: e.z, w: e.r, h: e.vy, b: -1, t: 9 });
+  for (const e of fx) if ((e.kind === "wall" || e.kind === "gate" || e.kind === "pillar") && e.life > 0 && !(e.wait > 0)) (out === none ? (out = []) : out).push(e.kind === "pillar" ? { x: e.x, z: e.z, w: 0.5, h: 0.5, b: e.y - 0.4, t: e.y + 3 } : e.kind === "wall" ? { x: e.x, z: e.z, w: 0.6, h: 0.6, b: e.y - 0.4, t: e.y + 2.3 } : { x: e.x, z: e.z, w: e.r, h: e.vy, b: -1, t: 9 });
   return out;
 };
 const cap = (v: number, m: number) => Math.max(-m, Math.min(m, v));

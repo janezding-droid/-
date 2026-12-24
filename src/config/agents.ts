@@ -24,7 +24,7 @@ const roster: [
     "突擊",
     240,
     7.5,
-    "弑王徽記",
+    "弒王徽記",
     "騎士長劍",
     45,
     3.3,
@@ -64,7 +64,7 @@ const roster: [
     "哨衛",
     220,
     6.6,
-    "荊棘戰甲",
+    "砲火聯動",
     "十字重弩砲",
     40,
     18,
@@ -104,7 +104,7 @@ const roster: [
     "控場",
     220,
     6.7,
-    "領域卷軸",
+    "回聲餘韻",
     "回聲鐘槌",
     38,
     17,
@@ -124,7 +124,7 @@ const roster: [
     "支援",
     210,
     7,
-    "戰地草藥",
+    "曦光餘澤",
     "曦光聖輪",
     36,
     21,
@@ -171,11 +171,16 @@ export const gait = [
 export const melee = (a: number) => !gait[a].speed;
 export const throwRange: Record<string, number> = { "7E": 30, "7R": 30, "9R": 34, "10Q": 14, "10E": 15, "10R": 24, "12Q": 22, "2E": 24, "3R": 24, "4Q": 26, "4R": 28, "5E": 22, "5R": 20 };
 /** 落點半徑，供預覽與預警使用。 */
-export const areaOf: Record<string, number> = { "6Q": 6.5, "6E": 4.4, "7E": 3.8, "7R": 5.5, "9E": 8, "9R": 4.6, "10Q": 2.2, "10E": 0.9, "10R": 6.5, "11E": 9, "12Q": 3.6, "1Q": 3.4, "2Q": 0.8, "2E": 4, "3R": 5.4, "4Q": 4.2, "4R": 6.2, "5Q": 6, "5E": 5.4, "5R": 5.4 };
-const parry = { Q: [0, 2, 3, 4, 6, 8, 11], E: [0, 1, 3, 4, 8], R: [0, 2, 11] };
+export const areaOf: Record<string, number> = { "6Q": 6.5, "6R": 4.5, "6E": 4.4, "7E": 4.2, "7R": 5.5, "9E": 8, "9R": 4.6, "10Q": 2.2, "10E": 0.9, "10R": 6.5, "11E": 9, "12Q": 3.6, "1Q": 3.4, "2Q": 0.8, "2E": 4, "3R": 6, "4Q": 4.2, "4R": 6.2, "5Q": 6, "5E": 5.4, "5R": 5.4 };
+const parry = { Q: [0, 2, 3, 4, 6, 8, 11], E: [0, 1, 3, 4, 8], R: [11] };
+/** 技能傷害基準（核心死鬥的實際數值；奪寶模式另乘 rules.power）與 E 冷卻、Q 連續施放間隔 */
+const Qd = [84, 0, 0, 64, 70, 0, 94, 40, 102, 0, 76, 88, 90], Ed = [61, 75, 75, 70, 31, 45, 105, 0, 95, 0, 0, 0, 0], Rd = [300, 193, 60, 175, 216, 0, 32, 336, 220, 248, 210, 95, 193];
+export const Ecd = [15, 14, 13, 12, 13, 13, 12, 14, 11, 18, 14, 14, 20], Qcd = [3, 4, 5, 4, 4, 6, 4, 4, 3.5, 4, 4, 3.5, 4];
+/** 每回合最多攜帶的 Q */
+export const LOAD = 3;
 export const agents = names.map((name, id) => {
-  const [role, hp, speed, passive, basic, , , q, e, r, qc, ec, rc, cast, qd, ed, rd, color] = roster[id];
+  const [role, hp, speed, passive, basic, , , q, e, r, qc, , rc, cast, , , , color] = roster[id], qd = Qd[id], ed = Ed[id], rd = Rd[id], ec = Ecd[id];
   const skill = (k: "Q" | "E" | "R", name: string, cd: number, damage: number, wind = 0.4) => ({ name, cd, damage, blockable: parry[k].includes(id), wind });
   const w = gait[id], span = w.chain.reduce((s, b) => s + b.gap, 0);
-  return { name, id, role, hp, speed, passive, color, range: w.range, weapon: basic, dps: Math.round(w.chain.reduce((s, b) => s + b.damage, 0) / span), skills: { Q: skill("Q", q, qc, qd), E: skill("E", e, ec, ed), R: skill("R", r, rc, rd, cast) } };
+  return { name, id, role, hp, speed, passive, color, range: w.range, weapon: basic, dps: Math.round(w.chain.reduce((s, b) => s + b.damage, 0) / span), skills: { Q: skill("Q", q, qc, qd), E: skill("E", e, ec, ed), R: skill("R", r, rc, rd, id === 0 ? 0.3 : id === 2 ? 0.5 : cast) } };
 });

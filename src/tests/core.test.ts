@@ -100,8 +100,8 @@ test("回合分出勝負後，存活角色會煞停而不是原地跑", () => {
   expect(g.phase).toBe("break"); for (let i = 0; i < 20; i++) g.step({ [a.id]: { ...empty(), x: 1, z: 1 } }); expect(Math.hypot(a.vx, a.vz)).toBeLessThan(0.05);
 });
 test("遠程特務的擊殺節奏相近，快射角不能以連點壓過衛亭", () => {
-  const ttk = agents.filter((a) => gait[a.id].speed).map((a) => { const m = marks[a.id] ?? {}, c = gait[a.id].chain; let t = 0, dmg = 0, i = 0; for (;;) { dmg += c[i % c.length].damage * coreRules.ttk! * trim[a.id] * (m.hit ?? 1); if (dmg >= 230) break; t += c[i % c.length].gap * (m.gap ?? 1); i++; } return { a: a.name, t }; }), guard = ttk.find((x) => x.a === "衛亭")!.t;
-  for (const x of ttk) { expect(x.t, x.a).toBeGreaterThan(1.6); expect(x.t, x.a).toBeLessThan(2.7); expect(x.t / guard, x.a).toBeGreaterThan(0.65); }
+  const ttk = agents.filter((a) => gait[a.id].speed).map((a) => { const m = marks[a.id] ?? {}, c = gait[a.id].chain; let t = 0, dmg = 0, i = 0; for (;;) { dmg += c[i % c.length].damage * coreRules.ttk! * trim[a.id] * (m.hit ?? 1); if (dmg >= 230 * coreRules.vital!) break; t += c[i % c.length].gap * (m.gap ?? 1); i++; } return { a: a.name, t }; }), guard = ttk.find((x) => x.a === "衛亭")!.t;
+  for (const x of ttk) { expect(x.t, x.a).toBeGreaterThan(2.7); expect(x.t, x.a).toBeLessThan(5.6); expect(x.t / guard, x.a).toBeGreaterThan(0.65); }
 });
 test("連點與按住的射速相同，冷卻無法繞過", () => {
   for (const a of agents) { const shots = [1, 7].map((every) => { const g = duel(a.id, 3); start(g); const p = g.ps[0]; toSite(g, 0); g.ps[1].x = -30; let n = 0, seq = g.seq; for (let i = 0; i < 300; i++) { g.time = 90; g.step({ 0: { ...empty(), act: i % every === 0 ? "A" : undefined } }); for (const e of g.events) if (e.seq > seq && e.kind === "swing" && e.id === 0) n++; seq = g.seq; } void p; return n; }); expect(shots[1], a.name).toBeLessThanOrEqual(shots[0]); }
