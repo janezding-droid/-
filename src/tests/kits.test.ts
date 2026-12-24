@@ -35,7 +35,7 @@ test("鑫鎧：山崩帶著本體前進，撞牆加重；反射觸發護盾；�
   const r = field(1, 2); r.p.cd.E = 9; r.run(0.05, { act: "Q" }); r.run(0.5); r.run(0.05, {}, { act: "A" }); r.run(0.3); expect(r.p.shield).toBeGreaterThan(20); expect(r.p.cd.E).toBeLessThan(5.5);
   const t = field(1, 0); tough(t.q); t.q.z = t.z - 4.6; t.run(0.05, { act: "R" }); t.run(1.4); expect(t.g.fx.filter((f) => f.kind === "pillar").length).toBeGreaterThanOrEqual(3); expect(Math.round(t.q.st.taken)).toBe(193); t.run(4); expect(t.g.fx.some((f) => f.kind === "pillar")).toBe(false);
 });
-test("衛亭：炸藥桶靠近自爆、普攻強化引爆；大招命中就繼續，三發落空才停", () => {
+test("衛亭：炸藥桶靠近自爆、普攻強化引爆；大招命中就繼續，五發落空才停", () => {
   const n = field(2, 0); tough(n.q); n.q.z = n.z - 12; n.p.pitch = -0.2; n.run(0.05, { act: "E" }); n.run(1.6); const b = n.g.fx.find((f) => f.kind === "barrel")!; expect(b).toBeTruthy(); Object.assign(n.q, { x: b.x + 1.5, z: b.z }); n.run(0.1); expect(n.q.st.taken).toBeGreaterThan(70); expect(n.q.st.taken).toBeLessThan(95);
   const s = field(2, 0); tough(s.q); s.p.pitch = -0.2; s.q.z = s.z - 18; s.run(0.05, { act: "E" }); s.run(1.5); const e = s.g.fx.find((f) => f.kind === "barrel")!; Object.assign(s.q, { x: e.x + 5, z: e.z }); s.p.pitch = Math.atan2(e.y + 0.55 - 1.47, dist(s.p, e)); s.p.yaw = angle(s.p, e); s.run(0.05, { act: "A" }); s.run(0.3); expect(s.q.st.taken).toBeGreaterThan(100); expect(s.p.t.tag).toBeGreaterThan(0);
   const r = field(2, 0); tough(r.q); r.q.z = r.z - 8; r.p.pitch = -0.05; r.run(0.05, { act: "R" }); r.run(4.5); expect(r.q.st.taken).toBeGreaterThan(400); expect(r.g.fx.some((f) => f.kind === "siege")).toBe(true); r.q.x += 20; r.run(4); expect(r.g.fx.some((f) => f.kind === "siege")).toBe(false);

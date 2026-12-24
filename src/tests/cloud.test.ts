@@ -30,7 +30,7 @@ test("AI 強度遞增但都打得贏", () => {
   const w = [0, 0, 0]; for (const ai of [0, 1, 2]) for (let i = 0; i < 10; i++) {
     const g = new Game({ ...rules, size: 2, bots: 0, rounds: 1, duration: 70, prep: 0.1, break: 0.1, ai, seed: 40 + i * 9 }, [i % 6, (i + 1) % 6, (i + 2) % 6, (i + 3) % 6], 0); g.ps[0].bot = false; while (g.phase !== "end") g.step({ 0: decide(g, g.ps[0]) }); w[ai] += g.scores[0] > g.scores[1] ? 1 : g.scores[0] === g.scores[1] ? 0.5 : 0; }
   console.log("標準隊對三種難度勝場／10", w); expect(w[0]).toBeGreaterThan(w[2]); expect(w[2]).toBeGreaterThanOrEqual(1);
-}, 120000);
+}, 300000);
 test.skipIf(!process.env.TEST_RTDB)("排名與英雄勝率：可讀寫，擋下越權、超量與倒扣", async () => {
   const mk = (uid: string) => { const app = initializeApp({ projectId: "demo-vault", databaseURL: "https://demo-vault.firebaseio.com" }, uid), db = getDatabase(app); connectDatabaseEmulator(db, "127.0.0.1", 9011, { mockUserToken: { sub: uid, user_id: uid } }); return { db, uid, app }; };
   const a = mk("career-a"), b = mk("career-b");

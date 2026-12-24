@@ -1,6 +1,6 @@
 import { marks } from "../config/core";
 import type { Game } from "./game";
-import { agents, areaOf, gait, Qcd, throwRange } from "../config/agents";
+import { agents, areaOf, gait, Qcd, throwRange, SIEGE } from "../config/agents";
 import { P, V, Effect, angle, body, chest, dir, dist, dist3, eye, lift, near, offset, wrap, EYE } from "./model";
 import { bulwark, cut, guard, hit, heal, launch, push } from "./hit";
 import { shift } from "./move";
@@ -198,16 +198,16 @@ function projectile(g: Game, p: P, f: Effect, dt: number) {
 }
 /** 熔岩撞上自己的岩牆：炸碎岩牆，向前噴出扇形破片並留下強化火區 */
 function molten(g: Game, p: P, f: Effect) {
-  const w = g.fx.find((w) => w.kind === "wall" && w.owner === p.id && w.life > 0 && dist(w, f) < 2); if (!w) return;
+  const w = near(f, g.fx.filter((w) => w.kind === "wall" && w.owner === p.id && w.life > 0 && dist(w, f) < 2)); if (!w) return; // 取最近的一面，否則正中的牆會留著擋住熔岩
   for (const o of g.fx) if (o.kind === "wall" && o.owner === p.id && dist(o, w) < 1.6) o.life = 0;
   add(g, p, "lava", { ...f }, 6, 0.24, 65, false, 0, f.yaw); add(g, p, "fire", offset(f, f.yaw, 2.6), 3.2, 4, 14); g.emit("boom", p, p, 0, "meteor", f);
 }
 /** 靈鷹結束：引爆、回到本體並短暫無敵 */
 function land(g: Game, p: P, f: Effect) { add(g, p, "hawkblast", { ...f, y: f.y - 0.6 }, 4, 0.16, f.damage || 40); g.emit("impact", p, p, 0, "hawk", f); if (!p.dead) { p.t.scout = 0; p.t.safe = 1; p.t.lock = 0.3; } }
-/** 巨弩結算：沒命中任何人就記一次失手，第三次失手時引爆末發 */
+/** 巨弩結算：沒命中任何人就記一次失手，用完失手次數時引爆末發 */
 function spent(g: Game, p: P, f: Effect) {
   const s = g.fx.find((e) => e.kind === "siege" && e.owner === p.id && e.life > 0); if (f.hits.some((h) => h >= 0) || !s) return;
-  if (++s.stage >= 3) { s.life = 0; add(g, p, "dragonblast", f, 2.6, 0.16, 45); g.emit("boom", p, p, 0, "dragon", f); }
+  if (++s.stage >= SIEGE.miss) { s.life = 0; add(g, p, "dragonblast", f, 2.6, 0.16, 45); g.emit("boom", p, p, 0, "dragon", f); }
 }
 /** 引爆炸藥桶；strong 為被十字弩射中的強化版 */
 function boom(g: Game, p: P, f: Effect, strong: boolean) {
@@ -319,7 +319,7 @@ export function update(g: Game, dt: number) {
     }
     if (k === "siege") {
       if (p.t.air || p.t.mute) continue; p.t.lock = Math.max(p.t.lock, 0.14);
-      if (f.period <= 0) { f.period = 0.44; const o = eye(p); o.y -= 0.08; const e = add(g, p, "dragon", o, 1.1, 75 / 62, 60, false, 62, p.yaw, 0, p.pitch); e.stage = f.stage; const d = dir(p.yaw); p.vx -= d.x * 4.5; p.vz -= d.z * 4.5; g.emit("shot", p, p, f.stage, "dragon"); }
+      if (f.period <= 0) { f.period = SIEGE.gap; const o = eye(p); o.y -= 0.08; const e = add(g, p, "dragon", o, 1.1, 75 / 62, SIEGE.hit, false, 62, p.yaw, 0, p.pitch); e.stage = f.stage; const d = dir(p.yaw); p.vx -= d.x * 2.4; p.vz -= d.z * 2.4; g.emit("shot", p, p, f.stage, "dragon"); }
       continue;
     }
     if (k === "seal") {

@@ -1,6 +1,6 @@
 import type { Game } from "./game";
 import { P, Effect, angle, chest, dir, dist } from "./model";
-import { gait } from "../config/agents";
+import { gait, SIEGE } from "../config/agents";
 import { exits, V } from "../config/maps";
 import { has } from "../config/shop";
 import { reviveTime } from "../config/rules";
@@ -47,7 +47,7 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
     return false;
   }
   let tag = head ? "head" : "hit", plus = 0;
-  if (head) n *= k === "dragon" ? 140 / 60 : g.r.core ? (marks[p.a]?.head ?? g.r.head) : g.r.head;
+  if (head) n *= k === "dragon" ? SIEGE.head / SIEGE.hit : g.r.core ? (marks[p.a]?.head ?? g.r.head) : g.r.head;
   if (k === "whip" && q.bleed) { plus += 28 * q.bleed; heal(g, p, 12 * q.bleed); q.bleed = t.bleed = 0; tag = "burst"; p.cd.E = 0; }
   if (k === "surge" && t.wet) plus += 30;
   if (a && p.t.charge) { n *= 2; p.t.charge = 0; tag = "crit"; }
