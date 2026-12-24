@@ -8,7 +8,7 @@ function graph(c: BaseAudioContext) {
   white = c.createBuffer(1, n * 2, n); const d = white.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const ir = c.createBuffer(2, n * 1.5, n); for (const q of [0, 1]) { const a = ir.getChannelData(q); let l = 0; for (let i = 0; i < a.length; i++) { l += (Math.random() * 2 - 1 - l) * 0.42; a[i] = l * Math.pow(1 - i / a.length, 3.4) * (i < n * 0.012 ? 0 : 1); } }
   const cv = c.createConvolver(); cv.buffer = ir; wet = c.createGain(); wet.gain.value = 0.42; wet.connect(cv).connect(master);
-  shaper = c.createWaveShaper(); const k = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 256 - 1; k[i] = Math.tanh(x * 2.6); } shaper.curve = k; music = c.createGain(); music.gain.value = 0.5; music.connect(master);
+  shaper = c.createWaveShaper(); const k = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 255.5 - 1; k[i] = Math.tanh(x * 2.6); } shaper.curve = k; music = c.createGain(); music.gain.value = 0.5; music.connect(master);
 }
 export function unlock() {
   if (!ctx) {
