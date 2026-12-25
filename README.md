@@ -110,7 +110,7 @@ Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 d
 
 ## 英雄平衡
 
-`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/match.ts` 模擬指定陣容，`tools/balance.ts` 模擬寶物攻防。v4.0 以 1,320 場 5 對 5 驗證，三十名特務勝率 43% 至 55%，攻方回合勝率 53.7%，平均回合 59 秒，每輪改動與完整表格見 docs/平衡紀錄.md。普攻節奏在 src/config/core.ts 的 marks，新特務的數值在 src/config/street.ts。
+`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/match.ts` 模擬指定陣容，`tools/balance.ts` 模擬寶物攻防。v4.0 的核心死鬥以 940 場驗證，三十名特務勝率 42% 至 55%；寶物攻防以 1,400 場驗證，勝率 41% 至 59%，體質與係數在 src/config/loot.ts。每輪改動見 docs/平衡紀錄.md。普攻節奏在 src/config/core.ts 的 marks，新特務的數值在 src/config/street.ts。
 
 ## 素材授權
 
