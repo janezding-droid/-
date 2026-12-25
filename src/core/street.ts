@@ -7,8 +7,10 @@ import { K } from "../config/street";
 import { Cast, Kit, foes, reveal } from "./streetkit";
 import { kits as a } from "./street1";
 import { kits as b } from "./street2";
+import { kits as c } from "./street3";
 /** 街區特務（13–29）的登錄處：把各批招式接到施放、更新與命中流程，並處理跨特務的通用狀態 */
-export const kits: Record<number, Kit> = { ...a, ...b };
+export const kits: Record<number, Kit> = { ...a, ...b, ...c };
+export const swung = (g: Game, p: P) => kits[p.a]?.swing?.(g, p);
 export const steps = Object.assign({}, ...Object.values(kits).map((k) => k.steps ?? {})) as Record<string, NonNullable<Kit["steps"]>[string]>;
 export const ends = Object.assign({}, ...Object.values(kits).map((k) => k.ends ?? {})) as Record<string, (g: Game, p: P, f: Effect) => void>;
 /** 傷害來源歸屬：1＝Q、2＝E、3＝R */

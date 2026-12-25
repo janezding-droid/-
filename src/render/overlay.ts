@@ -5,6 +5,7 @@ import { agents, gait, melee, spread } from "../config/agents";
 import { fuseText } from "../config/core";
 import { Box, current, exits, sites, solids, ramps, zone } from "../config/maps";
 import { sight } from "../core/world";
+import { crowd } from "../core/mirage";
 import { objective } from "../ui/signals";
 import type { View } from "./view";
 import { hue } from "./vfx";
@@ -45,7 +46,7 @@ export function overlay(c: CanvasRenderingContext2D, view: View, g: Game, me: P,
   if (view.cine) { if (fb.medal.t > 0) medal(c, fb.medal, mid, h * 0.93 - (small ? 46 : 84), s * (small ? 0.8 : 1.05), agents[me.a].color); return; }
   fb.ultra.draw(c, w, h, t, small, view.fpv, !view.clean);
   // 名牌：隊友常駐，敵人僅在準星附近或受傷時出現
-  for (const q of g.ps) {
+  for (const q of crowd(g)) {
     if (q === p || q.dead) continue; const v = proj(q.x, q.y + 2.05, q.z), ally = q.team === me.team, d = dist3(p, q); if (!v.ok || view.clean) continue; if (!ally && q.t.cloak && d > 5) continue;
     if (!ally && q.t.mark) { const f = proj(q.x, q.y + 1, q.z), z = Math.max(9, 240 / d) * s; c.strokeStyle = "#ff4a5e"; c.lineWidth = 2; c.beginPath(); c.moveTo(f.x, f.y - z); c.lineTo(f.x + z * 0.55, f.y); c.lineTo(f.x, f.y + z); c.lineTo(f.x - z * 0.55, f.y); c.closePath(); c.stroke(); }
     if (!ally) { const f = proj(q.x, q.y + 1.1, q.z); if ((Math.hypot(f.x - mid, f.y - cy) < 90 || g.tick - (q.assist[me.id] ?? -999) < 150 || q.bag) && sight(p, q, g.fx)) names.set(q.id, t); if (t - (names.get(q.id) ?? -9) > 0.6) continue; }
@@ -109,7 +110,7 @@ function minimap(c: CanvasRenderingContext2D, view: View, g: Game, me: P, p: P, 
   c.save(); c.translate(X, Y); c.beginPath(); c.arc(0, 0, R, 0, 7); c.fillStyle = "#0c1218"; c.fill(); c.lineWidth = 2; c.strokeStyle = "#ffffff38"; c.stroke(); c.clip(); c.scale(k, k); c.rotate(-view.yaw); c.globalAlpha = 0.92; c.drawImage(base(), -52 - p.x, -52 - p.z, 104, 104); c.globalAlpha = 1;
   if (g.r.core) { const k0 = g.core; if (k0.st && (k0.st !== "carry" || me.team === g.attack)) { dot(k0, 2.4, "#1a1206", true); dot(k0, 1.7, k0.st === "live" ? hue.danger : hue.loot, true); } for (const f of g.fx) if (f.kind === "smoke") { c.globalAlpha = 0.7; dot(f, f.r, "#a9b28e"); c.globalAlpha = 1; } }
   const e = exits[g.exit]; if (!g.r.core) dot(e, 3, hue.loot, true); if (!g.r.core) dot(e, 1.8, "#3a2c0c", true); for (const l of g.loot) dot(l, l.value >= 350 ? 1.9 : 1.2, l.value >= 350 ? "#ffe08a" : "#d9b45a", l.value >= 350); for (const m of g.packs) if (!m.cd) dot(m, 1, hue.ally);
-  for (const q of g.ps) { if (q.dead || q === p) continue; const ally = q.team === me.team; if (!ally && !q.bag && !q.t.mark && !(dist(p, q) < 45 && !q.t.cloak && (g.r.core ? g.ps.some((a) => !a.dead && a.team === me.team && Math.cos(angle(a, q) - a.yaw) > 0.4 && sight(a, q, g.fx)) : sight(p, q, g.fx)))) continue; if (q.bag) dot(q, 2.7, hue.loot, true); dot(q, 1.7, ally ? "#46f0d2" : "#ff4a5e", !!q.bag || ally); if (Math.abs(q.y - p.y) > 2.4 && dist(p, q) < 28) { c.save(); c.translate(q.x - p.x, q.z - p.z); c.rotate(view.yaw); c.fillStyle = "#fff"; c.font = "bold 3.6px system-ui"; c.fillText(q.y > p.y ? "▲" : "▼", 0, -3); c.restore(); } }
+  for (const q of crowd(g)) { if (q.dead || q === p) continue; const ally = q.team === me.team; if (!ally && !q.bag && !q.t.mark && !q.t.seen && !(dist(p, q) < 45 && !q.t.cloak && (g.r.core ? g.ps.some((a) => !a.dead && a.team === me.team && Math.cos(angle(a, q) - a.yaw) > 0.4 && sight(a, q, g.fx)) : sight(p, q, g.fx)))) continue; if (q.bag) dot(q, 2.7, hue.loot, true); dot(q, 1.7, ally ? "#46f0d2" : "#ff4a5e", !!q.bag || ally); if (Math.abs(q.y - p.y) > 2.4 && dist(p, q) < 28) { c.save(); c.translate(q.x - p.x, q.z - p.z); c.rotate(view.yaw); c.fillStyle = "#fff"; c.font = "bold 3.6px system-ui"; c.fillText(q.y > p.y ? "▲" : "▼", 0, -3); c.restore(); } }
   c.restore(); c.save(); c.translate(X, Y); c.fillStyle = "#fff"; c.beginPath(); c.moveTo(0, -6); c.lineTo(4.4, 5); c.lineTo(0, 2.6); c.lineTo(-4.4, 5); c.fill(); c.restore();
   if (view.clean) return;
   c.font = `700 ${small ? 10 : 12}px "Noto Sans TC",system-ui`; c.fillStyle = "#fff"; c.strokeStyle = "#0a0d12c0"; c.lineWidth = 3; c.strokeText(zone(p), X, Y + R + 10); c.fillText(zone(p), X, Y + R + 10);

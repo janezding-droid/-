@@ -4,6 +4,7 @@ import type { Game } from "../core/game";
 import { locked } from "../core/core";
 import { gait, throwRange } from "../config/agents";
 import { sight } from "../core/world";
+import { crowd } from "../core/mirage";
 /** 主要指標為觸控才啟用觸控介面；有滑鼠的觸控筆電維持鍵鼠 */
 export const touch = matchMedia("(hover: none) and (pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && !matchMedia("(pointer: fine)").matches);
 const keys: Record<string, Action> = { ShiftLeft: "D", ShiftRight: "D", KeyF: "F" };
@@ -76,13 +77,13 @@ export class Control {
   /** 輔助瞄準：靠近目標時降低轉向靈敏度、跟隨目標橫移、平順拉近準星。只作用於看得見的敵人，煙幕與隱身會中斷。 */
   private help(g: Game, p: P) {
     const L = this.assist, now = performance.now(); this.drag = 1; if (!L || !this.active || p.dead || g.phase !== "play" || (this.aim && p.a + this.aim in throwRange)) { this.lock = -1; return; }
-    const w = gait[p.a], o = eye(p), cone = (L > 1 ? 0.2 : 0.1) * (this.held ? 1.3 : 1); let best = cone, id = -1, dy = 0, dp = 0, size = 0;
-    for (const q of g.ps) {
+    const w = gait[p.a], o = eye(p), cone = (L > 1 ? 0.2 : 0.1) * (this.held ? 1.3 : 1); let best = cone, id = -1, who: P | undefined, dy = 0, dp = 0, size = 0;
+    for (const q of crowd(g)) {
       const d = dist3(q, p); if (q.dead || q.team === p.team || (q.t.cloak && d > 5) || d > (w.speed ? Math.min(62, w.range) : w.range * 2.2)) continue;
       const lead = w.speed ? (d / w.speed) * (L > 1 ? 0.85 : 0.5) : 0, v = { x: q.x + q.vx * lead, y: q.y, z: q.z + q.vz * lead }, a = wrap(angle(p, v) - this.yaw), lo = lift(o, { ...v, y: v.y + 1.05 }) - this.pitch, hi = lift(o, { ...v, y: v.y + 1.58 }) - this.pitch, b = lo > 0 ? lo : hi < 0 ? hi : 0, m = Math.hypot(a, b) - (q.id === this.lock ? 0.02 : 0);
-      if (m < best && sight(p, q, g.fx)) { best = m; id = q.id; dy = a; dp = b; size = 0.42 / Math.max(1, d); }
+      if (m < best && sight(p, q, g.fx)) { best = m; id = q.id; who = q; dy = a; dp = b; size = 0.42 / Math.max(1, d); }
     }
-    const track = id >= 0 && id === this.lock ? wrap(angle(p, g.ps[id]) - this.bear) : 0; this.lock = id; if (id < 0) return; this.bear = angle(p, g.ps[id]);
+    const track = id >= 0 && id === this.lock ? wrap(angle(p, who!) - this.bear) : 0; this.lock = id; if (!who) return; this.bear = angle(p, who);
     const near_ = 1 - best / cone, live = touch || this.held || now - this.moved < 260; if (best < size * 2.6 + 0.012) this.drag = L > 1 ? 0.45 : 0.7;
     if (!live) return;
     const k = (L > 1 ? (this.held ? 0.17 : 0.075) : this.held ? 0.07 : 0.025) * (0.35 + 0.65 * near_), dead = Math.abs(dy) < size * 0.35 ? 0 : dy;

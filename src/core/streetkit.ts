@@ -13,6 +13,7 @@ export type Kit = {
   /** 施放條件；回傳 false 時不消耗資源 */ can?: (g: Game, p: P, k: "Q" | "E" | "R") => boolean;
   /** 再按一次 */ again?: (g: Game, p: P, k: "Q" | "E" | "R") => void;
   /** 每刻的被動 */ tick?: (g: Game, p: P, dt: number) => void;
+  /** 近戰普攻揮出時 */ swing?: (g: Game, p: P) => void;
   /** 命中前追加的傷害基數 */ plus?: (g: Game, p: P, q: P, basic: boolean, k: string) => number;
   /** 命中後 */ after?: (g: Game, p: P, q: P, basic: boolean, k: string, n: number) => void;
 };

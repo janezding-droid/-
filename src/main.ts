@@ -12,6 +12,7 @@ import { Game } from "./core/game";
 import { quickBuy, shopping } from "./core/core";
 import { hit } from "./core/hit";
 import { dist3, angle, wrap } from "./core/model";
+import { crowd } from "./core/mirage";
 import { surface } from "./core/world";
 import { coreSetup } from "./config/core";
 import { mapName, MapName, useMap } from "./config/maps";
@@ -191,7 +192,7 @@ function aimHome() { const p = g.ps[id]; ctl.yaw = g.r.core ? p.yaw : p.team ? M
 function steps(dt: number) {
   const me = g.ps[id], k = view.kin;
   if (view.fpv && k.landed) voice("land", 0.4 + k.landed * 0.9); if (view.fpv && k.step !== stepped) { stepped = k.step; if (me.ground && !me.dead) voice("step_" + surface(me.x, me.z, me.y), Math.min(1, 0.45 + Math.hypot(me.vx, me.vz) * 0.055)); }
-  for (const q of g.ps) { if (q === me || q.dead || !q.ground) continue; const v = Math.hypot(q.vx, q.vz); if (v < 3) continue; const s = (gaitSum.get(q.id) ?? 0) + (v * dt) / 1.67; gaitSum.set(q.id, s % 1); if (s >= 1) { const d = dist3(me, q); if (d < 30) voice("step_" + surface(q.x, q.z, q.y), (1 - d / 30) ** 1.4 * (q.team === me.team ? 0.4 : 1.25) * (q.a === 7 ? 0.45 : 1), Math.sin(wrap(angle(me, q) - view.yaw)), d); } }
+  for (const q of crowd(g)) { if (q === me || q.dead || !q.ground) continue; const v = Math.hypot(q.vx, q.vz); if (v < 3) continue; const s = (gaitSum.get(q.id) ?? 0) + (v * dt) / 1.67; gaitSum.set(q.id, s % 1); if (s >= 1) { const d = dist3(me, q); if (d < 30) voice("step_" + surface(q.x, q.z, q.y), (1 - d / 30) ** 1.4 * (q.team === me.team ? 0.4 : 1.25) * (q.a === 7 ? 0.45 : 1), Math.sin(wrap(angle(me, q) - view.yaw)), d); } }
 }
 /** 回合收尾：最後一殺慢動作特寫，接著是一打多、五殺、全員存活的橫幅 */
 function direct(dt: number) {

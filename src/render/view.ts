@@ -6,6 +6,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import type { Game } from "../core/game";
 import { Effect, P, dir, dist, eye, wrap } from "../core/model";
 import { sprinting } from "../core/move";
+import { crowd, Mirage } from "../core/mirage";
 import { aimPoint, prey } from "../core/skills";
 import { ray, floorAt } from "../core/world";
 import { agents, areaOf, gait, melee, throwRange } from "../config/agents";
@@ -100,7 +101,7 @@ export class View {
     for (const n of this.manager.props.keys()) this.skills.prop(n, "#fff").position.set(0, -40, 0); for (const i of list) this.pre(i); await new Promise((r) => setTimeout(r, 30)); const a = [...this.pool.values()]; for (const h of a) this.hand.add(h.root); S.use("smoke", () => new T.Mesh(new T.IcosahedronGeometry(1, 5), smokeMaterial())).position.set(0, -40, 0); S.use("gate", () => { const m = new T.Mesh(new T.PlaneGeometry(1, 1), gateMaterial()); m.renderOrder = 2; return m; }).position.set(0, -40, 0);
     for (const [s, c] of [[this.scene, this.cam], [this.hand, this.eyeCam]] as const) await within(this.renderer.compileAsync(s, c), 15000, "編譯逾時").catch(console.warn); for (const h of a) h.root.removeFromParent(); this.handsOf = -1; S.begin(0); S.end();
   }
-  snap(g: Game) { for (const p of g.ps) { const v = this.prev.get(p.id); if (v) v.set(p.x, p.y, p.z); else this.prev.set(p.id, new T.Vector3(p.x, p.y, p.z)); } }
+  snap(g: Game) { for (const p of crowd(g)) { const v = this.prev.get(p.id); if (v) v.set(p.x, p.y, p.z); else this.prev.set(p.id, new T.Vector3(p.x, p.y, p.z)); } }
   light(v: T.Vector3Like, c: string, power: number, d: number) { const s = this.lamps.reduce((a, b) => (a.t < b.t ? a : b)); s.l.position.set(v.x, v.y, v.z); s.l.color.set(c); s.p = power; s.t = s.d = d; }
   pre(a: number) { if (!this.pool.has(a)) { const h = this.manager.hands(a); h.thin(this.manager.low); this.pool.set(a, h); } return this.pool.get(a)!; }
   private plainSky = { value: 0 }; private sunlit = 1;
@@ -130,7 +131,7 @@ export class View {
     // ── 第三人稱角色
     for (const a of this.actors.values()) a.root.visible = false;
     const pos = (q: P) => { const v = this.prev.get(q.id); return v && dist(q, v) < 2 && (g.phase === "play" || (g.r.core && g.phase === "prep")) ? new T.Vector3(v.x + (q.x - v.x) * alpha, v.y + (q.y - v.y) * alpha, v.z + (q.z - v.z) * alpha) : new T.Vector3(q.x, q.y, q.z); };
-    for (const q of g.ps) {
+    for (const q of lobby ? g.ps : crowd(g)) {
       if (lobby && q !== me) continue;
       const key = q.id * 100 + q.a; let a = this.actors.get(key); if (!a) { a = this.manager.actor(q.a); this.scene.add(a.root); this.actors.set(key, a); }
       a.root.visible = !(q === me && this.fpv); a.rimColor.set(lobby ? agents[q.a].color : q.team === me.team ? "#38f0d0" : "#ff2740"); a.rimPower.value = lobby ? 0.8 : q.team === me.team ? 0.45 : 0.8;
@@ -139,7 +140,7 @@ export class View {
       a.root.position.copy(pos(q)); a.root.rotation.y = Math.PI - y + (q.t.spin && !q.dead ? this.time * 21 : 0);
       if (q.dead) { if (a.shot !== "Death") a.play("Death", true); if (a.time > 2.6) a.root.position.y -= (a.time - 2.6) * 0.7; } else if (a.shot === "Death") { a.shot = ""; for (const k of Object.values(a.clips)) { k.low.setEffectiveWeight(0); k.up.setEffectiveWeight(0); } }
       const moving = (g.phase === "play" || (g.r.core && g.phase !== "end")) && !q.dead; ghost(a.root, q.t.cloak ? (q.team === me.team || lobby ? 0.32 : dist(q, me) < 5 ? 0.22 : 0.04) : 1); if (moving && !q.ground && q.vy > 5 && a.air < 0.1 && !a.shot) a.play("Jump_Start"); if (moving && q.ground && a.air > 0.75 && !a.shot) a.play("Land");
-      a.bare = !!q.t.bare; a.reveal(!!q.t.seen && q.team !== me.team && !q.dead); a.thin(this.manager.low); if (!this.idleActor(a, q, own ?? follow, adt)) { const rest = a.skipped; a.skipped = 0; a.update(adt + rest, moving ? f : 0, moving ? r : 0, q.ground, q.pitch, !!q.dead); }
+      if ((q as Mirage).sham && (q as Mirage).swing && !a.shot.startsWith("Attack")) a.play("Attack_" + ((gait[q.a].chain.length > 1 ? q.stage : 0) + 1)); a.bare = !!q.t.bare; a.reveal(!!q.t.seen && q.team !== me.team && !q.dead); a.thin(this.manager.low); if (!this.idleActor(a, q, own ?? follow, adt)) { const rest = a.skipped; a.skipped = 0; a.update(adt + rest, moving ? f : 0, moving ? r : 0, q.ground, q.pitch, !!q.dead); }
       if (melee(q.a) && !(q === me && this.fpv)) { let b = this.ribbons.get(q.id); if (!b) { b = new Ribbon(0.2); this.scene.add(b.mesh); this.ribbons.set(q.id, b); } b.color.set(q.team === me.team ? agents[q.a].color : a.shot === "Attack_3" && gait[q.a].chain[2]?.block === false ? hue.danger : hue.parry); this.slash(b, a.shot, a.time, q.a, adt, () => [a!.at("Weapon_Base"), a!.at("Weapon_Tip")]); }
       if (!q.dead) {
         const v = a.root.position; if (q.bag) { const o = this.skills.prop("P_Loot" + (q.bag >= 350 ? 2 : q.bag >= 200 ? 1 : 0), hue.loot, 4); if (q !== me || !this.fpv) { o.position.set(v.x, v.y + 2.35, v.z); o.rotation.y = this.time * 2; o.scale.setScalar(0.8); } else o.visible = false; }

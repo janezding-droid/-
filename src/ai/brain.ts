@@ -6,11 +6,12 @@ import { heard, known, Order, report, tactics } from "./tactics";
 import { current, exits, V } from "../config/maps";
 import { angle, chest, dir, dist, dist3, eye, Input, lift, near, P, wrap } from "../core/model";
 import { clear, sight } from "../core/world";
+import { crowd, mirages } from "../core/mirage";
 import { muster } from "./tactics";
 import { bearing, field, locate, nodes, travel } from "./path";
 import { chore, hazard, hush, reflex, wish } from "./street";
 /** 每名機器人的短期記憶：不隨快照同步，僅由房主端使用。 */
-type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number; order?: Order; toss: number; noise: number; bored: number; roam?: V; roamT: number; mark: V; markT: number; ear: number; hp: number; pain: number; shot: number; job?: V };
+type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number; order?: Order; toss: number; noise: number; bored: number; roam?: V; roamT: number; mark: V; markT: number; ear: number; hp: number; pain: number; shot: number; job?: V; lit: Map<number, number> };
 const minds = new WeakMap<P, Mind>();
 const at = new WeakMap<object, V>();
 /** 訓練與對照測試用：指定各隊的戰術參數，或改用另一套決策 */
@@ -23,7 +24,7 @@ type Ghost = V & { vx: number; vz: number };
 const LAG = Math.ceil(REACT * 60), past = new WeakMap<Game, { tick: number; l: Ghost[][] }>();
 function recall(g: Game, q: P, trust = 1): Ghost {
   let m = past.get(g); if (!m) past.set(g, (m = { tick: -1, l: [] }));
-  if (m.tick !== g.tick) { m.tick = g.tick; g.ps.forEach((p, i) => { const l = (m!.l[i] ??= []); l.push({ x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz }); if (l.length > LAG + 1) l.shift(); }); }
+  if (m.tick !== g.tick) { m.tick = g.tick; crowd(g).forEach((p) => { const l = (m!.l[p.id] ??= []); l.push({ x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz }); if (l.length > LAG + 1) l.shift(); }); }
   const v = m.l[q.id]?.[0] ?? q; return dist(v, q) > 6 ? { x: q.x, y: q.y, z: q.z, vx: 0, vz: 0 } : { x: v.x + v.vx * REACT * trust, y: v.y, z: v.z + v.vz * REACT * trust, vx: v.vx, vz: v.vz };
 }
 function still(p: P, m: object) { const v = at.get(m); at.set(m, { x: p.x, y: p.y, z: p.z }); return !!v && dist(v, p) < 0.012; }
@@ -68,18 +69,20 @@ const keen = (l: (typeof levels)[number], on?: boolean) => (on ? { ...l, react: 
 export function decide(g: Game, p: P): Input {
   const alt = trial.use?.(g, p); if (alt) return alt;
   let m = minds.get(p);
-  if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0, toss: 0, noise: 0, bored: 0, roamT: 0, mark: { x: p.x, y: p.y, z: p.z }, markT: 0, ear: 0, hp: p.hp, pain: 0, shot: 0 }));
+  if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0, toss: 0, noise: 0, bored: 0, roamT: 0, mark: { x: p.x, y: p.y, z: p.z }, markT: 0, ear: 0, hp: p.hp, pain: 0, shot: 0, lit: new Map() }));
   const L = keen(levels[grade(g, p)] ?? levels[1], g.r.core && g.r.ai > 0), T = policy(g, p); recall(g, p);
   // 操控靈鷹：朝最近的敵人飛，沒看見就飛向目標點
   if (p.t.scout) { const f = g.fx.find((f) => f.owner === p.id && f.kind === "hawk"); if (f) { const q = near(f, g.ps.filter((q) => !q.dead && q.team !== p.team && !q.t.cloak && dist3(q, f) < 34 && clear(f, chest(q), g.fx))), v = q ? chest(q) : m.goal ? { ...m.goal, y: m.goal.y + 2 } : { ...f, y: f.y }; if (q) report(g, p.team, q); return { x: 0, z: 0, yaw: q || dist(f, v) > 3 ? (q ? angle(f, v) : bearing(f, v)) : f.yaw, pitch: q ? lift(f, v) : 0.05 }; } }
   const c_ = g.core.st, dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team && !q.t.scout), atk = p.team === g.attack, ex = exits[g.exit], core = g.r.core, w = gait[p.a], melee = !w.speed;
-  if (--m.look <= 0) { m.look = 5; m.view = p.t.blind > 0.3 ? [] : foes.filter((q) => { const l = dist3(p, q); if (l > 60 || (q.t.cloak && l > 5)) return false; if (core && l > 4 && !q.t.mark && g.tick - (p.assist[q.id] ?? -999) > 50 && Math.cos(angle(p, q) - p.yaw) < 0.42) return false; return sight(p, q, g.fx); }); }
+  if (--m.look <= 0) { m.look = 5; const sham = mirages(g).filter((q) => q.team !== p.team); m.view = p.t.blind > 0.3 ? [] : (sham.length ? [...foes, ...sham] : foes).filter((q) => { const l = dist3(p, q); if (l > 60 || (q.t.cloak && l > 5)) return false; if (core && l > 4 && !q.t.mark && g.tick - (p.assist[q.id] ?? -999) > 50 && Math.cos(angle(p, q) - p.yaw) < 0.42) return false; return sight(p, q, g.fx); }); }
   const seen = m.view.filter((q) => !q.dead);
   const eyed = seen.reduce<P | undefined>((b, q) => { const c = (a: P) => dist3(p, a) - (a.bag ? 14 : 0) - (a.hp < a.max * 0.4 ? T.low : 0) - (T.mate && g.ps.some((r) => r !== p && r.team === p.team && !r.dead && g.tick - (a.assist[r.id] ?? -999) < 60) ? T.mate : 0) - (a.id === m!.foe ? 2 : 0); return !b || c(q) < c(b) ? q : b; }, undefined);
   if (eyed && eyed.id === m.foe) m.seen += dt; else { m.seen = 0; m.foe = eyed?.id ?? -1; }
   // 看見後至少經過 0.2 秒才算察覺：在那之前不轉頭、不通報、不改變行動
   const foe = eyed && m.seen >= REACT ? eyed : undefined;
   if (core && foe) for (const q of seen) report(g, p.team, q);
+  // 被隊友標出輪廓的敵人：同樣過 0.2 秒才算掌握
+  if (core) for (const q of foes) { const s = m.lit.get(q.id); if (!q.t.seen) { if (s) m.lit.delete(q.id); } else if (s === undefined) m.lit.set(q.id, g.tick); else if (g.tick - s >= LAG) report(g, p.team, q); }
   if (p.hp < m.hp - 1) m.pain = Math.min(1.2, m.pain + 0.5); m.hp = p.hp; m.pain = Math.max(0, m.pain - dt); m.shot = Math.max(0, m.shot - dt);
   m.hide = Math.max(0, m.hide - dt); m.wait = Math.max(0, m.wait - dt);
   const d = foe ? dist3(p, foe) : 99, hurt = p.hp / p.max;

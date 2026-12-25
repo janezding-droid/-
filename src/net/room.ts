@@ -148,11 +148,13 @@ export class Room {
   }
   receive(next: Game) {
     if (next.r) useMap(next.r.map);
-    const old = this.game.ps, first = !this.target || this.target.leg !== next.leg, mine = old[this.id];
+    const sham = this.game.fx.filter((f) => f.kind === "echo"), old = this.game.ps, first = !this.target || this.target.leg !== next.leg, mine = old[this.id];
     const local = { yaw: mine.yaw, pitch: mine.pitch, vx: mine.vx, vy: mine.vy, vz: mine.vz, ground: mine.ground, jumps: mine.jumps };
     Object.assign(this.game, next);
     this.target = next;
     this.game.ps = next.ps.map((p) => ({ ...p }));
+    // 殘影和真人用同一套平滑方式，否則訪客一眼就看得出哪個在跳格
+    this.game.fx = next.fx.map((f) => { const o = f.kind === "echo" ? sham.find((s) => s.owner === f.owner && s.stage === f.stage) : undefined; return f.kind === "echo" ? { ...f, ...(o ? { x: o.x, y: o.y, z: o.z } : {}) } : f; });
     if (first) { this.trail = []; this.fix = { x: 0, y: 0, z: 0 }; return; }
     this.game.ps.forEach((p, i) => { if (!p.dead && !old[i].dead) { p.x = old[i].x; p.y = old[i].y; p.z = old[i].z; } });
     // 本地預測：以房主確認的輸入序號比對當時位置，只補正真正的誤差
@@ -188,6 +190,7 @@ export class Room {
     if (g.phase === "play") { g.time = Math.max(0, g.time - 1 / g.r.hz); if (g.core.st === "live") g.core.t = Math.max(0, g.core.t - 1 / g.r.hz); }
     // 自己操控的靈鷹在快照之間本地續飛
     if (g.ps[this.id].t.scout) for (const f of g.fx) if (f.owner === this.id && f.kind === "hawk") { const d = 1 / g.r.hz; steer(f, i.yaw, i.pitch, d); const v = dir(f.yaw, f.pitch); f.x += v.x * f.speed * d; f.y += v.y * f.speed * d; f.z += v.z * f.speed * d; }
+    g.fx.forEach((f, j) => { if (f.kind !== "echo") return; const q = this.target!.fx[j]; if (!q || q === f) return; const l = 1 / g.r.hz, d = dir(q.pitch); f.period = Math.max(0, f.period - l); q.x += d.x * q.speed * l * 0.8; q.z += d.z * q.speed * l * 0.8; for (const a of ["x", "y", "z"] as const) f[a] += (q[a] - f[a]) * 0.24; });
     g.ps.forEach((p, j) => {
       const q = this.target!.ps[j];
       if (j === this.id) {

@@ -1,6 +1,7 @@
 import type { Game } from "../core/game";
 import { gates, holds, siteOf, sites, tact, V } from "../config/maps";
 import { angle, dist, dist3, P } from "../core/model";
+import { crowd } from "../core/mirage";
 import { trail, travel } from "./path";
 import { gait } from "../config/agents";
 import { policy } from "./brain";
@@ -27,7 +28,7 @@ export function muster(g: Game, p: P): Order {
   return { goal: v, plan: "備戰", face: o.face ?? o.goal, stop: 0.6, hold: dist(p, v) < 0.8 || g.r.prep - g.time < wait, pace: 0.62 };
 }
 export function tactics(g: Game, p: P, foe: P | undefined): Order {
-  const T = policy(g, p), { stage, plant: plantAt, smoke } = tact, c = g.core, m = memo(g), atk = p.team === g.attack, mates = g.ps.filter((q) => q.team === p.team), alive = mates.filter((q) => !q.dead), i = mates.indexOf(p), intel = [...m.seen[p.team].entries()].filter(([id, e]) => !g.ps[id].dead && g.tick - e.t < 420).map(([, e]) => e.v);
+  const T = policy(g, p), { stage, plant: plantAt, smoke } = tact, c = g.core, m = memo(g), atk = p.team === g.attack, mates = g.ps.filter((q) => q.team === p.team), alive = mates.filter((q) => !q.dead), i = mates.indexOf(p), intel = [...m.seen[p.team].entries()].filter(([id, e]) => !g.ps[id]?.dead && g.tick - e.t < 420).map(([, e]) => e.v);
   const spot = (tag: string, salt = 0, close = false) => { const l = holds.filter((h) => h.tag === tag), taken = alive.filter((q) => q !== p).map((q) => m.spot.get(q.id)); let k = m.spot.get(p.id); if (k === undefined || holds[k].tag !== tag) { const free = l.filter((h) => !taken.includes(holds.indexOf(h))), n = i * 5 + g.leg * 3 + salt, up = free.filter((h) => h.high), flat = free.filter((h) => !h.high), far = gait[p.a].speed > 0, want = far ? up : flat, h = (close && free.length ? free.reduce((a, b) => (travel(p, b) < travel(p, a) ? b : a)) : want.length && ((n * 7) % 10) / 10 < (atk ? T.high : Math.max(T.high, 0.9)) ? want[n % want.length] : free[n % free.length]) ?? l[0]; k = holds.indexOf(h); m.spot.set(p.id, k); } return holds[k]; };
   const hold = (h: (typeof holds)[number], plan: string): Order => ({ goal: h, plan, face: { x: h.lx, y: (h.ly ?? h.y + 1.45) - 1.45, z: h.lz }, hold: dist(p, h) < 1.2, post: dist(p, h) < 2.8 && Math.abs(p.y - h.y) < 1.2, stop: 0.5 });
   if (atk) {
@@ -68,9 +69,9 @@ export function tactics(g: Game, p: P, foe: P | undefined): Order {
 }
 /** 四秒內隊伍見過、且離自己夠近的敵人位置 */
 export function known(g: Game, p: P, r: number) {
-  let best: V | undefined, d = r; for (const [id, e] of memo(g).seen[p.team]) { if (g.ps[id].dead || g.tick - e.t > 240) continue; const l = dist(p, e.v); if (l < d && l > 1.5) { d = l; best = e.v; } }
+  let best: V | undefined, d = r; for (const [id, e] of memo(g).seen[p.team]) { if (g.ps[id]?.dead || g.tick - e.t > 240) continue; const l = dist(p, e.v); if (l < d && l > 1.5) { d = l; best = e.v; } }
   return best;
 }
 /** 聽到的動靜：疾跑中的敵人在十三公尺內會被察覺方位 */
-export const heard = (g: Game, p: P) => g.ps.filter((q) => !q.dead && q.team !== p.team && q.a !== 7 && !q.t.cloak && Math.hypot(q.vx, q.vz) > 4 && dist(p, q) < 13).sort((a, b) => dist(a, p) - dist(b, p))[0];
+export const heard = (g: Game, p: P) => crowd(g).filter((q) => !q.dead && q.team !== p.team && q.a !== 7 && !q.t.cloak && Math.hypot(q.vx, q.vz) > 4 && dist(p, q) < 13).sort((a, b) => dist(a, p) - dist(b, p))[0];
 export { angle };

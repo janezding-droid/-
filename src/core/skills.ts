@@ -7,7 +7,8 @@ import { shift } from "./move";
 import { has } from "../config/shop";
 import { bearing } from "../ai/path";
 import { blocked, clear, floorAt, ray, sight } from "./world";
-import { can, ends, inked, release as unleash, span, steps } from "./street";
+import { can, ends, inked, release as unleash, span, steps, swung } from "./street";
+import { crowd } from "./mirage";
 import { dent, isBuild, raze, reached, swept } from "./streetkit";
 export function add(g: Game, p: P, kind: string, v: V, r: number, life: number, damage = 0, b = false, speed = 0, yaw = p.yaw, wait = 0, pitch = 0) {
   const e: Effect = { kind, x: v.x, y: v.y, z: v.z, yaw, pitch, r, life, damage, b, speed, owner: p.id, hp: 0, hits: [], stage: 0, time: 0, wait, period: 0, vy: 0 };
@@ -79,7 +80,7 @@ function release(g: Game, p: P, f: Effect) {
   if (k === "A") {
     p.st.shot++;
     const w = gait[p.a], kind = "basic";
-    if (!w.speed) field(kind, p, span(g, p, w.range), 0.12).stage = f.stage;
+    if (!w.speed) { field(kind, p, span(g, p, w.range), 0.12).stage = f.stage; swung(g, p); }
     else {
       // 移動中開火會散射：在圓錐內均勻分布
       const m = spread(p.a, p.vx, p.vz, p.ground), q = m ? Math.sqrt(g.rand()) * m : 0, c = m ? g.rand() * 6.2832 : 0;
@@ -343,7 +344,7 @@ export function update(g: Game, dt: number) {
     if (k === "flag" || k === "swords") { if (p.dead) { f.life = 0; continue; } f.x = p.x; f.y = p.y; f.z = p.z; }
     if (k === "swords") continue;
     if (k === "tower") {
-      const m = { ...f, y: f.y + 1.3 }, q = near(f, g.ps.filter((q) => !q.dead && q.team !== p.team && dist3(q, f) < 20 && clear(m, chest(q), g.fx)));
+      const m = { ...f, y: f.y + 1.3 }, q = near(f, crowd(g).filter((q) => !q.dead && q.team !== p.team && dist3(q, f) < 20 && clear(m, chest(q), g.fx)));
       if (q && f.period <= 0) {
         for (let j = 0; j < 3; j++) add(g, p, "bolt", m, 0.22, 0.8, 16, true, 30, angle(f, q), 0.02 + j * 0.13, lift(m, chest(q))).hits = [];
         f.yaw = angle(f, q); f.period = 2.4;
