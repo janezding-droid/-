@@ -110,7 +110,7 @@ Web 設定在 public/firebase.json。專案需開啟 Anonymous 登入，並把 d
 
 ## 英雄平衡
 
-`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/balance.ts` 模擬寶物攻防。v3.7 新地形下工坊 3 對 3 與要塞 5 對 5 共 250 場，特務勝率 45% 至 59%，攻方回合勝率約 52% 至 58%。普攻節奏在 src/config/core.ts 的 marks：遠程打掉 230 生命約需 1.6 至 2.6 秒。
+`tools/core.ts` 模擬整場 5 對 5 核心死鬥，`tools/match.ts` 模擬指定陣容，`tools/balance.ts` 模擬寶物攻防。v4.0 以 1,320 場 5 對 5 驗證，三十名特務勝率 43% 至 55%，攻方回合勝率 53.7%，平均回合 59 秒，每輪改動與完整表格見 docs/平衡紀錄.md。普攻節奏在 src/config/core.ts 的 marks，新特務的數值在 src/config/street.ts。
 
 ## 素材授權
 
