@@ -5,7 +5,7 @@ import { STARS } from "../core/street1";
 import { K } from "../config/street";
 import { agents } from "../config/agents";
 import { dist } from "../core/model";
-import { field, tough, put } from "./field";
+import { dmg, field, tough, put } from "./field";
 import { wish } from "../ai/street";
 // ── 貫成
 test("貫成：摧毀構造物得護盾並縮短 E；蓄馬勢免疫緩速、對護盾加倍並加重擊退", () => {
@@ -29,8 +29,8 @@ test("勁樺：受傷累積岳勢並轉成下一次 Q 或 E 的傷害；六秒�
 });
 test("勁樺：架勢正面減傷、背後不減；提早震開只剩一半岳勢", () => {
   const a = field(15, 1); tough(a.p); a.run(0.05, { act: "Q" }); a.run(0.3); expect(a.p.t.brace).toBeGreaterThan(0.6); hit(a.g, a.q, a.p, 100, false, "x"); const at = a.p.z; expect(a.p.st.taken).toBeCloseTo(60, 0); a.run(0.3, { z: -1 }); expect(a.p.z).toBeCloseTo(at); a.q.z = a.p.z + 3; hit(a.g, a.q, a.p, 100, false, "x"); expect(a.p.st.taken).toBeCloseTo(160, 0);
-  const b = field(15, 0); tough(b.q); b.q.z = b.p.z - 2.5; b.p.gauge = 40; b.p.t.rage = 6; b.run(0.05, { act: "Q" }); b.run(1.6); expect(b.q.st.taken).toBeCloseTo(90, 0); expect(dist(b.p, b.q)).toBeGreaterThan(4);
-  const c = field(15, 0); tough(c.q); c.q.z = c.p.z - 2.5; c.p.gauge = 40; c.p.t.rage = 6; c.run(0.05, { act: "Q" }); c.run(0.5); c.run(0.05, { act: "Q" }); c.run(0.2); expect(c.q.st.taken).toBeCloseTo(70, 0);
+  const b = field(15, 0); tough(b.q); b.q.z = b.p.z - 2.5; b.p.gauge = 40; b.p.t.rage = 6; b.run(0.05, { act: "Q" }); b.run(1.6); expect(b.q.st.taken).toBeCloseTo(dmg(15, "Q") + 40, 0); expect(dist(b.p, b.q)).toBeGreaterThan(4);
+  const c = field(15, 0); tough(c.q); c.q.z = c.p.z - 2.5; c.p.gauge = 40; c.p.t.rage = 6; c.run(0.05, { act: "Q" }); c.run(0.5); c.run(0.05, { act: "Q" }); c.run(0.2); expect(c.q.st.taken).toBeCloseTo(dmg(15, "Q") + 20, 0);
 });
 test("勁樺：擲斧後空手，再按一次躍到斧旁拿回武器；不按則三秒後飛回", () => {
   const { g, p, q, run } = field(15, 0); tough(q); q.z = p.z - 9; p.pitch = -0.16; run(0.05, { act: "R" }); run(1.5); expect(q.st.taken).toBeGreaterThan(175); expect(p.t.bare).toBeGreaterThan(1); const axe = g.fx.find((f) => f.kind === "axe")!; run(0.05, { act: "R" }); run(0.8); expect(dist(p, axe)).toBeLessThan(3); expect(p.t.bare).toBe(0);
@@ -62,7 +62,7 @@ test("郡埕：矛牆推進十八公尺並留下有縫隙的矛柵，人可以�
 });
 // ── 陰嚎
 test("陰嚎：喪鐘每兩秒一響並疊死期，可以打掉；低鳴對滿三層定身", () => {
-  const { g, p, q, run } = field(28, 0); tough(q); p.pitch = -0.46; run(0.05, { act: "Q" }); run(2.7); expect(q.st.taken).toBeGreaterThan(19); expect(q.doom).toBe(1); run(4); expect(q.doom).toBe(3); expect(Math.round(q.st.taken)).toBe(60);
+  const { g, p, q, run } = field(28, 0); tough(q); p.pitch = -0.46; run(0.05, { act: "Q" }); run(2.7); expect(q.st.taken).toBeGreaterThan(19); expect(q.doom).toBe(1); run(4); expect(q.doom).toBe(3); expect(Math.round(q.st.taken)).toBe(dmg(28, "E"));
   p.cd.E = 0; q.z = p.z - 5; run(0.05, { act: "E" }); run(0.5); expect(q.t.root).toBeGreaterThan(0.2); expect(q.st.taken).toBeGreaterThan(115);
   const s = field(28, 0); tough(s.q); s.q.weapon = 2; s.p.pitch = -0.46; s.run(0.05, { act: "Q" }); s.run(0.6); const f = s.g.fx.find((e) => e.kind === "knellbell")!; Object.assign(s.q, { x: f.x, z: f.z - 2, yaw: Math.PI }); s.run(1.7, {}, { act: "A" }); expect(s.g.fx.some((e) => e.kind === "knellbell")).toBe(false); expect(s.q.st.taken).toBe(0);
 });

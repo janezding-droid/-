@@ -5,7 +5,7 @@ import { K } from "../config/street";
 import { along, angle, chest, dir, dist, dist3, Effect, eye, near, P, V, wrap } from "../core/model";
 import { dipper, DIP } from "../core/street1";
 import { strip } from "../core/streetkit";
-import { grave, saving } from "../core/street4";
+import { grave, saving, stealable } from "../core/street4";
 import { clear, sight } from "../core/world";
 /** 街區特務的 AI：何時用技能、何時再按一次，以及看見敵方招式後如何應付。
  *  只依看得見的效果判斷，且每個效果出現至少 0.2 秒後才會反應；隱形陷阱與殘影一律當作不知情。 */
@@ -23,14 +23,14 @@ export function wish(g: Game, p: P, q: P, { d, foes, hurt, key, gate, can }: Sen
     case 15: if (R && threw(p, q, "R", d) && d > 4) return "R"; if (E && d < 9.5 && (p.gauge > 24 || gate || q.t.slow || q.t.root) && Math.abs(q.y - p.y) < 1.5) return "E"; if (Q && d < 6 && facing && (p.gauge > 12 || near_ > 1) && hurt > 0.2) return "Q"; break;
     case 16: if (R && threw(p, q, "R", d) && (pack > 1 || q.use || d < 9)) return "R"; if (E && d < 14 && d > 3 && (gate || pals.some((m) => m.hp < m.max * 0.6 && dist(m, p) < 9))) return "E"; if (Q && d < 20 && gate) return "Q"; break;
     case 17: if (R && threw(p, q, "R", d) && (q.t.root || q.t.slow || q.t.air || pack > 1 || d < 7)) return "R"; if (Q && d < 5.4) return "Q"; if (E && d > 2.5 && d < 11) return "E"; break;
-    case 18: if (R && pals.filter((m) => m.hp < m.max * 0.45 && dist3(m, p) < 12).length + +(hurt < 0.35) > 0) return "R"; if (Q && pals.some((m) => !m.t.jade && dist3(m, p) < 18 && m.t.combat) && gate) return "Q"; if (E && d > 6 && gate && p.t.combat) return "E"; break;
-    case 19: if (R && d < 10) return "R"; if (E && d < 11 && d > 3) return "E"; if (Q && gate && (hurt < 0.7 || d > 8)) return "Q"; break;
+    case 18: if (R && pals.filter((m) => m.hp < m.max * 0.45 && dist3(m, p) < 12).length + +(hurt < 0.35) > 0) return "R"; if (Q && pals.some((m) => !m.t.jade && dist3(m, p) < 18 && m.t.combat) && gate) return "Q"; if (E && d > 5 && p.t.combat && (g.tick + p.id * 7) % 14 === 0) return "E"; break;
+    case 19: if (R && d < 10) return "R"; if (E && d < 11 && d > 3 && (hurt > 0.5 || q.hp < q.max * 0.35)) return "E"; if (Q && gate && (hurt < 0.8 || d > 7)) return "Q"; break;
     case 20: if (R && d < 28) return "R"; if (Q && gate && d < 34 && !q.t.seen) return "Q"; break;
     case 21: if (R && pals.filter((m) => dist3(m, p) < 14).length >= Math.min(1, pals.length) && d < 20) return "R"; if (Q && d < 12 && (gate || pals.some((m) => dist3(m, p) < 10))) return "Q"; if (E && gate && hurt > 0.5 && d < 22) return "E"; break;
-    case 22: { if (R && d < 16 && Math.abs(q.y - p.y) < 1.5) return "R"; const l = mine(g, p, "spear"), hits = l.filter((f) => { const a = along(q, { x: (f.x + p.x) / 2, z: (f.z + p.z) / 2, yaw: angle(p, f) }, dist(p, f) / 2); return a.d < 1 && dist(p, f) > 1.5; }).length; if (E && (hits >= 2 || (hits >= 1 && (gate || l.length >= 3)))) return "E"; if (Q && d < 22 && d > 3 && l.length < K.spears) return "Q"; break; }
-    case 23: if (R && d < 24) return "R"; if (E && g.fx.some((f) => f.time >= REACT && g.ps[f.owner].team !== p.team && /^cast[QE]$/.test(f.kind) && dist3(f, p) < 14)) return "E"; if (Q && threw(p, q, "Q", d) && gate) return "Q"; break;
+    case 22: { if (R && d < 16 && Math.abs(q.y - p.y) < 1.5) return "R"; const l = mine(g, p, "spear"), hits = l.filter((f) => { const a = along(q, { x: (f.x + p.x) / 2, z: (f.z + p.z) / 2, yaw: angle(p, f) }, dist(p, f) / 2); return a.d < 1 && dist(p, f) > 1.5; }).length; if (E && (hits >= 2 || (hits >= 1 && (gate || l.length >= 2 || q.hp < 90)))) return "E"; if (Q && d < 22 && d > 3 && l.length < K.spears) return "Q"; break; }
+    case 23: if (R && d < 24) return "R"; if (E && g.fx.some((f) => f.time >= REACT && g.ps[f.owner].team !== p.team && (/^cast[QE]$/.test(f.kind) || stealable(g, p, f)) && dist3(f, p) < 16)) return "E"; if (E && d < 11 && gate) return "E"; if (Q && threw(p, q, "Q", d) && gate) return "Q"; break;
     case 24: if (R && d < 6.5 && (near_ > 1 || hurt < 0.6 || foes.length === 1)) return "R"; if (E && d < 6 && (gate || near_ > 1)) return "E"; if (Q && d < 19 && !q.t.decree && (pals.some((m) => dist3(m, q) < 24) || gate)) return "Q"; break;
-    case 25: if (R && d < 8) return "R"; if (Q && d < 5 && facing && g.fx.some((f) => f.b && f.time >= REACT * 0.5 && f.owner === q.id && f.kind.startsWith("cast")) && g.rand() < 0.25) return "Q"; if (Q && d < 4 && facing && gate) return "Q"; if (E && d > 2.6 && d < 8) return "E"; break;
+    case 25: if (R && d < 8) return "R"; if (Q && d < 5 && facing && g.fx.some((f) => f.b && f.time >= REACT * 0.5 && f.owner === q.id && f.kind.startsWith("cast")) && g.rand() < 0.25) return "Q"; if (Q && d < 4 && facing && gate) return "Q"; if (Q && d < 12 && facing && q.cd.A < 0.12 && !q.t.lock && (g.tick + p.id * 5) % 20 === 0) return "Q"; if (E && d > 2.6 && d < 8) return "E"; break;
     case 26: if (Q && d < 14.5 && d > 4) return "Q"; if (E && pals.some((m) => m.t.combat && m.hp < m.max * 0.8 && dist3(m, p) < 13 && !m.t.bond) && hurt > 0.45) return "E"; break;
     case 27: { const l = mine(g, p, "beacon"); if (R && (d < 5 || l.some((f) => foes.some((e) => dist(e, f) < 5)))) return "R"; const b = l.find((f) => dist(f, q) < 8.5 && Math.abs(wrap(angle(f, q) - angle(p, q))) < 0.45); if (E && b) return "E"; if (Q && l.length < K.beacons && d < 18 && gate) return "Q"; break; }
     case 28: if (R && d < 26 && (q.doom > 0 || foes.length > 1 || gate)) return "R"; if (E && d < 9 && (q.doom >= 3 || gate || d < 5)) return "E"; if (Q && d < 11 && !mine(g, p, "knellbell").length) return "Q"; break;
@@ -50,6 +50,7 @@ export function reflex(g: Game, p: P, foe: P | undefined, hurt: number): "Q" | "
     case 21: { const f = mine(g, p, "campflag")[0]; return f && foe && hurt < 0.42 && dist(f, p) > 6 && !foe.t.mute ? "E" : undefined; }
   }
   if (p.a === 26 && !p.t.lock && !p.t.channel && saving(g, p) && (!foe || d > 14) && grave(g, p, 2.6)) return "R";
+  if (p.a === 27 && !foe && beat(120) && p.load > 1 && !p.t.lock && !p.cd.Q && mine(g, p, "beacon").length < 2 && Math.hypot(p.vx, p.vz) < 1) return "Q";
   if (p.cd.E || p.t.lock) return undefined;
   if (p.a === 20 && !foe && beat(90) && !p.t.combat && !mine(g, p, "sentry").length && Math.hypot(p.vx, p.vz) < 1) return "E";
   if (p.a === 29 && !foe && beat(90) && !p.t.combat && !mine(g, p, "jaw").length && Math.hypot(p.vx, p.vz) < 1) return "E";

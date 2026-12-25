@@ -21,8 +21,8 @@ const give = (g: Game, p: P, q: P) => { q.t.jade = K.jadeLife; q.by.jade = p.id;
 const areas = ["net", "sanctum", "bramble", "smoke", "flag", "inkpool", "miasma", "vine", "snarenet", "banner", "knellbell", "seed", "chirper"];
 /** 墨幕範圍內可改寫的敵方技能 */
 export const stealable = (g: Game, p: P, f: Effect) => {
-  if (f.life <= 0.05 || f.wait > 0 || g.ps[f.owner].team === p.team || dist3(f, p) > 8 || f.kind === "hawk" || f.kind.startsWith("cast")) return false;
-  const n = slot[f.kind], fly = f.speed > 0 && (n === 1 || n === 2 || f.kind === "flare" || f.kind === "seedshot"); if (!fly && !(areas.includes(f.kind) && f.time < 0.55)) return false;
+  if (f.life <= 0.05 || f.wait > 0 || g.ps[f.owner].team === p.team || dist3(f, p) > K.veil || f.kind === "hawk" || f.kind.startsWith("cast")) return false;
+  const n = slot[f.kind], fly = f.speed > 0 && (n === 1 || n === 2 || f.kind === "flare" || f.kind === "seedshot"); if (!fly && !(areas.includes(f.kind) && f.time < 1)) return false;
   return clear(chest(p), { x: f.x, y: f.y + (fly ? 0 : 0.6), z: f.z }, g.fx);
 };
 /** 站得到的魂火：只有倒地的隊友才能牽回 */
@@ -53,7 +53,7 @@ export const kits: Record<number, Kit> = {
   // 辛符
   23: {
     Q: ({ f, field, n }) => { field("inkfall", f, 3, 0.2, n); field("inkpool", f, 3, K.ink, 0); },
-    E: ({ p, field }) => { field("rewrite", p, 8, K.rewrite); },
+    E: ({ p, field }) => { field("rewrite", p, K.veil, K.rewrite); },
     can: (g, p, k) => k !== "R" || !!target(g, p, 25),
     R: ({ g, p, n }) => { const q = target(g, p, 27, 0.7); if (!q) return; add(g, p, "tome", q, 1.2, 0.5, n, false, 0, angle(p, q)).stage = q.id; },
     steps: {

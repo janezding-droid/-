@@ -7,7 +7,7 @@ import { full } from "../core/street4";
 import { isBuild } from "../core/streetkit";
 import { inert, steps } from "../core/street";
 import { pack, unpack } from "../net/room";
-import { field, put, tough } from "./field";
+import { dmg, field, put, tough } from "./field";
 import { errand, inkveil, reflex, wish } from "../ai/street";
 const soul = (g: ReturnType<typeof field>["g"], owner: ReturnType<typeof field>["p"], id: number, x: number, z: number) => { const f = put(g, owner, "soul", x, z, 0); f.life = 12; f.r = 1.3; f.stage = id; f.time = 0.5; return f; };
 // ── 緻璞
@@ -33,7 +33,7 @@ test("辛符：看得見的敵人放三次 Q 或 E 就得到護盾並重置 E；
   const b = field(23, 2); for (const x of [-1.2, 0, 1.2]) put(b.g, b.p, "wall", x, b.p.z - 1.5, 0).r = 0.6; b.run(0.05, {}, { act: "Q" }); expect(b.p.gauge).toBe(0); const c = field(23, 2); c.run(0.05, {}, { act: "A" }); expect(c.p.gauge).toBe(0);
 });
 test("辛符：墨漬落地造成傷害，敵人在裡面施法變慢並顯形", () => {
-  const { g, p, q, run } = field(23, 5); tough(q); q.z = p.z - 8; p.pitch = -0.19; run(0.05, { act: "Q" }); run(0.7); expect(Math.round(q.st.taken)).toBe(40); const f = g.fx.find((e) => e.kind === "inkpool")!; expect(dist(f, q)).toBeLessThan(3); run(0.02, {}, { act: "Q" }); const c = g.fx.find((e) => e.kind === "castQ" && e.owner === q.id)!; expect(c.life + c.time).toBeCloseTo(agents[5].skills.Q.wind + 0.35, 1); expect(q.t.seen).toBeGreaterThan(1.5);
+  const { g, p, q, run } = field(23, 5); tough(q); q.z = p.z - 8; p.pitch = -0.19; run(0.05, { act: "Q" }); run(0.7); expect(Math.round(q.st.taken)).toBe(dmg(23, "Q")); const f = g.fx.find((e) => e.kind === "inkpool")!; expect(dist(f, q)).toBeLessThan(3); run(0.02, {}, { act: "Q" }); const c = g.fx.find((e) => e.kind === "castQ" && e.owner === q.id)!; expect(c.life + c.time).toBeCloseTo(agents[5].skills.Q.wind + 0.35, 1); expect(q.t.seen).toBeGreaterThan(1.5);
 });
 test("辛符：改寫讓飛行物掉頭、範圍技能易主；普攻與大招無效；一次只搶一個", () => {
   const { g, p, q, run } = field(23, 4); tough(q); q.z = p.z - 12; run(0.05, { act: "E" }, { act: "E" }); for (let i = 0; i < 90 && !g.events.some((e) => e.kind === "rewrite"); i++) run(1 / 60); const e = g.fx.filter((f) => ["sound", "chime"].includes(f.kind) && f.owner === p.id); expect(e).toHaveLength(1); expect(Math.cos(e[0].yaw - angle(e[0], q))).toBeGreaterThan(0.95); run(1.2); expect(q.st.taken).toBeGreaterThan(20);
@@ -42,12 +42,12 @@ test("辛符：改寫讓飛行物掉頭、範圍技能易主；普攻與大招�
   const h = field(23, 26); tough(h.p); h.q.z = h.p.z - 9; h.run(0.05, { act: "E" }); h.run(0.2); h.run(0.05, {}, { act: "Q" }); h.run(1); expect(h.p.st.taken).toBe(0); expect(h.p.z).toBeCloseTo(20, 1);
 });
 test("辛符：天書封住 E 與 R 五秒，充能不會消失；看不見敵人時不能放", () => {
-  const { g, p, q, run } = field(23, 1); tough(q); q.orb = 9; run(0.05, { act: "R" }); run(1.4); expect(Math.round(q.st.taken)).toBe(110); expect(q.t.gag).toBeGreaterThan(4); run(0.05, {}, { act: "R" }); expect(g.fx.some((f) => f.kind === "castR" && f.owner === 1)).toBe(false); expect(q.orb).toBe(9); run(0.05, {}, { act: "E" }); expect(q.cd.E).toBe(0); run(0.5); run(0.05, {}, { act: "Q" }); expect(q.load).toBe(2);
+  const { g, p, q, run } = field(23, 1); tough(q); q.orb = 9; run(0.05, { act: "R" }); run(1.4); expect(Math.round(q.st.taken)).toBe(dmg(23, "R")); expect(q.t.gag).toBeGreaterThan(4); run(0.05, {}, { act: "R" }); expect(g.fx.some((f) => f.kind === "castR" && f.owner === 1)).toBe(false); expect(q.orb).toBe(9); run(0.05, {}, { act: "E" }); expect(q.cd.E).toBe(0); run(0.5); run(0.05, {}, { act: "Q" }); expect(q.load).toBe(2);
   const b = field(23, 1); for (const x of [-1.2, 0, 1.2]) put(b.g, b.p, "wall", x, b.p.z - 1.5, 0).r = 0.6; b.run(0.05, { act: "R" }); expect(b.p.orb).toBe(9);
 });
 // ── 彙靈
 test("彙靈：鎖魂把敵人拉近一半；陣旗內拉不動", () => {
-  const { p, q, run } = field(26, 1); tough(q); q.z = p.z - 12; run(0.05, { act: "Q" }); run(1.2); expect(q.st.taken).toBeGreaterThan(59); expect(dist(p, q)).toBeGreaterThan(5); expect(dist(p, q)).toBeLessThan(7.2);
+  const { p, q, run } = field(26, 1); tough(q); q.z = p.z - 12; run(0.05, { act: "Q" }); run(1.2); expect(q.st.taken).toBeGreaterThan(dmg(26, "Q") - 1); expect(dist(p, q)).toBeGreaterThan(5); expect(dist(p, q)).toBeLessThan(7.2);
   const b = field(26, 24); tough(b.q); b.q.z = b.p.z - 12; put(b.g, b.q, "banner", b.q.x, b.q.z, 120).r = 5; b.run(0.05, { act: "Q" }); b.run(1.2); expect(dist(b.p, b.q)).toBeGreaterThan(11);
 });
 test("彙靈：分魂替隊友承擔四成並再減傷；離太遠會斷", () => {
@@ -64,7 +64,7 @@ test("彙靈：引導三秒讓隊友半血復活，每回合一次；沉默會�
   const c = unpack(pack(g)); expect(c.ps[0].once).toBe(p.once); expect(c.fx.length).toBe(g.fx.length);
 });
 test("第四批 AI 會使用三個技能；會去牽魂、踩熄魂火，看見墨幕時不送技能", () => {
-  for (const a of [18, 23, 26]) { const got = new Set<string>(); for (let i = 0; i < 400; i++) { const { g, p, q, m } = field(a, 0); Object.assign(m, { dead: 0, x: 2, z: p.z - 2, hp: i % 2 ? 60 : 200 }); m.t.combat = 2; q.z = p.z - 2 - (i % 14); p.t.combat = 2; g.tick = i; if (i % 2) Object.assign(put(g, q, "castQ", q.x, q.z, 0), { time: 0.3 }); if (a === 26 && i % 3 === 0) { m.dead = -1; soul(g, p, 2, p.x + 1, p.z); const r = reflex(g, p, undefined, 0.6); if (r) got.add(r); } for (const k of ["Q", "E", "R"]) { const w = wish(g, p, q, { d: dist(p, q), foes: [q], hurt: 0.65, key: true, gate: i % 40 === 0, can: (x) => k === x }); if (w) got.add(w); } } expect([...got].sort().join(""), agents[a].name).toBe("EQR"); }
+  for (const a of [18, 23, 26]) { const got = new Set<string>(); for (let i = 0; i < 400; i++) { const { g, p, q, m } = field(a, 0); Object.assign(m, { dead: 0, x: 2, z: p.z - 2, hp: i % 2 ? 60 : 200 }); m.t.combat = 2; q.z = p.z - 2 - (i % 14); p.t.combat = 2; g.tick = i % 3 ? i : 0; if (i % 2) Object.assign(put(g, q, "castQ", q.x, q.z, 0), { time: 0.3 }); if (a === 26 && i % 3 === 0) { m.dead = -1; soul(g, p, 2, p.x + 1, p.z); const r = reflex(g, p, undefined, 0.6); if (r) got.add(r); } for (const k of ["Q", "E", "R"]) { const w = wish(g, p, q, { d: dist(p, q), foes: [q], hurt: 0.65, key: true, gate: i % 40 === 0, can: (x) => k === x }); if (w) got.add(w); } } expect([...got].sort().join(""), agents[a].name).toBe("EQR"); }
   const { g, p, q } = field(26, 1); const f = soul(g, p, 2, p.x + 8, p.z); expect(errand(g, p)).toBe(f); f.x = q.x + 3; f.z = q.z; expect(errand(g, q)).toBe(f); p.once = 2; expect(errand(g, q)).toBeUndefined(); const r = put(g, p, "rewrite", p.x, p.z, 0); r.time = 0.1; expect(inkveil(g, q)).toBe(false); r.time = 0.3; expect(inkveil(g, q)).toBe(true);
 });
 test("街區特務的每個效果都有自己的更新流程，或列為不造成傷害", () => {

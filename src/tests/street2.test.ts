@@ -6,7 +6,7 @@ import { agents } from "../config/agents";
 import { dist, angle } from "../core/model";
 import { floorAt } from "../core/world";
 import { links } from "../core/street2";
-import { field, put, tough } from "./field";
+import { dmg, field, put, tough } from "./field";
 import { wish } from "../ai/street";
 import { hazard } from "../ai/street";
 // ── 峻欽
@@ -14,8 +14,8 @@ test("峻欽：站定才有正面減傷，移動就消失，背後不減", () =>
   const { g, p, q, run } = field(14, 1); tough(p); hit(g, q, p, 100, false, "x"); expect(p.st.taken).toBeCloseTo(100, 0); run(0.8); const a = p.st.taken; hit(g, q, p, 100, false, "x"); expect(p.st.taken - a).toBeCloseTo(80, 0); run(0.3, { x: 1 }); const b = p.st.taken; hit(g, q, p, 100, false, "x"); expect(p.st.taken - b).toBeCloseTo(100, 0); run(1); q.z = p.z + 3; const c = p.st.taken; hit(g, q, p, 100, false, "x"); expect(p.st.taken - c).toBeCloseTo(100, 0);
 });
 test("峻欽：盾擊打斷施法並沉默；沒在施法的人不會被沉默", () => {
-  const a = field(14, 4); tough(a.q); a.q.t.blind = 0; a.run(0.3); a.run(0.05, { act: "Q" }); a.run(0.12); a.run(0.05, {}, { act: "R" }); a.run(0.4); expect(a.q.st.taken).toBeGreaterThan(54); expect(a.q.t.mute).toBeGreaterThan(0.4); expect(a.q.t.mute).toBeLessThanOrEqual(0.8); a.run(1.5); expect(a.g.fx.some((f) => f.kind === "void")).toBe(false);
-  const b = field(14, 4); tough(b.q); b.run(0.05, { act: "Q" }); b.run(0.6); expect(b.q.st.taken).toBeGreaterThan(54); expect(b.q.t.mute).toBe(0);
+  const a = field(14, 4); tough(a.q); a.q.t.blind = 0; a.run(0.3); a.run(0.05, { act: "Q" }); a.run(0.12); a.run(0.05, {}, { act: "R" }); a.run(0.4); expect(a.q.st.taken).toBeGreaterThan(dmg(14, "Q") - 1); expect(a.q.t.mute).toBeGreaterThan(0.4); expect(a.q.t.mute).toBeLessThanOrEqual(0.8); a.run(1.5); expect(a.g.fx.some((f) => f.kind === "void")).toBe(false);
+  const b = field(14, 4); tough(b.q); b.run(0.05, { act: "Q" }); b.run(0.6); expect(b.q.st.taken).toBeGreaterThan(dmg(14, "Q") - 1); expect(b.q.t.mute).toBe(0);
 });
 test("峻欽：盾牆跟著走、擋敵方子彈，隊友可射穿；期間不能攻擊，提早收回退冷卻；可被打掉、側面無效", () => {
   const { g, p, q, m, run } = field(14, 2, 2); tough(q); q.z = p.z - 12; Object.assign(m, { dead: 0, x: p.x, z: p.z + 2, yaw: 0, load: 0 }); run(0.05, { act: "E" }); run(0.6); const w = g.fx.find((f) => f.kind === "bulwark")!; expect(w).toBeTruthy(); const hp = w.hp; run(0.05, {}, { act: "A" }); run(0.4); expect(p.st.taken).toBe(0); expect(w.hp).toBeLessThan(hp);
@@ -23,7 +23,7 @@ test("峻欽：盾牆跟著走、擋敵方子彈，隊友可射穿；期間不�
   const s = field(14, 2); s.q.z = s.p.z - 8; s.run(0.05, { act: "E" }); s.run(0.6); const b = s.g.fx.find((f) => f.kind === "bulwark")!; Object.assign(s.q, { x: s.p.x + 7, z: s.p.z, yaw: -Math.PI / 2 }); s.run(0.05, {}, { act: "A" }); s.run(0.4); expect(s.p.st.taken).toBeGreaterThan(50); b.hp = 10; Object.assign(s.q, { x: s.p.x, z: s.p.z - 7, yaw: Math.PI }); s.run(1, {}, { act: "A" }); expect(s.g.fx.some((f) => f.kind === "bulwark")).toBe(false); expect(s.p.t.carry).toBe(0);
 });
 test("峻欽：岩台震飛敵人、站得上去，十秒後消失；不會把人卡住，也不能蓋住已安裝的核心", () => {
-  const { g, p, q, run } = field(14, 0); tough(q); q.z = p.z - 8; p.pitch = -0.19; run(0.05, { act: "R" }); run(1.2); const f = g.fx.find((e) => e.kind === "mesa")!; expect(q.st.taken).toBeGreaterThan(118); expect(floorAt(f.x, f.z, 3, g.fx)).toBeCloseTo(f.vy); run(1.4); expect(q.y).toBeGreaterThan(f.vy - 0.1); run(9); expect(g.fx.some((e) => e.kind === "mesa")).toBe(false); expect(q.y).toBeLessThan(0.1);
+  const { g, p, q, run } = field(14, 0); tough(q); q.z = p.z - 8; p.pitch = -0.19; run(0.05, { act: "R" }); run(1.2); const f = g.fx.find((e) => e.kind === "mesa")!; expect(q.st.taken).toBeGreaterThan(dmg(14, "R") - 2); expect(floorAt(f.x, f.z, 3, g.fx)).toBeCloseTo(f.vy); run(1.4); expect(q.y).toBeGreaterThan(f.vy - 0.1); run(9); expect(g.fx.some((e) => e.kind === "mesa")).toBe(false); expect(q.y).toBeLessThan(0.1);
   const c = field(14, 0); c.p.pitch = -0.19; Object.assign(c.g.core, { st: "live", t: 40, x: c.p.x, y: 0, z: c.p.z - 8 }); c.run(0.05, { act: "R" }); expect(c.p.orb).toBe(9);
 });
 // ── 茈菘
@@ -48,7 +48,7 @@ test("崇役：附近敵人越多減傷越高；帥令讓每名隊友的第一�
 });
 test("崇役：旗下敵人無法閃避、隊友不受擊退，旗子可打掉；陣地內外互打只剩四成", () => {
   const { g, p, q, run } = field(24, 1); tough(q); run(0.05, { act: "E" }); run(0.7); expect(q.t.nododge).toBeGreaterThan(0); run(0.05, {}, { act: "D" }); expect(q.t.dodge).toBe(0); const z = p.z; hit(g, q, p, 200, false, "crush"); expect(Math.abs(p.z - z)).toBeLessThan(0.3); const f = g.fx.find((e) => e.kind === "banner")!; f.hp = 20; q.yaw = angle(q, f); run(0.7, {}, { act: "A", yaw: angle(q, f) }); expect(f.life).toBeLessThanOrEqual(0); run(0.3); expect(q.t.nododge).toBe(0);
-  const r = field(24, 0); tough(r.q); tough(r.p); r.run(0.05, { act: "R" }); r.run(1.2); expect(r.q.st.taken).toBeGreaterThan(138); const h = r.q.st.taken; hit(r.g, r.p, r.q, 100, false, "x"); expect(r.q.st.taken - h).toBeCloseTo(100, 0); r.q.z = r.p.z - 9; const k = r.q.st.taken; hit(r.g, r.p, r.q, 100, false, "x"); expect(r.q.st.taken - k).toBeCloseTo(40, 0);
+  const r = field(24, 0); tough(r.q); tough(r.p); r.run(0.05, { act: "R" }); r.run(1.2); expect(r.q.st.taken).toBeGreaterThan(dmg(24, "R") - 2); const h = r.q.st.taken; hit(r.g, r.p, r.q, 100, false, "x"); expect(r.q.st.taken - h).toBeCloseTo(100, 0); r.q.z = r.p.z - 9; const k = r.q.st.taken; hit(r.g, r.p, r.q, 100, false, "x"); expect(r.q.st.taken - k).toBeCloseTo(40, 0);
   // 前搖期間走出去就不會受到落地傷害
   const e = field(24, 0); tough(e.q); e.run(0.05, { act: "R" }); e.q.z = e.p.z - 7.6; e.run(1.2); expect(e.q.st.taken).toBe(0);
 });
@@ -59,8 +59,8 @@ test("虹胤：烽火台最多三座、可打掉；連線使穿過的人著火�
 });
 test("虹胤：沒有烽火台不能引爆；火浪朝瞄準方向；燎原同一人最多受兩波", () => {
   const n = field(27, 0); n.run(0.05, { act: "E" }); expect(n.p.cd.E).toBe(0);
-  const { g, p, q, run } = field(27, 0); tough(q); put(g, p, "beacon", p.x, p.z - 4, 60); q.z = p.z - 10; run(0.05, { act: "E" }); run(1); expect(Math.round(q.st.taken)).toBe(75); expect(g.fx.some((f) => f.kind === "beacon")).toBe(false);
-  const r = field(27, 0); tough(r.q); for (const x of [-2, 0, 2]) put(r.g, r.p, "beacon", r.q.x + x, r.q.z, 60); r.run(0.05, { act: "R" }); r.run(2.2); expect(Math.round(r.p.st.src[3])).toBe(200);
+  const { g, p, q, run } = field(27, 0); tough(q); put(g, p, "beacon", p.x, p.z - 4, 60); q.z = p.z - 10; run(0.05, { act: "E" }); run(1); expect(Math.round(q.st.taken)).toBe(dmg(27, "E")); expect(g.fx.some((f) => f.kind === "beacon")).toBe(false);
+  const r = field(27, 0); tough(r.q); for (const x of [-2, 0, 2]) put(r.g, r.p, "beacon", r.q.x + x, r.q.z, 60); r.run(0.05, { act: "R" }); r.run(2.2); expect(Math.round(r.p.st.src[3])).toBe(dmg(27, "R", 2));
   // 第一波後離開範圍就只受一波
   const s = field(27, 0); tough(s.q); s.run(0.05, { act: "R" }); s.run(1); const h = s.q.st.taken; s.q.z = s.p.z - 9; s.run(1); expect(h).toBeGreaterThan(98); expect(s.q.st.taken).toBe(h);
 });
@@ -72,7 +72,7 @@ test("鷹橡：網在兩牆之間拉滿、纏住一人後消失、可打掉；�
 test("鷹橡：捕獸夾同時一個、踩中定身、跳過就沒事；獵圍把人往中央推，從缺口可以逃出", () => {
   const { g, p, q, run } = field(29, 0); tough(q); const f = put(g, p, "jaw", q.x, q.z + 1.2, 0); Object.assign(f, { r: 0.8, damage: 40, time: 1 }); run(0.5, {}, { z: 1 }); expect(q.t.root).toBeGreaterThan(0.5); expect(q.st.taken).toBeGreaterThan(38);
   const j = field(29, 0); tough(j.q); Object.assign(put(j.g, j.p, "jaw", j.q.x, j.q.z + 1.5, 0), { r: 0.8, damage: 40, time: 1 }); j.run(0.05, {}, { z: 1, jump: true }); j.run(0.42, {}, { z: 1 }); expect(j.q.st.taken).toBe(0);
-  const a = field(29, 0); tough(a.q); a.p.z = 40; const r = put(a.g, a.p, "hunt", 0, 10, 0); Object.assign(r, { r: 8, life: 4.3, damage: 155 }); Object.assign(a.q, { x: 5, z: 10 }); a.run(4.25, {}, { x: 1 }); expect(dist(a.q, r)).toBeLessThan(3.6); expect(Math.round(a.q.st.taken)).toBe(155);
+  const a = field(29, 0); tough(a.q); a.p.z = 40; const r = put(a.g, a.p, "hunt", 0, 10, 0); Object.assign(r, { r: 8, life: 4.3, damage: 155 }); Object.assign(a.q, { x: 5, z: 10 }); a.run(4.25, {}, { x: 1 }); expect(dist(a.q, r)).toBeLessThan(3.6); expect(Math.round(a.q.st.taken)).toBe(dmg(29, "R"));
   const b = field(29, 0); tough(b.q); b.p.z = 40; Object.assign(put(b.g, b.p, "hunt", 0, 10, 0), { r: 8, life: 4.3, damage: 155 }); Object.assign(b.q, { x: 0, z: 9 }); b.run(4.25, {}, { z: -1 }); expect(b.q.st.taken).toBe(0);
 });
 test("第二批 AI 會使用三個技能，也會離開毒霧、烽火與網圈", () => {

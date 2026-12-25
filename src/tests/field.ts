@@ -1,3 +1,4 @@
+import { agents } from "../config/agents";
 import { Game } from "../core/game";
 import { Input, P, empty, Effect } from "../core/model";
 import { coreRules, formats, gain, trim } from "../config/core";
@@ -15,3 +16,5 @@ export const field = (a: number, b = 1, c = 9, d = 3) => {
 export const tough = (q: P) => { q.hp = q.max = 99999; };
 /** 直接在場上放一個效果 */
 export const put = (g: Game, p: P, kind: string, x: number, z: number, hp: number): Effect => { const f: Effect = { kind, x, y: 0, z, yaw: 0, pitch: 0, r: 0.6, life: 30, damage: 0, b: false, speed: 0, owner: p.id, hp, hits: [], stage: 0, time: 0, wait: 0, period: 0, vy: 0 }; g.fx.push(f); return f; };
+/** 設定檔裡的技能傷害；平衡調整後測試不必跟著改數字 */
+export const dmg = (a: number, k: "Q" | "E" | "R", n = 1) => Math.round(agents[a].skills[k].damage * n);

@@ -88,7 +88,7 @@ export function decide(g: Game, p: P): Input {
   m.hide = Math.max(0, m.hide - dt); m.wait = Math.max(0, m.wait - dt);
   const d = foe ? dist3(p, foe) : 99, hurt = p.hp / p.max;
   // 每 0.2 秒重新決策，其餘時間執行既定計畫
-  if (core) { if (--m.think <= 0) { m.think = 12 + (p.id % 3); m.order = g.phase === "prep" ? muster(g, p) : tactics(g, p, foe); if (g.phase === "play" && !foe && !m.order.use) { const e = errand(g, p); if (e) m.order = { goal: e, plan: "魂火", stop: 0.7 }; } m.goal = m.order.goal; m.plan = m.order.plan; if (g.phase === "play" && foe && g.rand() < L.cover && hurt < T.hurt && !m.hide && !m.wait && p.cd.A > 0.25 && !m.order.use) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = T.hide; m.wait = T.wait; } } if (g.rand() < T.flip) m.side *= -1; if (foe) m.lost = { x: foe.x, y: foe.y, z: foe.z }; else if (g.rand() < 0.08) m.lost = undefined; } }
+  if (core) { if (--m.think <= 0) { m.think = 12 + (p.id % 3); m.order = g.phase === "prep" ? muster(g, p) : tactics(g, p, foe); if (g.phase === "play" && !foe && !m.order.use) { const e = errand(g, p); if (e && !(p.a === 26 && known(g, { ...p, x: e.x, y: e.y, z: e.z }, 11))) m.order = { goal: e, plan: "魂火", stop: 0.7 }; } m.goal = m.order.goal; m.plan = m.order.plan; if (g.phase === "play" && foe && g.rand() < L.cover && hurt < T.hurt && !m.hide && !m.wait && p.cd.A > 0.25 && !m.order.use) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = T.hide; m.wait = T.wait; } } if (g.rand() < T.flip) m.side *= -1; if (foe) m.lost = { x: foe.x, y: foe.y, z: foe.z }; else if (g.rand() < 0.08) m.lost = undefined; } }
   else if (--m.think <= 0) {
     m.think = 12 + (p.id % 3);
     const pal = g.ps.find((q) => !q.bot && !q.dead && q.team === p.team);

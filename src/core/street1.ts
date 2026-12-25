@@ -1,4 +1,4 @@
-import { K } from "../config/street";
+import { Ed, K } from "../config/street";
 import { launch, push } from "./hit";
 import { roll } from "./skills";
 import { Cast, Effect, Game, Kit, P, V, add, along, angle, chest, clear, cone, cut, dent, dir, dist, dist3, floorAt, foes, hit, isBuild, level, offset, omen, raze, reachTo, sight, strip, swept } from "./streetkit";
@@ -27,7 +27,7 @@ const spare = (p: P) => { for (const b of [1, 2, 4, 8, 16, 32, 64]) if (!(p.gaug
 const plough = [[-0.78, 0.62], [-0.5, 0.2], [-0.1, 0.12], [0.18, -0.12], [0.1, -0.56], [0.58, -0.62], [0.76, -0.12]];
 export const dipper = (f: { x: number; y: number; z: number; yaw: number; r: number }, j: number): V => { const [a, b] = plough[j], c = Math.cos(f.yaw), s = Math.sin(f.yaw); return { x: f.x + (a * c - b * s) * f.r * 0.86, y: f.y, z: f.z + (a * s + b * c) * f.r * 0.86 }; };
 export const DIP = { first: 0.55, gap: 0.32, r: 2.6 };
-function stride(g: Game, p: P) { const d = dir(p.yaw); p.vx = d.x * 28; p.vz = d.z * 28; p.t.rush = K.step / 28; const e = add(g, p, "stride", p, 1.3, K.step / 28, 30, false); e.stage = 0; g.emit("dash", p); }
+function stride(g: Game, p: P) { const d = dir(p.yaw); p.vx = d.x * 28; p.vz = d.z * 28; p.t.rush = K.step / 28; const e = add(g, p, "stride", p, 1.3, K.step / 28, Ed[4], false); e.stage = 0; g.emit("dash", p); }
 export const kits: Record<number, Kit> = {
   // 貫成
   13: {

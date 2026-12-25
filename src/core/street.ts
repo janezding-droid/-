@@ -43,7 +43,7 @@ export function tick(g: Game, p: P, dt: number) {
 /** 看得見的敵人施放 Q 或 E：辛符累積墨染；墨漬內施法會變慢。回傳額外前搖 */
 export function inked(g: Game, p: P, k: string) {
   if (k === "R") return 0;
-  for (const m of foes(g, p)) if (m.a === 23 && dist3(m, p) < 14 && sight(m, p, g.fx)) { if (++m.gauge >= 3) { m.gauge = 0; guard(g, m, 30, 4); m.cd.E = 0; g.emit("aegis", m); } }
+  for (const m of foes(g, p)) if (m.a === 23 && dist3(m, p) < K.sense && sight(m, p, g.fx)) { if (++m.gauge >= 3) { m.gauge = 0; guard(g, m, 30, 4); m.cd.E = 0; g.emit("aegis", m); } }
   const pool = g.fx.find((f) => f.kind === "inkpool" && f.life > 0 && g.ps[f.owner].team !== p.team && dist(f, p) < f.r && Math.abs(p.y - f.y) < 2); if (!pool) return 0;
   reveal(g, g.ps[pool.owner], p, 2); return 0.35;
 }

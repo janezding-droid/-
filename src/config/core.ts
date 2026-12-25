@@ -4,7 +4,7 @@ import * as S from "./street";
 /** 核心死鬥（安裝／拆除）規則。ttk 與 head 較奪寶模式高，交火更致命。 */
 export const coreRules: Partial<Rules> = {
   core: true, map: "forge", ttk: 2.2, power: 1, vital: 2, mend: 1.4, head: 2, prep: 20, duration: 100, break: 5, gold: 800, bounty: 200, quick: false,
-  plant: 3, defuse: 6, fuse: 24, protection: 0, combat: 1.4, std: true,
+  plant: 3, defuse: 5, fuse: 24, protection: 0, combat: 1.4, std: true,
 };
 export const formats = { core4: { swap: 3, win: 4 }, core6: { swap: 5, win: 6 } };
 export const economy = { win: 3000, loss: [1900, 2400, 2900], plant: 300, cap: 9000, last: 5000 };
@@ -21,9 +21,9 @@ export const gear = [
   { key: "q", name: "技能充能", text: "", cost: 0, icon: "" },
 ] as const;
 /** 核心死鬥專用的英雄傷害修正，由 tools/core.ts 的對戰模擬校準，不影響奪寶模式 */
-export const trim = [1, 1.06, 0.93, 0.85, 1.19, 1.49, 1.01, 1.5, 1.09, 0.97, 1.37, 0.81, 1.15, ...S.trim];
+export const trim = [1, 0.91, 0.92, 0.81, 0.95, 1.36, 1, 1.5, 1, 0.97, 1.36, 0.8, 1.18, ...S.trim];
 /** 技能傷害的微調倍率，基準為 1（規格書數值） */
-export const gain = [0.99, 0.97, 1.03, 1.09, 1.18, 1.03, 0.95, 1.02, 0.93, 1.02, 1.13, 0.95, 1.08, ...S.gain];
+export const gain = [0.99, 0.86, 1.03, 1.03, 0.99, 0.98, 0.94, 1.2, 0.86, 1.02, 1.12, 0.83, 1.08, ...S.gain];
 /** 場地差異：要塞路程長，回合時間與引信略作調整 */
 export const tune: Partial<Record<string, Partial<Rules>>> = { citadel: { duration: 110, fuse: 30 } };
 /** 核心死鬥的普攻節奏：head 爆頭倍率、gap 攻擊間隔倍率、hit 普攻傷害倍率。
