@@ -218,7 +218,7 @@ export function decide(g: Game, p: P): Input {
   if (foe.t.stance && hush(g, foe)) return out;
   const skill = m.cast ? undefined : choose(g, p, foe, d, foes, hurt);
   if ((skill === "Q" || skill === "E") && inkveil(g, p)) return out;
-  if (skill) m.cast = L.skill * (0.7 + g.rand() * 0.6);
+  if (skill) m.cast = L.skill * (0.7 + g.rand() * 0.6) * (skill === "Q" && (p.a === 22 || p.a === 27) ? 0.3 : 1); // 佈矛、點烽後馬上接第二招
   if (!skill && m.rest > 0) return out;
   // 跑動中散射大：遠處等停穩再扣扳機
   if (!skill && !melee && spread(p.a, p.vx, p.vz, p.ground) * d > 0.4) return out;
