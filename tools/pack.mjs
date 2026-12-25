@@ -16,15 +16,18 @@ const inventory = (doc) => {
   const r = doc.getRoot();
   return { bones: r.listSkins().map((s) => s.listJoints().map((j) => j.getName()).sort()), clips: r.listAnimations().map((a) => a.getName()).sort(), nodes: r.listNodes().map((n) => n.getName()).filter((n) => /^(COL_|EXIT_|LOOT_|MED_|SPAWN_|FP_|VFX_|Weapon_|Muzzle)/.test(n)).sort(), textures: r.listTextures().length };
 };
-const list = {};
-const old = JSON.parse(readFileSync(path(root, "src/config/assets.json"), "utf8")), only = process.env.ONLY?.split(",");
+// 先放入舊清單再覆寫這次打包的條目：raw 目錄只有部分檔案時，其餘條目不會消失
+const list = JSON.parse(readFileSync(path(root, "src/config/assets.json"), "utf8")), only = process.env.ONLY?.split(",");
 for (const f of readdirSync(raw).filter((f) => f.endsWith(".glb"))) {
-  if (only && !only.includes(f.slice(0, -4))) { const k = Object.keys(old).find((k) => k.split("/")[1] === f.slice(0, -4)); if (k) list[k] = old[k]; continue; }
-  const doc = await io.read(path(raw, f)); const before = JSON.stringify(inventory(doc)), map = /^(urban|forge|citadel)/.test(f);
+  if (only && !only.includes(f.slice(0, -4))) continue;
+  const doc = await io.read(path(raw, f)); const before = JSON.stringify(inventory(doc)), map = /^(urban|forge|citadel)/.test(f), late = /^(1[3-9]|2\d)(_fp)?\.glb$/.test(f), tex = map ? 2048 : 1024; // 街區特務的貼圖略壓、動畫旋轉改存 16 位元（誤差小於 0.01 度），5 對 5 單場下載量才不會超過 8.5 MB；幾何與布料不減面
   if (map) check(doc, f.startsWith("urban") ? "arena" : f.slice(0, -4));
-  await doc.transform(dedup({ keepUniqueNames: true }), prune({ keepLeaves: true, keepAttributes: true, keepExtras: true }), resample({ tolerance: 1e-4 }), textureCompress({ encoder: sharp, targetFormat: "webp", quality: map ? 76 : 86, resize: [1024 * (map ? 2 : 1), 1024 * (map ? 2 : 1)] }), draco({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeColor: 8 }));
+  // 街區道具沿用 props.bin 的材質貼圖（執行期依名稱套用），檔案內只留幾何
+  if (f === "props_street.glb") { for (const m of doc.getRoot().listMaterials()) m.setBaseColorTexture(null).setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null).setEmissiveTexture(null); for (const t of doc.getRoot().listTextures()) t.dispose(); }
+  await doc.transform(dedup({ keepUniqueNames: true }), prune({ keepLeaves: true, keepAttributes: f !== "props_street.glb" , keepExtras: true }), resample({ tolerance: 1e-4 }), textureCompress({ encoder: sharp, targetFormat: "webp", quality: map ? 76 : late ? 74 : 86, resize: [tex, tex] }), draco(f === "props_street.glb" ? { quantizePosition: 11, quantizeNormal: 8, quantizeTexcoord: 9, quantizeColor: 6 } : { quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeColor: 8 }));
+  if (late) for (const a of doc.getRoot().listAnimations()) for (const c of a.listChannels()) { const o = c.getSampler().getOutput(); if (c.getTargetPath() !== "rotation" || o.getComponentType() !== 5126) continue; o.setArray(Int16Array.from(o.getArray(), (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767))).setNormalized(true); }
   const after = JSON.stringify(inventory(doc));
-  if (before !== after) throw Error(f + " 打包後骨架／動畫／掛點不一致\n" + before + "\n" + after);
+  if (before !== after && f !== "props_street.glb") throw Error(f + " 打包後骨架／動畫／掛點不一致\n" + before + "\n" + after);
   const out = path(root, "public/assets/models", map ? "maps" : f.startsWith("props") ? "props" : "agents", f.slice(0, -4) + ".bin");
   mkdirSync(dirname(out), { recursive: true }); const zip = gzipSync(await io.writeBinary(doc), { level: 9 }); writeFileSync(out, zip); list[path(map ? "maps" : f.startsWith("props") ? "props" : "agents", f.slice(0, -4))] = [zip.length, createHash("sha1").update(zip).digest("hex").slice(0, 8)];
   console.log(f, (statSync(out).size / 1024).toFixed(0) + " KB", inventory(doc).clips.length + " clips");

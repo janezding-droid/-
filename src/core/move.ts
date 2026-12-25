@@ -38,11 +38,12 @@ export function sprinting(p: P, i: Input) {
 }
 export function move(p: P, i: Input, fx: Effect[], r: Rules, dt: number) {
   const t = p.t, held = t.air > 0 || t.mute > 0;
+  if (t.brace || t.channel) { p.vx = p.vz = 0; i = { ...i, x: 0, z: 0, jump: false }; }
   if (t.bind || t.scout) { p.vx = p.vz = 0; i = { ...i, x: 0, z: 0, jump: false, yaw: p.yaw, pitch: p.pitch }; }
   if (!held) { p.yaw = i.yaw; p.pitch = Math.max(-1.45, Math.min(1.45, i.pitch)); }
   if (!held && !t.dodge && !t.rush) {
     const k = Math.max(1, Math.hypot(i.x, i.z));
-    const s = (agents[p.a].speed * (t.speed ? 1.18 : 1) * (t.slow ? 0.52 : 1) * (t.chill && !t.slow ? 1 - p.frost : 1) * (t.swift ? 1.25 : 1) * (t.halo ? 1.15 : 1) * (t.stream ? 1.3 : 1) * (t.cloak && p.a === 12 ? 1.15 : 1) * (t.root ? 0.12 : 1) * (p.a === 11 && p.st.lone && !t.swift ? 1.06 : 1) * (t.block ? 0.55 : 1) * (t.lock > 0.12 && !t.spin ? 0.82 : 1) * (sprinting(p, i) ? r.sprint : 1)) / k;
+    const s = (agents[p.a].speed * (t.speed ? 1.18 : 1) * (t.slow ? 0.52 : 1) * (t.chill && !t.slow ? 1 - p.frost : 1) * (t.swift ? 1.25 : 1) * (t.halo ? 1.15 : 1) * (t.stream ? 1.3 : 1) * (t.rally ? 1.2 : 1) * (t.carry ? 0.72 : 1) * (t.cloak && p.a === 12 ? 1.15 : 1) * (t.root ? 0.12 : 1) * (p.a === 11 && p.st.lone && !t.swift ? 1.06 : 1) * (t.block ? 0.55 : 1) * (t.lock > 0.12 && !t.spin ? 0.82 : 1) * (sprinting(p, i) ? r.sprint : 1)) / k;
     const dx = s * i.x - p.vx, dz = s * i.z - p.vz, l = Math.hypot(dx, dz), idle = Math.hypot(i.x, i.z) < 0.05;
     // 反向輸入急停，放開鍵短煞車，起步略緩；空中只保留少量操控
     const rate = !p.ground ? 16 : !idle && i.x * p.vx + i.z * p.vz < 0 ? 150 : idle ? 88 : 64;

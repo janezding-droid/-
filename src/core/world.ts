@@ -29,10 +29,20 @@ onMap(() => {
     for (let j = cell(b.z - b.ez - 1); j <= cell(b.z + b.ez + 1); j++) grid[i * W + j].push(b);
 });
 const none: Shape[] = [];
+/** 臨時地形的額外碰撞：矛柵只擋人、不擋子彈與視線；岩台可站立 */
+const cached = new WeakMap<Effect, Shape[]>();
+export const POSTS = 1.75;
+function built(e: Effect): Shape[] {
+  let l = cached.get(e); if (l) return l;
+  if (e.kind === "palisade") { const c = Math.cos(e.yaw), s = Math.sin(e.yaw), n = Math.floor(e.vy / POSTS); l = Array.from({ length: n * 2 + 1 }, (_, j) => cube(e.x + c * (j - n) * POSTS, e.z + s * (j - n) * POSTS, 0.14, 0.14, e.y - 1, e.y + 2)); }
+  else l = [shape({ x: e.x, z: e.z, w: e.r, h: e.r, b: e.y - 0.6, t: e.y + e.vy, k: "mesa", p: Array.from({ length: 8 }, (_, j) => [e.x + Math.cos((j + 0.5) * 0.7854) * e.r, e.z + Math.sin((j + 0.5) * 0.7854) * e.r]) })];
+  cached.set(e, l); return l;
+}
 const cube = (x: number, z: number, w: number, h: number, b: number, t: number): Shape => ({ x, z, ex: w, ez: h, b, t, k: undefined, e: undefined, v: undefined, g: undefined, mark: 0 });
 /** 臨時地形（岩障、閘門、石柱）轉為碰撞方體 */
-export const extra = (fx: Effect[]): Shape[] => {
+export const extra = (fx: Effect[], walk = true): Shape[] => {
   let out = none;
+  for (const e of fx) if (((e.kind === "palisade" && walk) || e.kind === "mesa") && e.life > 0) (out === none ? (out = []) : out).push(...built(e));
   for (const e of fx) if ((e.kind === "wall" || e.kind === "gate" || e.kind === "pillar") && e.life > 0 && !(e.wait > 0)) (out === none ? (out = []) : out).push(e.kind === "pillar" ? cube(e.x, e.z, 0.5, 0.5, e.y - 0.4, e.y + 3) : e.kind === "wall" ? cube(e.x, e.z, 0.6, 0.6, e.y - 0.4, e.y + 2.3) : cube(e.x, e.z, e.r, e.vy, -3, 12));
   return out;
 };
@@ -99,7 +109,7 @@ export function ray(o: V, d: V, max: number, fx: Effect[] = [], any = false) {
     if (b.g) { const l = Math.hypot(b.g[0], 1, b.g[1]); if (!cut(o.y - b.g[0] * o.x - b.g[1] * o.z - b.g[2], d.y - b.g[0] * d.x - b.g[1] * d.z, -b.g[0] / l, 1 / l, -b.g[1] / l)) return; }
     if (lo < t && lo > 0) { t = lo; n = { x: nx, y: ny, z: nz }; }
   };
-  for (const b of extra(fx)) { test(b); if (any && t < max) return { t, n, hit: true }; }
+  for (const b of extra(fx, false)) { test(b); if (any && t < max) return { t, n, hit: true }; }
   if (Math.abs(o.x) >= 56 || Math.abs(o.z) >= 56) { for (const b of all) test(b); return { t, n, hit: t < max }; }
   const id = ++stamp, sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, ax = Math.abs(d.x) < 1e-9 ? Infinity : CELL / Math.abs(d.x), az = Math.abs(d.z) < 1e-9 ? Infinity : CELL / Math.abs(d.z);
   let i = Math.floor((o.x + 56) / CELL), j = Math.floor((o.z + 56) / CELL), u = ax === Infinity ? Infinity : ((d.x > 0 ? (i + 1) * CELL - 56 - o.x : o.x - i * CELL + 56) / Math.abs(d.x)), v = az === Infinity ? Infinity : ((d.z > 0 ? (j + 1) * CELL - 56 - o.z : o.z - j * CELL + 56) / Math.abs(d.z));

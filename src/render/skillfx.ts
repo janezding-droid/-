@@ -5,10 +5,11 @@ import { Effect, P, dir, dist } from "../core/model";
 import { exits } from "../config/maps";
 import { BLAST } from "../core/core";
 import type { AssetManager } from "./assets";
+import { control as streetControl, draws, purple, shot, tell as warn } from "./streetfx";
 import { Particles, Stage, gateMaterial, hue, smokeMaterial } from "./vfx";
 const rnd = (n = 1) => (Math.random() - 0.5) * 2 * n, V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
 const col = new T.Color();
-const controlKinds = ["seal", "snare", "bramble", "bagua", "net", "sanctum", "void", "sound", "chime"], controlCasts = ["10Q", "10R", "12Q", "11E", "4Q", "4E", "4R", "5E"];
+const controlKinds = ["seal", "snare", "bramble", "bagua", "net", "sanctum", "void", "sound", "chime", ...streetControl], controlCasts = ["10Q", "10R", "12Q", "11E", "4Q", "4E", "4R", "5E", ...purple];
 /** 每位特務的 Q／E／R 各有獨立造型：道具、地面紋理、殼層與粒子皆不共用 */
 export class SkillFx {
   dt = 0; seen = new WeakMap<Effect, number>();
@@ -58,6 +59,7 @@ export class SkillFx {
     if (k === "A") return;
     this.emit(60, () => { const a = Math.random() * 6.28, r = 0.7 + Math.random() * 0.6, o = V(Math.cos(a) * r, rnd(0.6), Math.sin(a) * r); this.dust.add(muzzle.clone().add(o), o.multiplyScalar(-3.4), col.set(c), 0.045, 0.28, 0.05); });
     const mode = ally ? "aim" : f.b ? "parry" : controlCasts.includes(key) ? "net" : "danger", a = ally ? 0.55 : 1.15;
+    if (p.a > 12) { warn(this, me, p, f, key, u); return; }
     if (["7Q", "9Q", "6E", "8E", "11Q", "12E"].includes(key)) { if (!ally && key !== "7Q" && key !== "12E" && key !== "9Q") { const d = dir(f.yaw); s.field("lane", { x: p.x + d.x * 5, y: p.y, z: p.z + d.z * 5 }, 1.5, c, a, u, f.yaw, 5); } return; }
     if (key === "8Q" || key === "8R" || key === "12R" || key === "11R") { const d = dir(f.yaw), w = { "8Q": 1.9, "8R": 3.4, "12R": 1.6, "11R": 2.2 }[key], l = { "8Q": 9, "8R": 14, "12R": 17, "11R": 8 }[key]; s.field("lane", { x: p.x + d.x * l, y: p.y, z: p.z + d.z * l }, w, c, a, u, f.yaw, l); return; }
     if (key === "1R") { const d = dir(f.yaw); for (const [i, j] of [[4.6, 0], [-4.6, 0], [0, 4.6], [0, -4.6]]) s.field(mode, { x: p.x + d.x * i - d.z * j, y: p.y, z: p.z + d.z * i + d.x * j }, 4.7, c, a, u); }
@@ -74,10 +76,13 @@ export class SkillFx {
     const age = Math.min(1, f.time * 5), fade = Math.min(1, f.life * 3), at = V(f.x, f.y, f.z);
     if (from && f.time < 0.14) at.lerp(from, 1 - f.time / 0.14);
     if (f.speed && f.time < 0.012 && !from) return;
+    if (draws[k]) return draws[k]({ fx: this, g, me, p, f, ally, c, zone, t, d, at, first, age, fade, dust: (n, box, y, tone, vy = 1.4, size = 1, life = 1) => { for (let j = 0; j < n; j++) D.add({ x: f.x + rnd(box), y: f.y + y, z: f.z + rnd(box) }, { x: rnd(1.5), y: vy, z: rnd(1.5) }, col.set(tone), size, life, 0, 0, 1); } });
     const tail = (n: number, size: number, life: number, spread = 0.04, grav = 0) => this.emit(n, () => D.add({ x: at.x + rnd(spread) - d.x * Math.random() * f.speed * this.dt, y: at.y + rnd(spread) - d.y * Math.random() * f.speed * this.dt, z: at.z + rnd(spread) - d.z * Math.random() * f.speed * this.dt }, { x: rnd(spread * 8), y: rnd(spread * 8), z: rnd(spread * 8) }, col.set(c), size, life, 0, grav));
     const tracer = (l: number, w: number, tone = c, power = 3) => { const b = s.glow("beam", { x: at.x - d.x * l * 0.5, y: at.y - d.y * l * 0.5, z: at.z - d.z * l * 0.5 }, w, w, l, tone, power); this.aimed(b, f.yaw, f.pitch); return b; };
+    const ctx = { fx: this, g, me, p, f, ally, c, zone, t, d, at, first, age, fade, dust: () => {} };
     switch (k) {
       case "basic":
+        if (p.a > 12) { if (f.speed) shot(ctx, p.a); break; }
         if (p.a === 2) { const o = this.prop("P_Dragon", c, 4); o.position.copy(at); o.scale.set(0.35, 0.35, 0.5); this.aimed(o, f.yaw, f.pitch); tracer(3.4, 0.018); tracer(1.4, 0.04, "#ffffff", 2.5); tail(70, 0.07, 0.25); }
         if (p.a === 3) { const o = this.prop("P_Boulder", c, 3); o.position.copy(at); o.scale.setScalar(0.3); o.rotation.set(-t * 9, Math.PI - f.yaw, 0); tail(60, 0.14, 0.35, 0.12, -1); this.emit(22, () => D.add(at, { x: rnd(0.3), y: 0.4, z: rnd(0.3) }, col.set("#4d4540"), 0.35, 0.7, 0, 0, 1)); }
         if (p.a === 4) for (const j of [0, 1, 2]) { const o = s.glow("ring", at, 1, 1, 1, c, 2.6 - j * 0.6, 0.95 - j * 0.25), r = (0.16 + Math.min(f.time * 1.6, 0.34)) * (1 - j * 0.24); o.position.addScaledVector(V(d.x, d.y, d.z), -j * 0.3); o.scale.set(r, r, r * 2); this.aimed(o, f.yaw, f.pitch); }

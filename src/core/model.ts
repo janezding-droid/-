@@ -20,8 +20,14 @@ export function player(id: number, a: number, gold: number, bot = true) {
     mods: [] as number[], offer: [] as number[], free: 1,
     combo: 0, stage: 0, ack: 0, name: "", st: stats(),
     cd: { A: 0, B: 0, D: 0, Q: 0, E: 0, R: agents[a].skills.R.cd, aegis: 0 },
-    t: { safe: 0, jam: 0, lock: 0, block: 0, counter: 0, dodge: 0, air: 0, mute: 0, weak: 0, bleed: 0, shield: 0, speed: 0, slow: 0, buff: 0, root: 0, blind: 0, mark: 0, cloak: 0, seal: 0, rush: 0, hit: 0, combat: 0, charge: 0, coyote: 0, chain: 0, icd: 0, ward: 0, bind: 0, chill: 0, tag: 0, haste: 0, frenzy: 0, swift: 0, halo: 0, stream: 0, hooked: 0, prey: 0, wet: 0, scout: 0, spin: 0 },
+    t: { safe: 0, jam: 0, lock: 0, block: 0, counter: 0, dodge: 0, air: 0, mute: 0, weak: 0, bleed: 0, shield: 0, speed: 0, slow: 0, buff: 0, root: 0, blind: 0, mark: 0, cloak: 0, seal: 0, rush: 0, hit: 0, combat: 0, charge: 0, coyote: 0, chain: 0, icd: 0, ward: 0, bind: 0, chill: 0, tag: 0, haste: 0, frenzy: 0, swift: 0, halo: 0, stream: 0, hooked: 0, prey: 0, wet: 0, scout: 0, spin: 0,
+      // 通用狀態：顯形、中毒、死期、禁步、封印 E 與 R、著火
+      seen: 0, poison: 0, doom: 0, nododge: 0, gag: 0, burn: 0,
+      // 街區特務：可再按一次的時限、蓄勢、固守、舉盾、引導、逆流架勢、急流、雙刀、玉片、玉碎、分魂、戍堡、受戍令增益、帥令、獵徑、空手、星光、岳勢
+      again: 0, steady: 0, brace: 0, carry: 0, channel: 0, stance: 0, flow: 0, twin: 0, jade: 0, vow: 0, bond: 0, rally: 0, orders: 0, decree: 0, hunt: 0, bare: 0, star: 0, rage: 0 },
     shield: 0, frost: 0, halo: -1, prey: -1, armor: 0, weapon: 0, load: 0, orb: 0, use: false, bleed: 0, buffer: "" as Action | "", ttl: 0, anim: "", intent: "", assist: {} as Record<number, number>,
+    /** gauge：各特務被動的累積量；doom：死期層數；again：可再按一次的按鍵；by：各狀態由誰施加；heed：已響應帥令的隊友；once：本回合用過的一次性效果；chip：玉片承受的小傷害；mem：被動記住的對象 */
+    gauge: 0, doom: 0, again: "" as "" | "Q" | "E" | "R", by: {} as Record<string, number>, heed: 0, once: 0, chip: 0, mem: -1,
   };
 }
 export type P = ReturnType<typeof player>;
@@ -40,6 +46,10 @@ export const offset = (a: V, yaw: number, d: number, pitch = 0): V => { const v 
 export const eye = (p: V): V => ({ x: p.x, y: p.y + EYE, z: p.z });
 export const chest = (p: V): V => ({ x: p.x, y: p.y + 1.1, z: p.z });
 export const lift = (a: V, b: V) => Math.atan2(b.y - a.y, dist(a, b));
+/** 點到線段的水平距離與沿線比例；線段以中心、方向、半長表示 */
+export function along(v: V, c: { x: number; z: number; yaw: number }, half: number) {
+  const x = Math.sin(c.yaw), z = -Math.cos(c.yaw), u = Math.max(-half, Math.min(half, (v.x - c.x) * x + (v.z - c.z) * z)); return { u, d: Math.hypot(v.x - c.x - x * u, v.z - c.z - z * u) };
+}
 /** 點到角色膠囊體中軸的距離 */
 export const body = (p: V, v: V) => Math.hypot(v.x - p.x, v.z - p.z, v.y - Math.max(p.y + 0.3, Math.min(p.y + 1.55, v.y)));
 export const near = <T extends V>(p: V, list: T[]) => list.reduce<T | undefined>((m, v) => (!m || dist3(p, v) < dist3(p, m) ? v : m), undefined);

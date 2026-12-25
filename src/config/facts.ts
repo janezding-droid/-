@@ -1,6 +1,7 @@
 import { agents, gait, LOAD, melee, Qcd, SIEGE, SPREAD } from "./agents";
 import { charge, coreRules, gain, marks, orbs, trim } from "./core";
 import { rules } from "./rules";
+import * as F from "./streetfacts";
 /** 特務資料卡：文字說明加上實際數值。傷害以目前模式的倍率換算，與戰鬥計算共用同一組常數。 */
 export type Fact = { name: string; text: string; tag?: string; stats: [string, string][] };
 export type Dossier = { passive: Fact; basic: Fact; Q: Fact; E: Fact; R: Fact };
@@ -21,6 +22,7 @@ const passive: [string, ...[string, Cell[]][]][] = [
   ["生命低於三成時自動展開護盾。敵人踩中符陣時重置 E。", ["護盾", [M(45), "，4 秒"]], ["護盾冷卻", ["25 秒"]], ["E 冷卻", ["直接重置"]]],
   ["附近沒有隊友時強化自己。突襲撞到人或參與擊殺時縮短 E。", ["傷害", ["+8%"]], ["移動", ["+6%"]], ["判定距離", ["10 公尺"]], ["E 冷卻", ["−3 秒"]]],
   ["脫戰站著不動會回血。普攻從背後射中更痛。擊殺或助攻重置 E。", ["回復", ["每秒 ", M(6)]], ["背後傷害", ["+60%"]], ["E 冷卻", ["直接重置"]]],
+  ...F.passive,
 ];
 const n = (v: number) => ({ v }), raw: Record<string, [string, ...[string, Cell[]][]]> = {
   "0Q": ["十字鞭斬，引爆流血並回血，引爆後 E 重置", ["傷害", [n(84)]], ["每層流血傷害", ["+", n(28)]], ["每層回血", [M(12)]], ["範圍", ["6.4 公尺"]]],
@@ -62,6 +64,7 @@ const n = (v: number) => ({ v }), raw: Record<string, [string, ...[string, Cell[
   "12Q": ["藤網緩速並持續刺傷", ["每 0.5 秒", [n(9)]], ["緩速", ["48%"]], ["範圍", ["3.6 公尺"]], ["持續", ["10 秒"]], ["投擲", ["22 公尺"]]],
   "12E": ["隱身並加速，攻擊或受傷會現形", ["隱身", ["4 秒"]], ["移動", ["+15%"]]],
   "12R": ["樹根沿直線竄出，可穿牆。打中藤網裡的人更強並重置 E", ["傷害", [n(193)]], ["距離", ["33 公尺"]], ["擊飛", ["0.45 → 1 秒"]]],
+  ...F.raw,
 };
 const r1 = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1)), sec = (v: number) => String(+v.toFixed(2)) + " 秒";
 /** 技能基數 → 實際傷害 */

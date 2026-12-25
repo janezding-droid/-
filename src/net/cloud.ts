@@ -1,13 +1,14 @@
 import { initializeApp, getApps, FirebaseApp } from "firebase/app";
 import { getAuth, signInAnonymously } from "firebase/auth";
 import { Database, get, getDatabase, increment, limitToLast, orderByChild, query, ref, set, update } from "firebase/database";
+import { agents } from "../config/agents";
 import type { Profile, Sum } from "../career/profile";
 import { ability, blank, clean, heroRows, overall } from "../career/profile";
 import type { Game } from "../core/game";
 /** 本遊戲在資料庫的唯一根節點，避免與同專案的其他遊戲衝突 */
 export const ROOT = "yinghao";
 /** 平衡數值大改時遞增，勝率重新累計 */
-export const SEASON = "s2";
+export const SEASON = "s3";
 export type Link = { db: Database; uid: string };
 export type Row = { uid: string; name: string; rating: number; xp: number; ov: number; ab: number[]; all: Sum; fav: number; ts: number };
 export type HeroRow = { g: number; w: number; k: number; d: number; s: number; m: number };
@@ -30,7 +31,7 @@ export async function countHeroes(g: Game, l?: Link) {
 }
 export async function ranking(l?: Link): Promise<{ uid: string; rows: Row[] }> {
   const { db, uid } = l ?? (await limit(online())), s = await limit(get(query(ref(db, `${ROOT}/players`), orderByChild("rating"), limitToLast(100)))), rows: Row[] = [], n = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
-  s.forEach((c) => { const v = c.val(); rows.push({ uid: c.key!, name: clean(String(v?.name ?? "")), rating: n(v?.rating), xp: n(v?.xp), ov: n(v?.ov), ab: Array.isArray(v?.ab) ? v.ab.map((x: unknown) => n(x, 50)).slice(0, 6) : [], fav: Math.max(0, Math.min(12, n(v?.fav))), ts: n(v?.ts), all: Object.fromEntries(Object.entries(blank()).map(([k]) => [k, n(v?.all?.[k])])) as Sum }); });
+  s.forEach((c) => { const v = c.val(); rows.push({ uid: c.key!, name: clean(String(v?.name ?? "")), rating: n(v?.rating), xp: n(v?.xp), ov: n(v?.ov), ab: Array.isArray(v?.ab) ? v.ab.map((x: unknown) => n(x, 50)).slice(0, 6) : [], fav: Math.max(0, Math.min(agents.length - 1, n(v?.fav))), ts: n(v?.ts), all: Object.fromEntries(Object.entries(blank()).map(([k]) => [k, n(v?.all?.[k])])) as Sum }); });
   return { uid, rows: rows.sort((a, b) => b.rating - a.rating) };
 }
 export async function heroes(l?: Link): Promise<Record<string, Record<string, HeroRow>>> {

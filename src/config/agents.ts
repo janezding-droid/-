@@ -1,5 +1,5 @@
-export const names =
-  "右鋭 鑫鎧 衛亭 城礫 釋弘 雨槐 炳漢 雁序 彥帛 盟煦 官儀 勇智 凱輒".split(" ");
+import * as S from "./street";
+export const names = [..."右鋭 鑫鎧 衛亭 城礫 釋弘 雨槐 炳漢 雁序 彥帛 盟煦 官儀 勇智 凱輒".split(" "), ...S.names];
 const roster: [
   string,
   number,
@@ -147,6 +147,7 @@ const roster: [
   ["控場", 220, 6.6, "八卦護身", "鎮煞符籙", 38, 17, "縛靈符陣", "移形換影", "封天八卦陣", 11, 11, 50, 0.9, 40, 0, 110, "#ee62ff"],
   ["突擊", 245, 7.2, "孤狼", "破陣騎槍", 38, 5, "孤狼突襲", "狼嚎戰吼", "群狼狩獵", 9, 14, 46, 0.8, 70, 0, 75, "#c3d0e6"],
   ["哨衛", 225, 6.6, "古林之息", "穿林標槍", 40, 18, "荊棘藤網", "林影潛行", "萬木穿心", 11, 15, 48, 0.9, 55, 0, 120, "#37c46a"],
+  ...S.roster.map((r): (typeof roster)[number] => [r.role, r.hp, r.speed, r.passive, r.weapon, 0, 0, r.q, r.e, r.r, r.qcd, 0, r.rcd, r.cast, 0, 0, 0, r.color]),
 ];
 /** 普攻節奏：連段的每一擊各有間隔、前搖、傷害。遠程另有彈速、散布與後座。 */
 export type Beat = { gap: number; wind: number; damage: number; block: boolean };
@@ -165,6 +166,24 @@ export const gait = [
   { chain: [beat(0.42, 0.06, 23)], range: 34, speed: 42, r: 0.34, recoil: 0.3, sound: "paper" },
   { chain: [beat(0.4, 0.14, 26), beat(0.62, 0.2, 44)], range: 5, speed: 0, r: 0, recoil: 0.4, sound: "blade" },
   { chain: [beat(0.82, 0.12, 47)], range: 55, speed: 64, r: 0.18, recoil: 0.8, sound: "spear" },
+  // 13 貫成起；前搖與 tools/blender 的動作一致
+  { chain: [beat(0.46, 0.14, 25), beat(0.68, 0.2, 44)], range: 4.4, speed: 0, r: 0, recoil: 0.5, sound: "mace" },
+  { chain: [beat(0.74, 0.32, 46)], range: 3.7, speed: 0, r: 0, recoil: 0.6, sound: "mace" },
+  { chain: [beat(0.6, 0.2, 31), beat(0.6, 0.2, 31), beat(0.92, 0.32, 56, false)], range: 3.9, speed: 0, r: 0, recoil: 0.7, sound: "axe" },
+  { chain: [beat(0.5, 0.06, 27)], range: 38, speed: 52, r: 0.28, recoil: 0.35, sound: "vine" },
+  { chain: [beat(0.5, 0.2, 25), beat(0.5, 0.2, 25), beat(0.76, 0.32, 44)], range: 3.6, speed: 0, r: 0, recoil: 0.45, sound: "staff" },
+  { chain: [beat(0.56, 0.2, 27), beat(0.56, 0.2, 27), beat(0.86, 0.32, 47)], range: 3.8, speed: 0, r: 0, recoil: 0.6, sound: "jade" },
+  { chain: [beat(0.36, 0.13, 24), beat(0.36, 0.13, 24), beat(0.6, 0.22, 42)], range: 3.3, speed: 0, r: 0, recoil: 0.3, sound: "blade" },
+  { chain: [beat(0.95, 0.36, 50)], range: 62, speed: 80, r: 0.15, recoil: 0.7, sound: "bow" },
+  { chain: [beat(0.42, 0.06, 22)], range: 32, speed: 46, r: 0.34, recoil: 0.35, sound: "horn" },
+  { chain: [beat(0.42, 0.14, 26), beat(0.64, 0.2, 43)], range: 4.8, speed: 0, r: 0, recoil: 0.4, sound: "blade" },
+  { chain: [beat(0.42, 0.06, 22)], range: 34, speed: 44, r: 0.32, recoil: 0.3, sound: "ink" },
+  { chain: [beat(0.5, 0.06, 27)], range: 30, speed: 54, r: 0.28, recoil: 0.45, sound: "decree" },
+  { chain: [beat(0.36, 0.13, 25), beat(0.36, 0.13, 25), beat(0.6, 0.22, 43)], range: 3.4, speed: 0, r: 0, recoil: 0.35, sound: "blade" },
+  { chain: [beat(0.6, 0.22, 25), beat(0.6, 0.22, 25), beat(0.94, 0.36, 46)], range: 4.3, speed: 0, r: 0, recoil: 0.5, sound: "chain" },
+  { chain: [beat(0.56, 0.2, 29), beat(0.56, 0.2, 29), beat(0.86, 0.32, 50, false)], range: 4.3, speed: 0, r: 0, recoil: 0.5, sound: "spear" },
+  { chain: [beat(0.46, 0.05, 23), beat(0.46, 0.05, 23), beat(0.62, 0.12, 36)], range: 30, speed: 36, r: 0.45, recoil: 0.5, sound: "knell" },
+  { chain: [beat(0.92, 0.36, 48)], range: 58, speed: 76, r: 0.16, recoil: 0.7, sound: "bow" },
 ];
 /** 指定落點技能的最大投擲距離（公尺）。 */
 /** 遠程普攻的移動散射（弧度，最大偏角）：站定或慢走時完全準確，跑動時全速約 1.9 度，離地再加 1.2 度。準星大小與此一致。 */
@@ -172,20 +191,20 @@ export const SPREAD = { from: 1.2, full: 6, move: 0.0332, air: 0.021 };
 export const spread = (a: number, vx: number, vz: number, ground: boolean) => (gait[a].speed ? Math.max(0, Math.min(1, (Math.hypot(vx, vz) - SPREAD.from) / (SPREAD.full - SPREAD.from))) * SPREAD.move + (ground ? 0 : SPREAD.air) : 0);
 /** 近戰特務 */
 export const melee = (a: number) => !gait[a].speed;
-export const throwRange: Record<string, number> = { "7E": 30, "7R": 30, "9R": 34, "10Q": 14, "10E": 15, "10R": 24, "12Q": 22, "2E": 24, "3R": 24, "4Q": 26, "4R": 28, "5E": 22, "5R": 20 };
+export const throwRange: Record<string, number> = { "7E": 30, "7R": 30, "9R": 34, "10Q": 14, "10E": 15, "10R": 24, "12Q": 22, "2E": 24, "3R": 24, "4Q": 26, "4R": 28, "5E": 22, "5R": 20, ...S.throwRange };
 /** 落點半徑，供預覽與預警使用。 */
-export const areaOf: Record<string, number> = { "6Q": 6.5, "6R": 4.5, "6E": 4.4, "7E": 4.2, "7R": 5.5, "9E": 8, "9R": 4.6, "10Q": 2.2, "10E": 0.9, "10R": 6.5, "11E": 9, "12Q": 3.6, "1Q": 3.4, "2Q": 0.8, "2E": 4, "3R": 6, "4Q": 4.2, "4R": 6.2, "5Q": 6, "5E": 5.4, "5R": 5.4 };
-const parry = { Q: [0, 2, 3, 4, 6, 8, 11], E: [0, 1, 3, 4, 8], R: [11] };
+export const areaOf: Record<string, number> = { "6Q": 6.5, "6R": 4.5, "6E": 4.4, "7E": 4.2, "7R": 5.5, "9E": 8, "9R": 4.6, "10Q": 2.2, "10E": 0.9, "10R": 6.5, "11E": 9, "12Q": 3.6, "1Q": 3.4, "2Q": 0.8, "2E": 4, "3R": 6, "4Q": 4.2, "4R": 6.2, "5Q": 6, "5E": 5.4, "5R": 5.4, ...S.areaOf };
+const parry = { Q: [0, 2, 3, 4, 6, 8, 11, ...S.parry.Q], E: [0, 1, 3, 4, 8, ...S.parry.E], R: [11, ...S.parry.R] };
 /** 技能傷害基準（核心死鬥的實際數值；奪寶模式另乘 rules.power）與 E 冷卻、Q 連續施放間隔 */
-const Qd = [84, 0, 0, 64, 70, 0, 94, 40, 102, 0, 76, 88, 90], Ed = [61, 75, 75, 70, 31, 45, 105, 0, 95, 0, 0, 0, 0], Rd = [300, 193, 60, 175, 216, 0, 32, 336, 220, 248, 210, 95, 193];
-export const Ecd = [15, 14, 13, 12, 13, 13, 12, 14, 11, 18, 14, 14, 20], Qcd = [3, 4, 5, 4, 4, 6, 4, 4, 3.5, 4, 4, 3.5, 4];
+const Qd = [84, 0, 0, 64, 70, 0, 94, 40, 102, 0, 76, 88, 90, ...S.Qd], Ed = [61, 75, 75, 70, 31, 45, 105, 0, 95, 0, 0, 0, 0, ...S.Ed], Rd = [300, 193, 60, 175, 216, 0, 32, 336, 220, 248, 210, 95, 193, ...S.Rd];
+export const Ecd = [15, 14, 13, 12, 13, 13, 12, 14, 11, 18, 14, 14, 20, ...S.Ecd], Qcd = [3, 4, 5, 4, 4, 6, 4, 4, 3.5, 4, 4, 3.5, 4, ...S.Qcd];
 /** 屠龍攻城巨弩：射擊間隔、可失手次數、軀幹與爆頭傷害 */
 export const SIEGE = { gap: 0.22, miss: 5, hit: 46, head: 107 };
 /** 每回合最多攜帶的 Q */
 export const LOAD = 3;
 export const agents = names.map((name, id) => {
   const [role, hp, speed, passive, basic, , , q, e, r, qc, , rc, cast, , , , color] = roster[id], qd = Qd[id], ed = Ed[id], rd = Rd[id], ec = Ecd[id];
-  const skill = (k: "Q" | "E" | "R", name: string, cd: number, damage: number, wind = 0.4) => ({ name, cd, damage, blockable: parry[k].includes(id), wind });
+  const skill = (k: "Q" | "E" | "R", name: string, cd: number, damage: number, wind = 0.4) => ({ name, cd, damage, blockable: parry[k].includes(id), wind: S.winds[id + k] ?? wind });
   const w = gait[id], span = w.chain.reduce((s, b) => s + b.gap, 0);
   return { name, id, role, hp, speed, passive, color, range: w.range, weapon: basic, dps: Math.round(w.chain.reduce((s, b) => s + b.damage, 0) / span), skills: { Q: skill("Q", q, qc, qd), E: skill("E", e, ec, ed), R: skill("R", r, rc, rd, id === 0 ? 0.3 : id === 2 ? 0.5 : cast) } };
 });

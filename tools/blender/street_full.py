@@ -2,6 +2,7 @@
 執行：MPFB_DATA=<mpfb2>/src/mpfb/data YH_RAW=<輸出目錄> python3 street_full.py [編號…]"""
 from street_roster import *
 from make_agents import fp_pose, ORDER
+import street_moves
 def make_full(n, s, fp):
     MA.reset(); MA.bpy.context.scene.render.fps = FPS; L, mo, extra = s["look"], s["mo"], []
     A.SPEC[L] = s; A.HEAD[L] = s["head"]; R.dress = dress; A.PAD[0] = .075 if L in A.BIG else .06; h = A.human(L); wsk, inf = s["weapon"](s); k = Skin(not fp)
@@ -23,10 +24,10 @@ def make_full(n, s, fp):
     socket(arm, pre + "Weapon_Base", "weapon", at(inf["base"])); socket(arm, pre + "Weapon_Tip", tb, at(inf["tip"])); socket(arm, "FP_Muzzle" if fp else "Muzzle_Socket", tb, at(inf["muzzle"]))
     if fp: [socket(arm, name, "hand_" + q, getattr(rig, "g" + q)[1] + getattr(rig, "g" + q)[2] * .03) for q, name in (("l", "FP_LeftHand_VFX"), ("r", "FP_RightHand_VFX"))]
     else: socket(arm, "VFX_Chest", "spine_03", (0, h.head["spine_03"][1] + .17, .2)); socket(arm, "VFX_Root", "Root", (0, .02, 0))
-    own = MOVES[s["id"]]() if s["id"] in MOVES else {}; keep = MO.IDLE[mo]
+    own = MOVES[s["id"]](fp) if s["id"] in MOVES else {}; keep = MO.IDLE[mo]
     if own: MO.IDLE[mo] = (own["Idle"][0]["R"], own["Idle"][0]["L"])
     elif s["id"] in REST: MO.IDLE[mo] = (REST[s["id"]], keep[1])
-    cl = {c: Clip(rig, q) for c, q in {**MO.clips(mo), **own}.items()}; MO.IDLE[mo] = keep
+    base = MO.clips(mo); base.update(own or street_moves.own(s["id"], base, *MO.IDLE[mo], fp)); cl = {c: Clip(rig, q) for c, q in base.items()}; MO.IDLE[mo] = keep
     names = list(cl) if fp else [c for c in cl if c != "Sprint"] + list(DUR) + ["Jump_Start", "Jump_Air", "Land", "Death"]
     for c in names:
         ln = DUR.get(c) or {"Jump_Start": .17, "Jump_Air": .8, "Land": .36, "Death": 1.2}.get(c) or cl[c].len; nf = max(2, round(ln * FPS))

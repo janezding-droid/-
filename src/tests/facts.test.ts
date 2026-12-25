@@ -21,7 +21,7 @@ test("資料卡的技能傷害等於實際施放結果", () => {
   }
 });
 test("每名特務都有完整資料，大招點數依賽制", () => {
-  for (const a of agents) { for (const w of [4, 6]) { const d = dossier(a.id, true, w); for (const f of [d.passive, d.basic, d.Q, d.E, d.R]) { expect(f.text.length).toBeGreaterThan(1); expect(f.stats.length).toBeGreaterThan(0); expect(JSON.stringify(f)).not.toMatch(/NaN|undefined/); } } expect([2, 3]).toContain(orbs(a.id, 4)); expect([3, 4]).toContain(orbs(a.id, 6)); }
+  for (const a of agents) { for (const w of [4, 6]) { const d = dossier(a.id, true, w); for (const f of [d.passive, d.basic, d.Q, d.E, d.R]) { expect(f.text.length).toBeGreaterThan(1); expect(f.stats.length).toBeGreaterThan(0); expect(JSON.stringify(f)).not.toMatch(/NaN|undefined/); } } expect(a.id === 26 ? [4] : [2, 3]).toContain(orbs(a.id, 4)); expect(a.id === 26 ? [5] : [3, 4]).toContain(orbs(a.id, 6)); }
 });
 test("釋弘技能命中緩速，彥帛普攻累積護盾且有上限", () => {
   const x = arena(4); hit(x.g, x.p, x.q, 20, false, "sound"); expect(x.q.t.slow).toBeGreaterThan(0.8);

@@ -1,3 +1,4 @@
+import { street } from "./streetsfx";
 /** 多層合成音效：濾波白噪音衝擊層＋低頻重擊層＋非諧和金屬共鳴層，經距離低通、方位與殘響。
  *  若 public/assets/audio/<名稱>.ogg 存在並列於 samples，會優先播放採樣。 */
 let ctx: BaseAudioContext | undefined, out: AudioNode, tape: MediaStreamAudioDestinationNode | undefined, master: GainNode, wet: GainNode, music: GainNode, white: AudioBuffer, shaper: WaveShaperNode, off = false;
@@ -83,6 +84,7 @@ const S: Record<string, (o: O) => void> = {
   step_stone: (o) => { N(o, "bandpass", 850 + Math.random() * 260, 420, 1.1, 0.075, 0.42); B(o, 95, 55, 0.07, 0.3); N(o, "highpass", 3600, 2600, 0.8, 0.03, 0.09, 0.012); }, step_metal: (o) => { M(o, 260 + Math.random() * 50, steel, 0.13, 0.055); N(o, "bandpass", 1300, 600, 1.3, 0.06, 0.38); B(o, 110, 62, 0.07, 0.28); }, step_wet: (o) => { N(o, "bandpass", 620, 1700, 1.6, 0.11, 0.36); B(o, 90, 55, 0.07, 0.3); }, step_soft: (o) => N(o, "lowpass", 700, 240, 0.8, 0.1, 0.42), land: (o) => { B(o, 100, 36, 0.2, 0.85); N(o, "lowpass", 1100, 170, 0.8, 0.17, 0.75); }, jump: (o) => N(o, "bandpass", 340, 760, 1, 0.13, 0.3, 0, 0.04),
 };
 for (let i = 0; i < 13; i++) S["ult_" + i] = (o) => { const f = [110, 82, 98, 73, 65, 131, 78, 147, 87, 123, 69, 104, 92][i]; B(o, f * 0.5, f * 0.75, 0.75, 0.9, 0, "sawtooth"); N(o, "bandpass", 220, 4200, 1.2, 0.72, 0.7, 0, 0.62); M(o, f * 2, i === 4 || i === 10 ? bronze : [1, 1.5, 2.01, 3], 1, 0.1, 0, 1.5); N(o, "highpass", 2800, 5500, 0.8, 0.1, 0.5); };
+Object.assign(S, street(N, B, M, { steel, bronze, glass, rock }));
 /** 連殺音：每多一殺，音階、層次與低頻都再往上一級；第五殺為完整和弦與鐘鳴 */
 for (let n = 1; n <= 5; n++) S["kill_" + n] = (o) => {
   const f = 392 * [1, 1.189, 1.335, 1.498, 2][n - 1]; B(o, 150 + n * 14, 40, 0.3 + n * 0.06, 0.7 + n * 0.12); N(o, "highpass", 4800, 2000, 0.7, 0.1, 0.35 + n * 0.06);

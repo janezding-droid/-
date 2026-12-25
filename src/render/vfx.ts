@@ -7,7 +7,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
 float line(float d,float w){return smoothstep(w,0.,abs(d));}
 vec2 rot(vec2 p,float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c)*p;}`;
-export const MODE = { parry: 0, danger: 1, net: 2, fire: 3, spikes: 4, sanctum: 5, stasis: 6, flag: 7, void: 8, quake: 9, exit: 10, aim: 11, swords: 12, lane: 13, bell: 14, sun: 15, bagua: 16, water: 17, thorn: 18, howl: 19 } as const;
+export const MODE = { parry: 0, danger: 1, net: 2, fire: 3, spikes: 4, sanctum: 5, stasis: 6, flag: 7, void: 8, quake: 9, exit: 10, aim: 11, swords: 12, lane: 13, bell: 14, sun: 15, bagua: 16, water: 17, thorn: 18, howl: 19, fan: 20, star: 21, ink: 22, petal: 23, jade: 24, web: 25, knell: 26, crown: 27, spear: 28 } as const;
 const fieldShader = {
   vertexShader: "varying vec2 p;void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
   fragmentShader: /* glsl */ `precision highp float;varying vec2 p;uniform vec3 color;uniform float t,k,a,size;uniform int mode;${noise}
@@ -31,6 +31,15 @@ else if(mode==16){vec2 q=rot(p,t*.18);float qa=atan(q.y,q.x),s=floor(qa*1.27324+
 else if(mode==17){float n=fbm(p*4.+vec2(0.,t*1.4));float g=line(fract(r*3.-t*1.1+n*.7)-.5,.09);d=g*1.1*smoothstep(1.,.5,r)+smoothstep(.6,.8,n)*.7*smoothstep(1.,.6,r)+line(r-.96,px*1.6)*1.4+.08;c=mix(c,vec3(.85,.95,1.),smoothstep(.62,.85,n)*.6);}
 else if(mode==18){float n=fbm(p*3.2);float v=abs(sin((p.x*5.+n*5.)*1.6))*abs(sin((p.y*5.-n*5.)*1.6));float th=step(.93,h21(floor(p*17.)))*smoothstep(1.,.8,r);d=smoothstep(.14,.0,v)*1.2*smoothstep(1.,.8,r)+th*1.1+line(r-.96+.03*sin(an*18.),px*1.6)*1.5+.07;}
 else if(mode==19){float s=fract(an*2.2282+.5);float cl=line(abs(s-.5)-.12*(1.-r),.03)+line(s-.5,.03);d=line(r-k,.05)*2.2+line(r-k*.82,.035)*1.3+line(r-k*.66,.03)*.8+cl*smoothstep(k,k-.4,r)*step(.3,r)*.8;}
+else if(mode==20){float q=acos(clamp(-p.y/max(r,.001),-1.,1.));if(q>k)discard;float w=fract(r*4.-t*2.6);d=smoothstep(.55,.95,w)*smoothstep(1.,.97,w)*1.1*(.35+r)+line(r-.965,px*1.5)*1.7+line((q-k)*r,px*1.6)*1.7+.1*vn(p*24.)+.06;}
+else if(mode==21){float b=0.;for(int j=0;j<2;j++){vec2 u=abs(rot(p,float(j)*.7854));float w=j==0?1.:.62;b+=smoothstep(.05,.0,pow(u.x/w,.55)*pow(u.y/w,.55)-.012)*step(max(u.x,u.y),.8*w)*(j==0?1.:.7);}d=b*(.6+.6*k)+line(r-.96,px*1.5)*1.6+line(r-1.+k*.98,px*2.2)*1.6+.05;}
+else if(mode==22){float n=fbm(p*2.6+vec2(sin(t*.3),t*.16)),e=r+n*.42-.12;float m=smoothstep(1.,.86,e);float v=line(fbm(p*5.-t*.25)-.5,.05);d=v*1.1*m+line(e-.93,.03)*1.8+line(r-.97,px)*.5;gl_FragColor=vec4(c*d*a,(m*.86)*min(1.,a));return;}
+else if(mode==23){float q=an+t*.16;float f=abs(cos(q*4.));float pe=line(r-.55-.36*f,px*2.6);float f2=abs(cos(q*4.+.785));float p2=line(r-.36-.22*f2,px*2.2);d=pe*1.5+p2*1.1+line(r-.965,px*1.5)*1.5+smoothstep(.1,.0,r)*.8+.35*smoothstep(.62,.8,fbm(p*4.+t*.3))+.06;}
+else if(mode==24){vec2 h=p*max(2.,size*1.1);vec2 g=vec2(1.,1.732);vec2 A=mod(h,g)-g*.5,B=mod(h-g*.5,g)-g*.5;vec2 e=dot(A,A)<dot(B,B)?A:B;e=abs(e);float x=max(dot(e,normalize(g)),e.x);d=smoothstep(.43,.5,x)*.8+step(.8,h21(floor((h-e)*3.)))*.0+line(r-.96,px*1.6)*1.7+line(r-fract(t*.45),px*2.)*.6+.08;}
+else if(mode==25){float s=abs(fract(an*1.9099)-.5);float sc=r+.05*abs(cos(an*6.));float cc=abs(fract(sc*4.-t*.25)-.5);d=smoothstep(.035/max(r,.2),.0,s)*1.2+smoothstep(.06,.0,cc)*1.*step(.12,r)+line(r-.965,px*1.6)*1.7+.05;if(k>-2.&&abs(mod(an-k+3.1416,6.2832)-3.1416)<.52)d=line(r-.965,px)*.0+.12*(1.-r);}
+else if(mode==26){float tk=step(.9,fract(an*9.549))*smoothstep(1.-.09,1.-.08,r);float w=fract(r*2.-t*.5);float on=step(mod(an+1.5708+6.2832,6.2832)/6.2832,1.-k);d=(line(r-.985,px*2.)*2.2+tk*1.4)*(.35+on)+line(w-.5,.02)*.5*r+line(r-1.+k,px*3.)*1.4;}
+else if(mode==27){float s=abs(fract(an*3.8197)-.5);float rim=.9+.08*step(.25,s);d=line(r-rim,px*1.8)*1.9+step(rim,r)*step(r,.985)*.35+line(r-.62,px*1.4)*.9+smoothstep(.1,.0,abs(cos(an*4.))*r)*step(.62,r)*step(r,.9)*.9+.07;}
+else if(mode==28){float s=abs(fract(an*1.2732)-.5);d=line(r-.95,px*1.6)*1.5+step(s,.09*(1.-r)+.012)*step(.3,r)*1.2+line(r-fract(t*.9),px*2.)*.5+.05;}
 else {d=line(fract(r*4.-t*3.)-.5,.07)*(1.-r)*1.8+line(r-.97,px*1.5)*1.5;}
 gl_FragColor=vec4(c*d*a,.0+min(.32,d*.2)*min(a,1.)*.6);}`,
 };

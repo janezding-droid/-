@@ -1,3 +1,4 @@
+import { street } from "./streeticons";
 /** 專屬向量圖示：32×32，線條用 currentColor，f＝實心面 */
 const p = (d: string, f = "") => `<path d="${d}"/>${f ? `<path class="f" d="${f}"/>` : ""}`;
 const art: Record<string, string> = {
@@ -35,4 +36,7 @@ const art: Record<string, string> = {
   back: p("M19 5L8 16l11 11"), career: p("M9 28h14M16 22v6M7 6H3q0 8 6 9M25 6h4q0 8-6 9", "M8 3h16v9q0 9-8 10-8-1-8-10z"), star: p("", "M16 2l4.300 9 9.700 1.200-7.200 6.700 1.900 9.700L16 23.800 7.300 28.600l1.900-9.700L2 12.200 11.700 11z"),
   riposte: p("M16 5a11 11 0 1 0 .01 0M16 1v4M16 27v4M1 16h4M27 16h4", "M16 10l5 2v4q0 4-5 6-5-2-5-6v-4z"), decoy: p("M20 6a3 3 0 1 0 .01 0M15 28l3-9-3-6 6-1 4 5", "M10 8a2.500 2.500 0 1 0 .01 0zM5 28l3-9-2-6h5l1 8-3 7z"), extract: p("M16 4a12 12 0 1 0 .01 0", "M17 8v7h5l-7 9v-7h-5z"), double: p("M8 27h16", "M16 2l7 8h-14zM16 12l7 8h-14z"), echo: p("M5 16a11 11 0 1 1 4 8M5 28v-6h6", "M16 10l5 6-5 6-5-6z"), leech: p("M8 29L27 4", "M12 5q7 8 7 12a7 7 0 0 1-14 0q0-4 7-12z"), overload: p("M4 16h5M23 16h5M16 4v3M16 25v3", "M18 5L9 18h6l-2 9 10-14h-6z"), aegis: p("M16 3l11 4v8q0 9-11 14Q5 24 5 15V7z", "M14 10h4v4h4v4h-4v4h-4v-4h-4v-4h4z"), magnet: p("M7 6v10a9 9 0 0 0 18 0V6h-6v10a3 3 0 0 1-6 0V6zM7 11h6M19 11h6"),
 };
+for (const [k, [d, f]] of Object.entries(street)) art[k] = p(d, f);
+/** 供測試檢查是否每位特務都有圖示 */
+export const drawn = (k: string) => k in art;
 export const icon = (k: string) => `<svg viewBox="0 0 32 32" aria-hidden="true">${art[k] ?? ""}</svg>`;

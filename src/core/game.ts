@@ -9,6 +9,7 @@ import { clear } from "./world";
 import { decide } from "../ai/brain";
 import { add, cast, steer, update } from "./skills";
 import { heal } from "./hit";
+import { again, busy, tick } from "./street";
 export type Loot = V & { value: number; drop: boolean };
 export class Game {
   tick = 0; leg = 0; phase = "prep"; time: number; attack = 0; exit = 0; rotate = 0; spawn = 0; seed: number; seq = 0;
@@ -102,12 +103,16 @@ export class Game {
     const a = p.ttl > 0 ? p.buffer : "";
     p.ttl = Math.max(0, p.ttl - dt);
     if ((a === "D" || a === "B") && !p.cd[a] && t.lock <= 0.12 && !this.fx.some((f) => f.owner === p.id && f.kind.startsWith("cast"))) t.lock = 0;
+    if (p.a > 12 && a && again(this, p, a)) { p.ttl = 0; p.buffer = ""; return; }
+    if (busy(p)) return;
+    // 渦旋步可取消普攻前搖
+    if (p.a === 25 && a === "E" && !p.cd.E && t.lock) { const f = this.fx.find((f) => f.owner === p.id && f.kind === "castA"); if (f) { f.life = 0; t.lock = 0; } }
     // 操控靈鷹時，再按一次普攻或 Q 可提前引爆
     if (t.scout) { if (a === "A" || a === "Q") for (const f of this.fx) if (f.owner === p.id && f.kind === "hawk") f.stage = 9; p.ttl = 0; p.buffer = ""; return; }
     if (t.bind || t.spin || (t.rush && a !== "A")) return;
     if (!a || t.lock || t.mute || t.air || t.dodge || t.block) return;
     if (a === "F") this.collect(p, this.r.pickup);
-    else if (p.cd[a] > 0 || locked(this, p, a) || (t.seal && a !== "A" && a !== "B")) return;
+    else if (p.cd[a] > 0 || locked(this, p, a) || (t.seal && a !== "A" && a !== "B") || (t.gag && (a === "E" || a === "R")) || (t.nododge && a === "D")) return;
     else if (a === "D") {
       if (has(p, "decoy")) add(this, p, "decoy", p, 0.6, 0.8);
       this.emit("dash", p);
@@ -169,6 +174,7 @@ export class Game {
       p.st.lone = p.a === 11 && !this.ps.some((q) => q !== p && !q.dead && q.team === p.team && dist(p, q) < 10) ? 1 : 0;
       if (p.a === 12 && !t.combat && p.hp < p.max && Math.hypot(p.vx, p.vz) < 0.5) heal(this, p, 6 * dt);
       if (!t.halo) p.halo = -1;
+      tick(this, p, dt); if (p.dead) continue;
       let i = p.bot ? decide(this, p) : inputs[p.id] || empty(p.yaw);
       if (this.r.core && !p.bot && i.buy != null) buy(this, p, i.buy);
       if (this.r.core && interact(this, p, i, dt)) i = { ...i, x: 0, z: 0, act: undefined, jump: false };

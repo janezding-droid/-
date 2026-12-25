@@ -8,8 +8,9 @@ import { angle, chest, dir, dist, dist3, eye, Input, lift, near, P, wrap } from 
 import { clear, sight } from "../core/world";
 import { muster } from "./tactics";
 import { bearing, field, locate, nodes, travel } from "./path";
+import { chore, hazard, hush, reflex, wish } from "./street";
 /** 每名機器人的短期記憶：不隨快照同步，僅由房主端使用。 */
-type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number; order?: Order; toss: number; noise: number; bored: number; roam?: V; roamT: number; mark: V; markT: number; ear: number; hp: number; pain: number; shot: number };
+type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number; order?: Order; toss: number; noise: number; bored: number; roam?: V; roamT: number; mark: V; markT: number; ear: number; hp: number; pain: number; shot: number; job?: V };
 const minds = new WeakMap<P, Mind>();
 const at = new WeakMap<object, V>();
 /** 訓練與對照測試用：指定各隊的戰術參數，或改用另一套決策 */
@@ -116,6 +117,8 @@ export function decide(g: Game, p: P): Input {
     if (g.rand() < T.flip) m.side *= -1;
   }
   p.intent = m.hide ? "掩護" : m.plan;
+  // 看見敵方的街區招式：走出範圍，或躲到掩體後
+  const peril = g.phase === "play" ? hazard(g, p) : undefined; if (peril?.hide && !(m.hide && m.cover)) { m.cover = cover(p, peril.hide, g); if (m.cover) { m.hide = 1.2; } }
   const goal = m.goal ?? ex, out: Input = { x: 0, z: 0, yaw: p.yaw, pitch: 0 };
   const go = (v: V, stop = 0.6) => { if (dist(p, v) > stop || Math.abs(p.y - v.y) > 1.2) { const a = bearing(p, v); out.x = Math.sin(a); out.z = -Math.cos(a); return a; } return m!.yaw; };
   let look = m.yaw, tilt = 0;
@@ -164,6 +167,7 @@ export function decide(g: Game, p: P): Input {
     }
     if (post && m.roam && m.bored < 1) { if (dist(p, m.roam) < 0.5 || (m.roamT -= dt) <= 0) m.roam = undefined; else { const a = bearing(p, m.roam); out.x = Math.sin(a) * 0.55; out.z = -Math.cos(a) * 0.55; } }
   }
+  if (peril?.away !== undefined && !p.use) { out.x = Math.sin(peril.away); out.z = -Math.cos(peril.away); m.roam = undefined; }
   // 每 0.7 秒檢查實際位移：互相頂住或卡角時，兩人往不同側讓開
   if ((m.markT += dt) > 0.7) { if (g.phase === "play" && Math.hypot(out.x, out.z) > 0.4 && !p.t.mute && !p.t.air && !p.t.lock && !p.t.root && !foe && dist(p, m.mark) < 0.35) { m.side = p.id % 4 < 2 ? 1 : -1; m.stall = Math.max(m.stall, 0.9); m.roam = undefined; } m.markT = 0; m.mark = { x: p.x, y: p.y, z: p.z }; }
   // 想走卻沒有位移時脫困：先跳，再側移
@@ -177,6 +181,9 @@ export function decide(g: Game, p: P): Input {
     look = angle(p, at) + (Math.sin(g.tick * 0.051 + p.id * 9) * 0.6 + m.off) * sway;
     tilt = lift(eye(p), at) + Math.sin(g.tick * 0.067 + p.id * 5) * sway * 0.5 + (p.a === 3 ? d * 0.0017 : 0);
   }
+  // 沒有敵人時，順手拆掉擋路的構造物
+  const job = !foe && g.phase === "play" && !o?.use && !o?.toss && !p.bag && (g.tick + p.id) % 4 === 0 ? chore(g, p) : undefined; if (job || foe || g.phase !== "play") m.job = job; else if ((g.tick + p.id) % 4 === 0) m.job = undefined;
+  if (m.job) { look = angle(p, m.job); tilt = lift(eye(p), m.job) + (p.a === 3 ? dist3(p, m.job) * 0.0017 : 0); if (melee && dist(p, m.job) > w.range * 0.7) { out.x = Math.sin(look); out.z = -Math.cos(look); } }
   // 投擲戰術技能：先把準星移到落點再施放
   const toss = core && g.phase === "play" && !foe ? o?.toss : undefined;
   if (toss && clear(eye(p), { ...toss.v, y: toss.v.y + 0.3 }, g.fx) && dist(p, toss.v) < (throwRange[p.a + toss.k] ?? 20) && m.toss < 1.4) { look = angle(p, toss.v); tilt = lift(eye(p), toss.v); m.toss += dt; out.x = out.z = 0; } else if (!toss) m.toss = 0;
@@ -188,6 +195,8 @@ export function decide(g: Game, p: P): Input {
   if (p.bag && !p.cd.D && !p.t.lock && foe && d < 14) { out.act = "D"; return out; }
   const l = g.reach(p);
   if (!core && l && dist(l, p) < g.r.pickup * 0.9) { out.act = "F"; return out; }
+  const more = reflex(g, p, foe && m.seen >= L.react ? foe : undefined, hurt); if (more) { out.act = more; return out; }
+  if (m.job && !p.t.lock && !p.cd.A && Math.abs(wrap(look - m.yaw)) < 0.06 && Math.abs(tilt - m.pitch) < 0.08 && (!melee || dist(p, m.job) < w.range)) { out.act = "A"; return out; }
   // 開火節奏有停頓，不會無限連打
   m.cast = Math.max(0, m.cast - dt); m.rest -= dt;
   if (m.rest < -1.6 * L.duty) m.rest = 1.6 * (1 - L.duty) * (0.6 + g.rand() * 0.8);
@@ -201,6 +210,8 @@ export function decide(g: Game, p: P): Input {
   // 近戰以閃避突進縮短距離
   if (melee && d > w.range + 1.2 && d < 12 && !p.cd.D && !p.t.lock && g.rand() < 0.03 + L.dodge * 0.15) { out.act = "D"; return out; }
   if (Math.abs(a) > 0.2 || p.t.lock) return out;
+  // 對手擺出反擊架勢時收手
+  if (foe.t.stance && hush(g, foe)) return out;
   const skill = m.cast ? undefined : choose(g, p, foe, d, foes, hurt);
   if (skill) m.cast = L.skill * (0.7 + g.rand() * 0.6);
   if (!skill && m.rest > 0) return out;
@@ -216,7 +227,8 @@ function choose(g: Game, p: P, q: P, d: number, foes: P[], hurt: number) {
   const mates = g.ps.filter((a) => a.team === p.team && !a.dead && dist3(a, p) < 8), pack = foes.filter((a) => dist(a, q) < 6).length, key = q.bag > 0 || (g.r.core && (q.bar > 0 || foes.length >= 2) && pack >= policy(g, p).crowd) || pack > 1 || (q.hp < q.max * 0.55 && q.hp > 45) || (g.time < 25 && hurt < 0.7);
   if (p.t.spin || p.t.bind) return undefined;
   const e = exits[g.exit], hold = !g.r.core && dist(q, e) < 7, threw = (k: string) => d < throwRange[p.a + k] && Math.abs(q.y - p.y) < 7;
-  const can = (k: "Q" | "E" | "R") => !p.cd[k] && !locked(g, p, k) && !p.t.seal;
+  const can = (k: "Q" | "E" | "R") => !p.cd[k] && !locked(g, p, k) && !p.t.seal && !(p.t.gag && k !== "Q");
+  if (p.a > 12) return wish(g, p, q, { d, foes, hurt, key, gate: (g.tick + p.id * 11) % 40 === 0, can });
   if (can("R") && key) {
     if (p.a === 6 && d < 5.5) return "R"; if (p.a === 8 && d < 22) return "R"; if (p.a === 11 && d < 28) return "R"; if (p.a === 12 && d < 32) return "R"; if ((p.a === 7 || p.a === 9 || p.a === 10) && threw("R") && (hold || pack > 1 || g.r.core)) return "R";
     if (p.a === 0 && d < 20 && (d > 5 || hurt < 0.6)) return "R"; if (p.a === 1 && d < 7) return "R"; if (p.a === 2 && d < 45) return "R";

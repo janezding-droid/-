@@ -7,6 +7,8 @@ import { shift } from "./move";
 import { has } from "../config/shop";
 import { bearing } from "../ai/path";
 import { blocked, clear, floorAt, ray, sight } from "./world";
+import { can, ends, inked, release as unleash, span, steps } from "./street";
+import { dent, isBuild, raze, reached, swept } from "./streetkit";
 export function add(g: Game, p: P, kind: string, v: V, r: number, life: number, damage = 0, b = false, speed = 0, yaw = p.yaw, wait = 0, pitch = 0) {
   const e: Effect = { kind, x: v.x, y: v.y, z: v.z, yaw, pitch, r, life, damage, b, speed, owner: p.id, hp: 0, hits: [], stage: 0, time: 0, wait, period: 0, vy: 0 };
   g.fx.push(e);
@@ -44,13 +46,14 @@ export function steer(f: Effect, yaw: number, pitch: number, dt: number) { const
 export function cast(g: Game, p: P, k: "A" | "Q" | "E" | "R") {
   const t = p.t, aimed = p.a === 0 && k === "R" ? prey(g, p) : undefined;
   if (p.a === 0 && k === "R") { if (!aimed) return false; p.prey = aimed.id; }
+  if (p.a > 12 && k !== "A" && !can(g, p, k)) return false;
   t.safe = 0; t.cloak = 0; t.combat = g.r.combat;
   if (k === "A") {
-    const w = gait[p.a], n = t.chain ? p.combo % w.chain.length : 0, b = w.chain[n], q = (t.buff ? 0.8 : 1) * (t.haste ? 0.5 : t.frenzy ? 1 / 1.4 : 1);
+    const w = gait[p.a], n = t.chain ? p.combo % w.chain.length : 0, b = w.chain[n], q = (t.buff ? 0.8 : 1) * (t.flow ? 0.75 : 1) * (t.haste ? 0.5 : t.frenzy ? 1 / 1.4 : 1);
     p.cd.A = b.gap * q * (g.r.core ? (marks[p.a]?.gap ?? 1) : 1); t.lock = b.wind + 0.05; t.chain = b.gap + 0.45;
     p.stage = n; p.combo = n + 1; p.anim = "Attack_" + ((w.chain.length > 1 ? n : 0) + 1);
     g.emit("swing", p, p, n, k);
-    const f = add(g, p, "castA", p, 0.3, b.wind, b.damage, b.block);
+    const f = add(g, p, "castA", p, 0.3, b.wind, b.damage * (t.bare ? 0.55 : 1), b.block);
     f.stage = n;
     return true;
   }
@@ -58,12 +61,13 @@ export function cast(g: Game, p: P, k: "A" | "Q" | "E" | "R") {
   p.st.cast["QER".indexOf(k)]++;
   if (!g.r.core) p.cd[k] = s.cd;
   else if (k === "Q") { p.load--; p.cd.Q = Qcd[p.a]; } else if (k === "E") p.cd.E = s.cd; else p.orb = 0;
-  t.lock = s.wind + 0.12;
+  const wind = s.wind + inked(g, p, k); // 站在墨漬裡施法會變慢
+  t.lock = wind + 0.12;
   p.anim = { Q: "Skill_Q", E: "Skill_E", R: "Ult_Cast" }[k];
   if (has(p, "overload")) { t.charge = 4; p.cd.A = 0; }
   g.emit(k === "R" ? "ult" : "warn", p, p, 0, k);
   const key = p.a + k, target = key in throwRange;
-  add(g, p, "cast" + k, target ? aimPoint(p, key, g.fx) : p, areaOf[key] ?? 1, s.wind, s.damage, s.blockable).stage = p.a;
+  add(g, p, "cast" + k, target ? aimPoint(p, key, g.fx) : p, areaOf[key] ?? 1, wind, s.damage, s.blockable).stage = p.a;
   return true;
 }
 function release(g: Game, p: P, f: Effect) {
@@ -75,7 +79,7 @@ function release(g: Game, p: P, f: Effect) {
   if (k === "A") {
     p.st.shot++;
     const w = gait[p.a], kind = "basic";
-    if (!w.speed) field(kind, p, w.range, 0.12).stage = f.stage;
+    if (!w.speed) field(kind, p, span(g, p, w.range), 0.12).stage = f.stage;
     else {
       // 移動中開火會散射：在圓錐內均勻分布
       const m = spread(p.a, p.vx, p.vz, p.ground), q = m ? Math.sqrt(g.rand()) * m : 0, c = m ? g.rand() * 6.2832 : 0;
@@ -83,6 +87,7 @@ function release(g: Game, p: P, f: Effect) {
     return;
   }
   const line = (kind: string, yaw: number, n0: number, count: number, gap: number, wait: number, r: number, t: number, pass: boolean) => { for (let j = 0; j < count; j++) { const v = ground(offset(p, yaw, n0 + j * gap)); if (!pass && !clear({ ...o, y: p.y + 0.9 }, { ...v, y: v.y + 0.9 }, g.fx)) break; const e = field(kind, v, r, t); e.wait = 0.001 + j * wait; e.yaw = yaw; e.stage = j; } };
+  if (p.a > 12) return unleash({ g, p, f, n, b, y, u, o, bolt, field, ground }, k as "Q");
   switch (p.a + k) {
     case "6Q": field("ember", p, 1, 0.55); break;
     case "6E": p.vy = 8.2; p.ground = false; p.t.rush = 0.7; { const d = dir(y); p.vx = d.x * 10.5; p.vz = d.z * 10.5; } field("leap", p, 0.8, 1.6); break;
@@ -141,13 +146,16 @@ function release(g: Game, p: P, f: Effect) {
     case "5R": field("stasis", f, 5.4, 3.5);
   }
 }
+/** 一次結算的範圍技能 */
+const blasts = ["slam", "blast", "lava", "quake", "roots", "hawkblast", "dragonblast"];
 const piercing = ["wave", "tide", "dragon", "sound", "chime"];
 function destroy(g: Game, f: Effect, p: P, q: P, n: number, melee: boolean) {
-  f.hp -= n;
-  if (f.hp <= 0) { f.life = 0; if (f.kind === "hawk") land(g, q, f); }
+  void melee; void isBuild;
+  if (f.kind !== "hawk") return dent(g, f, p, n);
+  f.hp -= n; if (f.hp <= 0) { f.life = 0; land(g, q, f); }
 }
 /** 貼地招式：沿地形起伏推進，遇牆停下 */
-function roll(g: Game, p: P, f: Effect, dt: number) {
+export function roll(g: Game, p: P, f: Effect, dt: number) {
   const v = offset(f, f.yaw, f.speed * dt);
   if (blocked(v.x, f.y, v.z, g.fx, 0.35, 0.9, 0.65)) return false;
   const y = floorAt(v.x, v.z, f.y, g.fx, 0.65);
@@ -189,6 +197,7 @@ function projectile(g: Game, p: P, f: Effect, dt: number) {
   if (f.kind === "tide" && f.period <= 0 && f.life > 0) { add(g, p, "stream", { x: f.x, y: f.y, z: f.z }, 3.4, 3); f.period = 0.22; }
   if (f.kind === "meteor" && f.period <= 0 && f.life > 0) { add(g, p, "fire", f, 1, 3, 10); f.period = 0.13; }
   if (f.life <= 0) {
+    ends[f.kind]?.(g, p, f);
     if (f.kind === "hawk") land(g, p, f);
     if (f.kind === "dragon") spent(g, p, f);
     if (f.kind === "flare") {
@@ -230,7 +239,7 @@ function strike(g: Game, p: P, f: Effect) {
       f.life = 0;
       return;
     }
-    if (e.hp > 0 && dist3(c, { ...e, y: e.y + 0.7 }) < e.r + f.r + 0.2) { destroy(g, e, p, q, f.damage, false); f.life = 0; g.emit("impact", p, p, 0, f.kind, c); return; }
+    if (e.hp > 0 && reached(e, c, f.r)) { destroy(g, e, p, q, f.damage, false); f.life = 0; g.emit("impact", p, p, 0, f.kind, c); return; }
   }
   for (const q of g.ps) {
     if (q.dead || q.team === p.team || f.hits.includes(q.id) || body(q, c) > f.r + 0.4) continue;
@@ -284,17 +293,18 @@ export function update(g: Game, dt: number) {
     if (f.wait > 0) {
       f.wait -= dt;
       // 連發彈體在離膛瞬間才鎖定當下視線
-      if (f.wait <= 0 && f.speed) { const p = g.ps[f.owner]; if (p.dead) f.life = 0; else { Object.assign(f, eye(p)); f.y -= 0.08; f.yaw = p.yaw; f.pitch = p.pitch; g.emit("shot", p, p, f.stage, f.kind); } }
+      if (f.wait <= 0 && f.speed && !steps[f.kind]) { const p = g.ps[f.owner]; if (p.dead) f.life = 0; else { Object.assign(f, eye(p)); f.y -= 0.08; f.yaw = p.yaw; f.pitch = p.pitch; g.emit("shot", p, p, f.stage, f.kind); } }
       continue;
     }
     const p = g.ps[f.owner], k = f.kind;
     f.life -= dt; f.time += dt; f.period -= dt;
     if (k.startsWith("cast")) {
-      if (p.dead || p.t.mute || p.t.air) { f.life = 0; continue; }
+      if (p.dead || (p.t.mute && !p.t.rally) || p.t.air) { f.life = 0; continue; }
       if (!(p.a + k.slice(-1) in throwRange)) { f.x = p.x; f.y = p.y; f.z = p.z; f.yaw = p.yaw; }
       if (f.life <= 0) { release(g, p, f); g.emit("release", p, p, f.stage, k.slice(-1)); }
       continue;
     }
+    if (steps[k]) { steps[k](g, p, f, dt); continue; }
     if (f.speed) { projectile(g, p, f, dt); continue; }
     if (k === "smoke") {
       for (const q of g.ps) if (!q.dead && f.time > 0.3 && within(f, q, 3.4)) { if (q === p) q.t.speed = Math.max(q.t.speed, 1.6); else if (q.team !== p.team) { if (!q.t.mark) g.emit("mark", p, q); q.t.mark = Math.max(q.t.mark, 5); } }
@@ -353,7 +363,9 @@ export function update(g: Game, dt: number) {
     if (k === "net") for (const id of f.hits.filter((h) => h >= 0 && h < 1000)) { const q = g.ps[id]; if (q.dead || q.t.safe || dist(f, q) <= f.r || dist(f, q) > f.r + 6 || f.hits.includes(1000 + id) || f.life <= 0) continue; f.hits.push(1000 + id); const y = floorAt(f.x, f.z, f.y + 0.3, g.fx); if (!blocked(f.x, y, f.z, g.fx)) { Object.assign(q, { x: f.x, y, z: f.z, vx: 0, vz: 0 }); q.t.rush = q.t.dodge = 0; } hit(g, p, q, 25, false, "yank"); g.emit("snare", p, q); }
     if (k === "quake" && f.life <= 0) { if (!blocked(f.x, f.y, f.z, g.fx, 0.5, 1.6, 0.5)) add(g, p, "pillar", f, 0.5, 3.5); }
     const swing = k === "basic" || k === "whip" || k === "spike";
-    if (swing) { f.x = p.x; f.y = p.y; f.z = p.z; if (pulse) for (const w of g.fx) if (w.hp > 0 && g.ps[w.owner].team !== p.team && dist3(w, f) < f.r) destroy(g, w, p, g.ps[w.owner], f.damage, true); }
+    if (swing) { f.x = p.x; f.y = p.y; f.z = p.z; if (pulse) for (const w of g.fx) if (w.hp > 0 && g.ps[w.owner].team !== p.team && (w.r > 1 || w.kind === "echo" ? swept(w, f, f.r - 0.4) : dist3(w, f) < f.r)) destroy(g, w, p, g.ps[w.owner], f.damage, true); }
+    // 範圍技能也會波及構造物，每個效果結算一次
+    if (blasts.includes(k) && !f.hits.includes(-999)) { f.hits.push(-999); raze(g, p, f, f.damage, (e) => swept(e, f, f.r)); }
     for (const q of g.ps) {
       if (q.dead || !within(f, q, k === "void" ? 5 : k === "basic" ? 3 : 2.6)) continue;
       const ally = q.team === p.team;

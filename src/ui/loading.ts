@@ -4,7 +4,7 @@ import { el } from "./hud";
 /** 載入畫面：逐項顯示下載、解碼與編譯進度；停頓時說明原因並自動重試，失敗時讓玩家選擇。 */
 export type Item = { path: string; label: string; must: boolean };
 const mb = (n: number) => (n / 1048576).toFixed(1), kb = (n: number) => (n > 943718 ? mb(n) + " MB" : Math.round(n / 1024) + " KB");
-export const label = (path: string) => { const m = path.match(/^agents\/(\d+)(_fp)?$/); return m ? `${agents[+m[1]].name}${m[2] ? "的雙手與武器" : ""}` : path === "props/props" ? "技能道具" : path; };
+export const label = (path: string) => { const m = path.match(/^agents\/(\d+)(_fp)?$/); return m ? `${agents[+m[1]].name}${m[2] ? "的雙手與武器" : ""}` : path === "props/props" ? "技能道具" : path === "props/props_street" ? "街區道具" : path; };
 let stamp = 0;
 /** 顯示並等待清單全部就緒。回傳 false 表示玩家選擇略過缺少的特務先進場。 */
 export async function loading(depot: Depot, title: string, items: Item[], prepare: (tell: (s: string, u: number) => void) => Promise<void>) {

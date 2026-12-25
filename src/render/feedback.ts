@@ -33,7 +33,7 @@ export class Feedback {
   handle(g: Game, id: number, e: Event) {
     const view = this.view, me = g.ps[id], a = g.ps[e.id], q = g.ps[e.target], k = e.kind, mine = e.id === id, onMe = e.target === id, at = new T.Vector3(e.x, e.y, e.z), kin = view.kin, fx = view.skills;
     const near = Math.max(0, 1 - dist3(me, e) / 46), pan = mine || dist(me, e) < 0.5 ? 0 : Math.sin(wrap(angle(me, e) - view.yaw)), far = dist3(me, e), snd = (n: string, gain = 1) => voice(n, (mine || onMe ? 1 : near * near * 0.9) * gain, pan, far);
-    const actor = view.actors.get(a.id * 20 + a.a), other = view.actors.get(q.id * 20 + q.a);
+    const actor = view.actors.get(a.id * 100 + a.a), other = view.actors.get(q.id * 100 + q.a);
     const act = (n: string) => { if (mine) view.hands?.play(n); actor?.play(n); };
     if (k === "swing") {
       const chain = gait[a.a].chain.length > 1; act("Attack_" + ((chain ? e.n : 0) + 1)); snd("swing_" + gait[a.a].sound, e.n === 2 ? 1.25 : 1);
@@ -74,6 +74,12 @@ export class Feedback {
     else if (k === "slam") { snd("cast_6E", 1.3); this.shock(at.clone().setY(at.y + 0.2), "#ff8a4a", 5.5, 0.45, false); view.light(at.clone().setY(at.y + 1), "#ff7a3a", 40, 0.35); if (mine) { kin.dip.v -= 2.4; kin.shake = 0.13; } else kin.shake = Math.max(kin.shake, 0.08 * near * near); }
     else if (k === "flash") { snd("flash", 1.3); view.light(at, "#fff2b0", 90, 0.3); }
     else if (k === "blinded") { if (onMe) { this.blind = me.t.blind; this.blindMax = Math.max(0.4, me.t.blind); play("blinded"); } if (mine) this.label(new T.Vector3(q.x, q.y + 1.6, q.z), "致盲", "#ffe97a", true, 0); }
+    else if (k === "mark" && e.source === "seen") { snd("seen", mine ? 1 : 0.8); this.shock(new T.Vector3(q.x, q.y + 1.1, q.z), "#ff5a6e", 1.3, 0.35); if (onMe) { play("seen"); this.label(new T.Vector3(q.x, q.y + 1.7, q.z), "位置暴露", "#ff8f9c", true, 0); } }
+    else if (k === "break") { snd("break", 1.1); fx.burst(at, agents[q.a].color, 30, 7, 9, 0.09); this.shock(at, agents[q.a].color, 1.8, 0.3); for (let i = 0; i < 4; i++) fx.dust.add(at, { x: (Math.random() - 0.5) * 3, y: 1.2, z: (Math.random() - 0.5) * 3 }, new T.Color("#7a7068"), 0.7, 0.8, 0, 0, 1); if (mine && e.source !== "jade" && e.source !== "vow") this.label(at, e.source === "echo" ? "殘影" : "摧毀", hue.loot, true, 0); }
+    else if (k === "toll") { voice("toll", Math.max(0.25, near) * (e.source === "knell" ? 1.4 : 0.9), pan, far); if (e.source === "knell") { view.light(at.clone().setY(at.y + 1.5), agents[a.a].color, 60, 0.6); this.shock(at.clone().setY(at.y + 1), agents[a.a].color, 30, 0.7, false); kin.shake = Math.max(kin.shake, 0.1 * near); } }
+    else if (k === "heed") { snd("heed"); this.shock(new T.Vector3(q.x, q.y + 1.3, q.z), "#ffc23a", 1.6, 0.3); }
+    else if (k === "revive") { voice("revive", Math.max(0.3, near), pan, far); view.light(at.clone().setY(at.y + 1), "#38f0d0", 50, 0.8); this.shock(at.clone().setY(at.y + 0.2), "#38f0d0", 4, 0.8, false); other?.play("Jump_Start"); if (other) other.shot = ""; }
+    else if (k === "chirp" || k === "rewrite" || k === "soul" || k === "recall") { snd(k === "recall" ? "recall_horn" : k, k === "recall" ? 1.2 : 1); this.shock(at.clone().setY(at.y + 0.9), agents[a.a].color, k === "chirp" ? 9 : 2.6, 0.5, k !== "chirp"); }
     else if (k === "mark") { this.shock(new T.Vector3(q.x, q.y + 1.2, q.z), "#a4dc4f", 1.6, 0.4); snd("mark", 0.9); if (onMe) play("mark"); }
     else if (k === "snare") { this.shock(new T.Vector3(q.x, q.y + 0.3, q.z), "#ee62ff", 3.2, 0.45, false); snd("snare", 1.2); }
     else if (k === "blink") { snd("cast_10E"); if (mine) { this.speed = 0.35; this.flash = 0.1; this.flashColor = "#e8b0ff"; kin.reset(me); } }

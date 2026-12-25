@@ -17,8 +17,17 @@ export const modeOf = (id: string) => modes.find((m) => m.id === id) ?? modes[0]
 export const isCore = (id: string) => id === "core4" || id === "core6";
 export const setupText = (s: Setup) => { const m = modeOf(s.mode); return `${m.name}　${m.sub}　${s.size} 對 ${s.size}　${levels[s.ai].name} AI`; };
 const attr = (on: boolean, s: string) => (on ? s : "");
+/** 職業篩選：三十位一次排不下，先挑職業再挑人；「常用」列出最近選過的 */
+const roles = ["全部", "常用", ...new Set(agents.map((a) => a.role))]; let role = "全部";
+export const setRole = (v: string) => { role = roles.includes(v) ? v : "全部"; };
+/** 最近選過的特務，新的在前。大廳背景預載也只抓這幾位 */
+export const recent = (): number[] => { try { const l = JSON.parse(localStorage.yhRecent ?? "[]"); return Array.isArray(l) ? l.filter((v) => Number.isInteger(v) && agents[v]).slice(0, 5) : []; } catch { return []; } };
+export const remember = (i: number) => { try { localStorage.yhRecent = JSON.stringify([i, ...recent().filter((v) => v !== i)].slice(0, 5)); } catch {} };
 /** 特務選擇列 */
-export const rail = (on: number, taken: number[] = []) => `<div class="rail" role="listbox" aria-label="特務">${agents.map((a) => `<button data-hero="${a.id}" style="--c:${a.color}" role="option" aria-selected="${a.id === on}" ${attr(taken.includes(a.id) && a.id !== on, 'disabled title="隊友已選"')}>${icon("A" + a.id)}<b>${a.name}</b><small>${taken.includes(a.id) && a.id !== on ? "隊友已選" : a.role}</small></button>`).join("")}</div>`;
+export const rail = (on: number, taken: number[] = []) => {
+  const last = recent(), list = role === "全部" ? agents : role === "常用" ? last.map((i) => agents[i]) : agents.filter((a) => a.role === role);
+  return `<div class="roles" role="tablist" aria-label="職業">${roles.map((r) => `<button role="tab" data-role="${r}" aria-selected="${r === role}">${r}<small>${r === "全部" ? agents.length : r === "常用" ? last.length : agents.filter((a) => a.role === r).length}</small></button>`).join("")}</div><div class="rail" role="listbox" aria-label="特務">${list.map((a) => `<button data-hero="${a.id}" style="--c:${a.color}" role="option" aria-selected="${a.id === on}" ${attr(taken.includes(a.id) && a.id !== on, 'disabled title="隊友已選"')}>${icon("A" + a.id)}<b>${a.name}</b><small>${taken.includes(a.id) && a.id !== on ? "隊友已選" : a.role}</small></button>`).join("") || "<p>還沒有選過特務</p>"}</div>`;
+};
 export const bars = (a: number, core = true) => `<div class="traits">${traits(a, core).map(([n, v, u]) => `<div><span>${n}</span><i><u style="width:${Math.round(100 * Math.min(1, u))}%"></u></i><b>${v}</b></div>`).join("")}</div>`;
 const stats = (f: Fact) => `<dl class="nums">${f.stats.map(([k, v]) => `<div class="${/傷害|爆炸|爆頭|火場|火海|碎片|每 0/.test(k) ? "hot" : ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 const fact = (key: string, art: string, f: Fact, cls = "") => `<section class="fact ${cls}"><div class="ico">${icon(art)}${key ? `<kbd>${key}</kbd>` : ""}</div><div class="say"><h4>${f.name}${f.tag ? `<em>${f.tag}</em>` : ""}</h4><p>${f.text}</p></div>${stats(f)}</section>`;

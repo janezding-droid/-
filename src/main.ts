@@ -7,7 +7,7 @@ import { clean, esc, level, load, save, settle } from "./career/profile";
 import { stages, stageRules, starsOf } from "./career/stages";
 import { bindTabs, clock, report } from "./ui/report";
 import { bindCareer, bindRank, careerHtml, rankHtml } from "./ui/career";
-import { chip, isCore, joinHtml, modeOf, rail, roomHtml, seg, setupText, sheet, soloHtml } from "./ui/lobby";
+import { chip, isCore, joinHtml, modeOf, rail, recent, remember, roomHtml, seg, setRole, setupText, sheet, soloHtml } from "./ui/lobby";
 import { Game } from "./core/game";
 import { quickBuy, shopping } from "./core/core";
 import { hit } from "./core/hit";
@@ -36,19 +36,21 @@ let hero = Number(localStorage.yhHero ?? 0) % agents.length || 0, g = new Game({
 if (!document.createElement("canvas").getContext("webgl2")) { el("loading").textContent = "這個瀏覽器無法顯示 3D。請開啟硬體加速，或改用新版 Chrome、Safari、Edge。"; throw new Error("WebGL2 unavailable"); }
 const view = new View(world, el("overlay") as HTMLCanvasElement), ctl = new Control(world, toggle), gaitSum = new Map<number, number>();
 /** 本場需要的素材：場地、全部特務，以及自己的第一人稱雙手 */
-const wants = (map: MapName, list: number[], own: number): Item[] => [{ path: "maps/" + files[map], label: mapName[map], must: true }, ...[...new Set(list)].map((a) => ({ path: "agents/" + a, label: agents[a].name, must: a === own })), { path: `agents/${own}_fp`, label: agents[own].name + "的武器", must: true }, { path: "props/props", label: "特效模型", must: true }];
-/** 大廳閒置時在背景預載：先抓選定賽制的場地，再逐一抓特務。急件進來時會自動讓出頻寬 */
+const wants = (map: MapName, list: number[], own: number): Item[] => [{ path: "maps/" + files[map], label: mapName[map], must: true }, ...[...new Set(list)].map((a) => ({ path: "agents/" + a, label: agents[a].name, must: a === own })), { path: `agents/${own}_fp`, label: agents[own].name + "的武器", must: true }, { path: "props/props", label: "特效模型", must: true }, ...(street(list) ? [{ path: "props/props_street", label: "街區特效模型", must: true }] : [])];
+/** 有街區特務上場時才下載他們的道具 */
+const street = (l: number[]) => l.some((a) => a > 12);
+/** 大廳閒置時在背景預載：先抓選定賽制的場地，再抓目前與最近選過的幾位特務，不把三十位全部抓完。急件進來時會自動讓出頻寬 */
 let preload = 0;
 async function idle() {
   const me = ++preload; if ((navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  const go = (p: Promise<unknown>) => p.catch(() => {}); await go(view.stock(r.map, 6)); for (const a of agents) { if (me !== preload || !lobby) return; await go(view.manager.get("agents/" + a.id, 7)); }
+  const go = (p: Promise<unknown>) => p.catch(() => {}); await go(view.stock(r.map, 6)); for (const a of new Set([hero, ...recent()])) { if (me !== preload || !lobby) return; await go(view.manager.get("agents/" + a, 7)); }
   if (me === preload && lobby) await go(view.stock(r.map === "citadel" ? "forge" : r.map === "forge" ? "citadel" : "forge", 8));
 }
 /** 大廳背景使用選定賽制的場地，下載一次兩邊都用得到 */
 const scene = () => { if (lobby) { useMap(r.map); void view.field(r.map, 4).catch(() => {}); } };
 async function boot() {
   for (const k of ["solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
-  const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
+  const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(2, street([hero])); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
   for (const k of ["solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming();
 }
 /** 第一次進入必須取名；多人房名牌與排名都會用到 */
@@ -63,7 +65,7 @@ world.addEventListener("webglcontextrestored", () => { lost = false; (el("retry"
 addEventListener("pointerdown", () => { try { unlock(); } catch {} });
 document.addEventListener("click", (e) => { if ((e.target as Element)?.closest?.("button")) play("ui", 0.6); });
 function choose(i: number) {
-  hero = i; localStorage.yhHero = i; view.preview = 0; g = new Game({ ...r, bots: 0, size: 1 }, [i]); const a = agents[i]; if (started) { void view.manager.get("agents/" + i, 3).catch(() => {}); void view.manager.get(`agents/${i}_fp`, 4).then(() => view.pre(i)).catch(() => {}); }
+  hero = i; localStorage.yhHero = i; if (started) remember(i); view.preview = 0; g = new Game({ ...r, bots: 0, size: 1 }, [i]); const a = agents[i]; if (started) { void view.manager.get("agents/" + i, 3).catch(() => {}); void view.manager.get(`agents/${i}_fp`, 4).then(() => view.pre(i)).catch(() => {}); }
   document.documentElement.style.setProperty("--tone", a.color); el("title").innerHTML = `<i>${icon("A" + i)}</i><div><b>${a.name}</b><span>${a.role}　${a.passive}</span></div>`;
 }
 let started = false;
@@ -101,7 +103,7 @@ function page(k: string, title: string, body: string, back: () => void = close) 
 const on = (key: string, f: (v: string, b: HTMLElement) => void) => panel.querySelectorAll<HTMLElement>(`[data-${key}]`).forEach((b) => (b.onclick = () => f(b.dataset[key]!, b)));
 function soloPage() {
   page("solo", "單機出擊", soloHtml(setup, hero, noteOf(setup)) + '<footer><button id="launch" class="primary">開始對戰</button></footer>');
-  on("mode", (v) => { apply({ mode: v }); soloPage(); }); on("size", (v) => { apply({ size: +v }); soloPage(); }); on("ai", (v) => { apply({ ai: +v }); soloPage(); }); on("hero", (v) => { choose(+v); soloPage(); }); on("more", () => intel(hero, soloPage));
+  on("mode", (v) => { apply({ mode: v }); soloPage(); }); on("size", (v) => { apply({ size: +v }); soloPage(); }); on("ai", (v) => { apply({ ai: +v }); soloPage(); }); on("hero", (v) => { choose(+v); soloPage(); }); on("role", (v) => { setRole(v); soloPage(); }); on("more", () => intel(hero, soloPage));
   const t = document.getElementById("tune"); if (t) t.onclick = customize;
   el("launch").onclick = () => { unlock(); full(); begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])); };
 }
@@ -110,7 +112,7 @@ const full = () => { if (touch) document.documentElement.requestFullscreen?.().t
 let view_ = 0;
 function intel(a = hero, back: () => void = close) {
   const rule = lobby ? setup.mode : g.r.core ? (g.r.win > 4 ? "core6" : "core4") : "quick"; let m = rule;
-  const draw = () => { view_ = a; page("intel", "特務資料", `<div class="cols"><div class="stack">${rail(a)}${lobby ? seg("rule", [["core4", "死鬥 4 勝"], ["core6", "死鬥 6 勝"], ["quick", "奪寶"]], isCore(m) ? m : "quick") + `<button id="use" class="primary" ${a === hero ? "disabled" : ""}>${a === hero ? "使用中" : "使用" + agents[a].name}</button>` : ""}</div><div class="stack">${sheet(a, isCore(m), m === "core6" ? 6 : 4)}</div></div>`, back); on("hero", (v) => { a = +v; draw(); }); on("rule", (v) => { m = v; draw(); }); const u = document.getElementById("use"); if (u) u.onclick = () => { choose(a); draw(); }; };
+  const draw = () => { view_ = a; page("intel", "特務資料", `<div class="cols"><div class="stack">${rail(a)}${lobby ? seg("rule", [["core4", "死鬥 4 勝"], ["core6", "死鬥 6 勝"], ["quick", "奪寶"]], isCore(m) ? m : "quick") + `<button id="use" class="primary" ${a === hero ? "disabled" : ""}>${a === hero ? "使用中" : "使用" + agents[a].name}</button>` : ""}</div><div class="stack">${sheet(a, isCore(m), m === "core6" ? 6 : 4)}</div></div>`, back); on("hero", (v) => { a = +v; draw(); }); on("role", (v) => { setRole(v); draw(); }); on("rule", (v) => { m = v; draw(); }); const u = document.getElementById("use"); if (u) u.onclick = () => { choose(a); draw(); }; };
   draw();
 }
 /** 房間：進房後才選特務、換隊、準備 */
@@ -122,7 +124,7 @@ const enter = async (code: string) => { more = false; const me = ++ticket, go = 
 const exit = async () => { const p = party; party = undefined; ticket++; close(); try { await p?.leave(); } catch {} };
 function roomPage(s: State) {
   if (!lobby) return; const fresh = modal !== "room"; state_ = s; if (!party) return; if (s.me && s.me.hero !== hero) choose(s.me.hero); page("room", s.host ? "你的房間" : "房間", roomHtml(s, more), () => void exit()); if (fresh) play("ready", 0.6);
-  on("hero", (v) => party?.wish({ hero: +v })); on("team", (v) => party?.wish({ team: +v })); on("kick", (v) => party?.kick(v)); on("more", (v) => { more = +v >= 0; roomPage(state_!); });
+  on("hero", (v) => party?.wish({ hero: +v })); on("role", (v) => { setRole(v); roomPage(state_!); }); on("team", (v) => party?.wish({ team: +v })); on("kick", (v) => party?.kick(v)); on("more", (v) => { more = +v >= 0; roomPage(state_!); });
   panel.querySelectorAll<HTMLSelectElement>("[data-set]").forEach((x) => (x.onchange = () => { const k = x.dataset.set as "mode"; const n = tidy({ ...s.setup, ...(k === "mode" ? { mode: x.value } : { [k]: +x.value }) }); apply(n); party?.setup(n); }));
   el("copy").onclick = () => { void navigator.clipboard?.writeText(s.code).then(() => (el("copy").lastChild!.textContent = "已複製")).catch(() => {}); }; el("quit").onclick = () => void exit();
   const f = document.getElementById("fire"), q = document.getElementById("ready"); if (f) f.onclick = () => { unlock(); full(); void party?.start(rulesOf(tidy(s.setup))); }; if (q) q.onclick = () => { unlock(); full(); party?.wish({ ready: !s.me?.ready }); };
@@ -178,7 +180,7 @@ async function begin(game: Game, net?: Room, at = -1) {
   view.preview = 0; g = game; room = net; phase = ""; ended = false; acc = 0; view.fb.reset(); view.fb.seq = g.seq; view.prev.clear(); el("go").dataset.solo = net ? "" : "yes"; id = net?.id ?? 0; lobby = false; document.body.classList.add("playing");
   el("lobby").hidden = true; el("hud").hidden = false; modal = ""; if (panel.open) panel.close(); ctl.active = false; ctl.reset(); aimHome(); document.exitPointerLock?.();
   // 全部就緒才開始計時；多人房的房主也會等自己載完再推進
-  await loading(view.manager.depot, `${mapName[game.r.map]}　${game.r.size} 對 ${game.r.size}`, wants(game.r.map, game.ps.map((p) => p.a), own), async (tell) => { tell("建立場地", 0.05); await view.field(game.r.map, 0); await view.manager.loadProps(0); await view.stagePrep(game.ps, own, tell); });
+  await loading(view.manager.depot, `${mapName[game.r.map]}　${game.r.size} 對 ${game.r.size}`, wants(game.r.map, game.ps.map((p) => p.a), own), async (tell) => { tell("建立場地", 0.05); await view.field(game.r.map, 0); await view.manager.loadProps(0, street(game.ps.map((p) => p.a))); await view.stagePrep(game.ps, own, tell); });
   // 先在載入畫面後方畫一次完整畫面，掀開時場地與角色已全部就位
   try { view.draw(g, id, ctl, 0.0001, false, 0); } catch (e) { console.warn(e); }
   await room?.gather((a, b) => { el("boot").hidden = false; el("boot").style.opacity = "1"; el("goal").textContent = "等待其他玩家載入"; el("steps").innerHTML = ""; el("pct").textContent = `${a}／${b}`; el("loading").textContent = "全員就緒後開始採買，最多等 45 秒"; });
@@ -196,7 +198,7 @@ function direct(dt: number) {
   if (dt) director.watch(g); const c = dt && g.phase !== "play" && g.phase !== "prep" ? director.run(dt) : undefined, b = dt && g.phase !== "prep" && director.up && !(director.shots.length === 0 && director.at > 5) ? director.banner : undefined;
   view.cine = c; document.body.classList.toggle("cine", !!c); const box = el("banner"); if (bannerOf === b) return; bannerOf = b; box.hidden = !b; if (!b) { box.innerHTML = ""; return; }
   const p = g.ps[b.star], a = agents[p.a], ours = b.team === g.ps[id].team; box.className = ours ? "" : "foe"; box.style.setProperty("--c", a.color); box.innerHTML = `<i>${icon("A" + p.a)}</i><div><small>${ours ? "我方" : "敵方"}　${a.name}${p.name ? "　" + esc(p.name) : p.id === id ? "　你" : ""}</small><b>${b.title}</b><span>${b.sub}</span></div>`;
-  play(b.kind === "ace" ? "kill_5" : b.kind === "clutch" ? "kill_4" : b.kind === "wipe" ? "kill_3" : "bank", 1); view.actors.get(p.id * 20 + p.a)?.play("Ult_Cast");
+  play(b.kind === "ace" ? "kill_5" : b.kind === "clutch" ? "kill_4" : b.kind === "wipe" ? "kill_3" : "bank", 1); view.actors.get(p.id * 100 + p.a)?.play("Ult_Cast");
 }
 async function sync(host: boolean) {
   const note = (t: string) => { const n = document.getElementById("sync"); if (n) n.textContent = t; }; if (!g.r.std && !profile.name) return;

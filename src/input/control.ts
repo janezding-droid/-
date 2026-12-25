@@ -89,7 +89,7 @@ export class Control {
     this.yaw = wrap(this.yaw + dead * k + track * (L > 1 ? 0.62 : 0.28) * near_); this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch + dp * k));
   }
   read(g: Game, id: number): Input {
-    const p = g.ps[id], h = (k: string) => Number(this.down.has(k)); this.ready = (k) => p.cd[k as "Q"] < 0.17 && !locked(g, p, k) && !p.t.seal && !p.dead && g.phase === "play";
+    const p = g.ps[id], h = (k: string) => Number(this.down.has(k)); this.ready = (k) => p.t.again > 0 && p.again === k ? !p.dead : p.cd[k as "Q"] < 0.17 && !locked(g, p, k) && !p.t.seal && !(p.t.gag && k !== "Q") && !p.dead && g.phase === "play";
     if (p.dead) this.aim = "";
     let x = this.active ? h("KeyD") - h("KeyA") + this.stick.x : 0, z = this.active ? h("KeyS") - h("KeyW") + this.stick.z : 0; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
     this.help(g, p);

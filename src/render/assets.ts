@@ -87,7 +87,15 @@ export class AssetManager {
     this.making.set(name, job); return job;
   }
   /** 技能道具 */
-  loadProps(rank = 2) { return this.get("props/props", rank).then((m) => { for (const c of m.scene.children) this.props.set(c.name, c); }); }
+  loadProps(rank = 2, street = false) {
+    return Promise.all([this.get("props/props", rank), street ? this.get("props/props_street", rank) : undefined]).then(([m, s]) => {
+      for (const c of m.scene.children) this.props.set(c.name, c);
+      if (!s || this.props.has("S_Horse")) return;
+      // 街區道具的檔案只有幾何，材質沿用同名的共用材質
+      const mats = new Map<string, T.Material>(); m.scene.traverse((o) => { if (o instanceof T.Mesh) mats.set((o.material as T.Material).name, o.material as T.Material); });
+      s.scene.traverse((o) => { if (o instanceof T.Mesh) o.material = mats.get((o.material as T.Material).name) ?? o.material; }); for (const c of s.scene.children) this.props.set(c.name, c);
+    });
+  }
   /** 技能道具實例；發光件可逐一上色 */
   prop(name: string) {
     const src = this.props.get(name), g = new T.Group(), glow: T.MeshStandardMaterial[] = [];
@@ -105,6 +113,8 @@ function placeholder(tag: string) {
   const g = new T.Group(), m = new T.Mesh(new T.CapsuleGeometry(0.36, 1, 4, 12), new T.MeshBasicMaterial({ color: 0x9fc4d6, transparent: true, opacity: 0.28, depthWrite: false }));
   m.position.y = 0.86; g.add(m); g.name = "PLACEHOLDER_" + tag; return g;
 }
+/** 顯形剪影的材質：只在被場景遮住時畫出 */
+const shade = new T.MeshBasicMaterial({ color: "#ff3a55", transparent: true, opacity: 0.6, depthFunc: T.GreaterDepth, depthWrite: false, fog: false });
 type Pair = { low: T.AnimationAction; up: T.AnimationAction; len: number };
 export class Actor {
   root = new T.Group();
@@ -139,6 +149,14 @@ export class Actor {
       }
     }).catch(console.warn);
   }
+  /** 武器離手（勁樺擲斧）時把武器骨骼縮到看不見 */
+  bare = false;
+  /** 顯形：隔牆也看得到的單色剪影，只畫被遮住的部分 */
+  private sil: T.SkinnedMesh[] = [];
+  reveal(on: boolean) {
+    if (on && !this.sil.length) for (const s of this.skins) { const m = new T.SkinnedMesh(liteOf(s.shape), shade); m.bind(s.o.skeleton, s.o.bindMatrix); m.frustumCulled = false; m.renderOrder = 4; s.o.parent!.add(m); this.sil.push(m); }
+    for (const m of this.sil) m.visible = on;
+  }
   play(name: string, hold = false) { if (!this.clips[name]) return; if (this.shot && this.shot !== name) this.fade(this.shot); this.shot = name; this.time = 0; this.hold = hold; }
   private fade(n: string) { const c = this.clips[n]; c.low.setEffectiveWeight(0); c.up.setEffectiveWeight(0); }
   /** 在模型空間對骨骼追加旋轉 */
@@ -169,7 +187,7 @@ export class Actor {
       p.low.time = p.up.time = t; p.low.setEffectiveWeight(w * (1 - low)); p.up.setEffectiveWeight(w * (1 - upper));
     }
     if (c) { c.low.time = c.up.time = Math.min(this.time, c.len - 1e-3); c.low.setEffectiveWeight(low); c.up.setEffectiveWeight(upper); }
-    this.mixer.update(0);
+    this.mixer.update(0); if (this.bare) this.bones.weapon?.scale.setScalar(0.001);
     this.flash.value = damp(this.flash.value, 0, 12, dt);
     if (dead) return;
     // 俯仰瞄準分攤到三節脊椎；側跑時骨盆轉向，胸腔補償以維持朝向
@@ -187,6 +205,8 @@ export class Hands {
   clips: Record<string, T.AnimationAction> = {};
   sockets: Record<string, T.Object3D> = {};
   glow: T.MeshStandardMaterial[] = [];
+  /** 武器離手 */
+  bare = false; private grip?: T.Object3D;
   private skins: { o: T.SkinnedMesh; full: T.Material; shape: T.BufferGeometry; low?: T.Material }[] = []; private isLow = false;
   /** 低負擔：雙手也用頂點光照與簡化網格 */
   thin(low = this.isLow) {
@@ -198,7 +218,7 @@ export class Hands {
     m.depot.sure("agents/" + a + "_fp").then((g) => {
       const o = skinClone(g.scene); o.rotation.y = Math.PI; this.root.add(o);
       o.traverse((c) => {
-        if (c.name.startsWith("FP_")) this.sockets[c.name] = c;
+        if (c.name.startsWith("FP_")) this.sockets[c.name] = c; if (c.name === "weapon") this.grip = c;
         if (c instanceof T.SkinnedMesh) { c.frustumCulled = false; const k = (c.material as T.MeshStandardMaterial).clone(); c.material = k; if (k.name.startsWith("Glow")) { k.userData.base = k.emissiveIntensity; this.glow.push(k); } this.skins.push({ o: c, full: k, shape: c.geometry }); }
       });
       this.thin(); this.mixer = new T.AnimationMixer(o);
@@ -221,7 +241,7 @@ export class Hands {
       c.time = n === this.shot ? Math.min(this.time, l - 1e-3) : n === this.prev ? Math.min(this.hold, this.len(n) - 1e-3) : this.idle % c.getClip().duration;
       c.setEffectiveWeight(w);
     }
-    this.mixer.update(0);
+    this.mixer.update(0); if (this.bare) this.grip?.scale.setScalar(0.001);
     this.charge = damp(this.charge, 0, 5, dt);
     for (const m of this.glow) m.emissiveIntensity = m.userData.base * (this.a === 5 ? 0.6 : 1) * (0.42 + Math.min(1.2, this.charge) * 0.5);
     this.root.updateMatrixWorld(true);

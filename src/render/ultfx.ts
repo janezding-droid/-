@@ -1,9 +1,10 @@
 import * as T from "three";
 import { agents } from "../config/agents";
 import { icon } from "../ui/icons";
+import { linger as more, street } from "./streetult";
 /** 大招演出：蓄力時畫面四周收攏成主色，離手瞬間爆開，場地型大招在持續期間保留淡色邊框。
  *  每名特務有自己的邊框圖樣，全部畫在準星之外；同時繪於疊層畫布，高光影片也會錄到。 */
-export const linger = [2, 1.1, 6, 2.6, 3.5, 3.5, 3, 3.2, 2.3, 4.6, 5, 4.5, 1.5];
+export const linger = [2, 1.1, 6, 2.6, 3.5, 3.5, 3, 3.2, 2.3, 4.6, 5, 4.5, 1.5, ...more];
 type C = CanvasRenderingContext2D; type Pt = { x: number; y: number; a: number };
 const TAU = Math.PI * 2, clamp = (v: number) => Math.max(0, Math.min(1, v)), out = (u: number) => 1 - (1 - clamp(u)) ** 3, rnd = (i: number) => { const v = Math.sin(i * 127.1) * 43758.5453; return v - Math.floor(v); };
 /** 畫面邊緣一圈的點，a 為朝向中心的角度 */
@@ -11,7 +12,7 @@ const edge = (u: number, w: number, h: number): Pt => { const l = 2 * (w + h), d
 const spike = (c: C, p: Pt, wide: number, len: number, lean = 0) => { const n = p.a + Math.PI / 2; c.beginPath(); c.moveTo(p.x + Math.cos(n) * wide, p.y + Math.sin(n) * wide); c.lineTo(p.x + Math.cos(p.a + lean) * len, p.y + Math.sin(p.a + lean) * len); c.lineTo(p.x - Math.cos(n) * wide, p.y - Math.sin(n) * wide); c.closePath(); c.fill(); };
 /** g：展開程度 0–1；t：時間；S：短邊長度 */
 type Art = (c: C, w: number, h: number, g: number, t: number, S: number, col: string) => void;
-const art: Art[] = [
+export const art: Art[] = [
   // 右鋭：兩側血色月牙交錯劈入
   (c, w, h, g, _t, S) => { for (let i = 0; i < 10; i++) { const k = i % 2 ? 1 : -1, j = i >> 1, u = out(g * 2 - j * 0.14); if (u <= 0) continue; const flip = j % 2 ? 1 : -1, x0 = w / 2 + k * (w * 0.5 + S * 0.02), y0 = h * (0.1 + j * 0.2) - flip * S * 0.13, x1 = x0 - k * S * (0.27 - (j % 2) * 0.07) * u, y1 = y0 + flip * S * 0.3 * u, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, b = S * 0.03; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(mx - k * b * 2.2, my - flip * b * 1.6, x1, y1); c.quadraticCurveTo(mx - k * b * 0.5, my - flip * b * 0.1, x0, y0 + flip * b * 1.3); c.fill(); } },
   // 鑫鎧：巨劍自上緣墜下、自下緣刺出
@@ -38,6 +39,7 @@ const art: Art[] = [
   (c, w, h, g, _t, S) => { for (let k = 0; k < 4; k++) { const sx = k % 2 ? 1 : -1, sy = k < 2 ? -1 : 1; for (let i = 0; i < 3; i++) { const u = out(g * 2 - k * 0.18 - i * 0.05); if (u <= 0) continue; const x0 = w / 2 + sx * (w * 0.5 - S * (0.02 + i * 0.075)), y0 = h / 2 + sy * h * 0.5, x1 = x0 + sx * S * -0.05 + sx * S * 0.12, y1 = y0 - sy * S * (0.36 - i * 0.05) * u, b = S * 0.015; c.beginPath(); c.moveTo(x0 - b, y0); c.quadraticCurveTo(x0 - sx * S * 0.05 - b, (y0 + y1) / 2, x1, y1); c.quadraticCurveTo(x0 - sx * S * 0.05 + b, (y0 + y1) / 2, x0 + b, y0); c.fill(); } } },
   // 凱輒：帶刺樹根自四角攀生
   (c, w, h, g, t, S) => { c.lineCap = "round"; const n = 16; for (let k = 0; k < 16; k++) { const sx = k & 1 ? 1 : -1, sy = k & 2 ? 1 : -1, m = n * out(g * 1.5 - (k >> 2) * 0.12); let x = w / 2 + (sx * w) / 2, y = h / 2 + (sy * h) / 2, a = Math.atan2(-sy, -sx * 1.4) + [-0.62, -0.24, 0.16, 0.6][k >> 2]; for (let i = 0; i < m; i++) { a += Math.sin(i * 1.05 + k * 1.7) * 0.26 + Math.sin(t * 2.4 + i * 0.5 + k) * 0.03; const l = S * (0.017 + rnd(k) * 0.01) * Math.min(1, m - i), nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l; c.lineWidth = S * 0.022 * (1 - i / n) + 1; c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke(); if (i % 2 && i > 1) spike(c, { x: nx, y: ny, a: a + (i % 4 > 1 ? 1.35 : -1.35) }, S * 0.007, S * 0.034); x = nx; y = ny; } } },
+  ...street({ TAU, out, rnd, edge, spike }),
 ];
 const pics = new Map<string, HTMLImageElement>();
 /** 圖示轉成圖片供畫布使用 */

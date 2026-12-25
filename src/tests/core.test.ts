@@ -8,7 +8,7 @@ import { locate, nodes, travel } from "../ai/path";
 import { move } from "../core/move";
 import { hit } from "../core/hit";
 import { buy } from "../core/core";
-import { cast, update } from "../core/skills";
+import { add, cast, update } from "../core/skills";
 import { empty } from "../core/model";
 import { agents, gait } from "../config/agents";
 /** 真人兩名一對一，跳過備戰 */
@@ -49,10 +49,10 @@ test.each([["core4", 3, 4], ["core6", 5, 6]] as const)("%s：每 %i 局換邊，
 test("商店：只能備戰時購買、扣錢、不能重複或透支", () => {
   const g = duel(), p = g.ps[0]; g.phase = "prep"; p.gold = 1700; expect(buy(g, p, 0)).toBe(true); expect(p.gold).toBe(100); expect(buy(g, p, 0)).toBe(false); expect(buy(g, p, 3)).toBe(false); p.gold = 9000; g.phase = "play"; expect(buy(g, p, 3)).toBe(false);
 });
-test("十三名特務的 Q、E、R 都能施放並產生效果", () => {
-  expect(agents.length).toBe(13);
-  for (let a = 0; a < 13; a++) for (const k of ["Q", "E", "R"] as const) {
-    const g = duel(a, 1); start(g); const [p, q] = [g.ps[0], g.ps[1]]; toSite(g, 0); Object.assign(q, { x: p.x, y: 0, z: p.z - 3 }); p.yaw = 0; p.load = 2; p.orb = orbs(a, 6); const before = JSON.stringify([p, q, g.fx.length]);
+test("三十名特務的 Q、E、R 都能施放並產生效果", () => {
+  expect(agents.length).toBe(30);
+  for (let a = 0; a < 30; a++) for (const k of ["Q", "E", "R"] as const) {
+    const g = duel(a, 1); start(g); const [p, q] = [g.ps[0], g.ps[1]]; toSite(g, 0); Object.assign(q, { x: p.x, y: 0, z: p.z - 3 }); p.yaw = 0; p.load = 2; p.orb = orbs(a, 6); if (a === 22 && k === "E") add(g, p, "spear", { x: p.x, y: 0, z: p.z - 6 }, 0.4, 9); if (a === 27 && k === "E") add(g, p, "beacon", { x: p.x, y: 0, z: p.z - 4 }, 0.7, 9).hp = 60; const before = JSON.stringify([p, q, g.fx.length]);
     cast(g, p, k); for (let i = 0; i < 40; i++) update(g, 1 / 60); expect(JSON.stringify([p, q, g.fx.length]), `${agents[a].name} ${k}`).not.toBe(before); expect(k === "R" ? orbs(a, 6) - p.orb : p.cd[k] || 2 - p.load, `${agents[a].name} ${k} 代價`).toBeGreaterThan(0);
   }
 });
