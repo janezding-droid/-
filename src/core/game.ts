@@ -1,3 +1,4 @@
+import { frame } from "../config/loot";
 import { agents } from "../config/agents";
 import { rules, Rules } from "../config/rules";
 import { shop, has } from "../config/shop";
@@ -9,7 +10,7 @@ import { clear } from "./world";
 import { decide } from "../ai/brain";
 import { add, cast, steer, update } from "./skills";
 import { heal } from "./hit";
-import { again, busy, tick } from "./street";
+import { again, busy, tick, mid } from "./street";
 export type Loot = V & { value: number; drop: boolean };
 /** 計時器倒數：只處理還在走的 */
 const fade = (t: Record<string, number>, dt: number) => { for (const k in t) if (t[k] !== 0) t[k] = Math.max(0, t[k] - dt); };
@@ -26,7 +27,7 @@ export class Game {
     this.reset();
   }
   /** 核心死鬥的生命倍率 */
-  vital(p: P) { p.max = p.hp = agents[p.a].hp * this.r.vital; }
+  vital(p: P) { p.max = p.hp = Math.round(agents[p.a].hp * this.r.vital * (this.r.core ? 1 : frame[p.a])); }
   /** 各局得分與擊殺，供結算逐局回顧 */
   legs: { s: number[]; k: number[]; t: number; a?: number; why?: string }[] = [];
   /** 機器人選角：同隊不重複，讓對局統計有意義 */
@@ -106,7 +107,7 @@ export class Game {
     p.ttl = Math.max(0, p.ttl - dt);
     if ((a === "D" || a === "B") && !p.cd[a] && t.lock <= 0.12 && !this.fx.some((f) => f.owner === p.id && f.kind.startsWith("cast"))) t.lock = 0;
     if (p.a > 12 && a && again(this, p, a)) { p.ttl = 0; p.buffer = ""; return; }
-    if (busy(p)) return;
+    if (busy(p)) { if (a && mid(this, p, a)) { p.ttl = 0; p.buffer = ""; } return; }
     // 渦旋步可取消普攻前搖
     if (p.a === 25 && a === "E" && !p.cd.E && t.lock) { const f = this.fx.find((f) => f.owner === p.id && f.kind === "castA"); if (f) { f.life = 0; t.lock = 0; } }
     // 操控靈鷹時，再按一次普攻或 Q 可提前引爆

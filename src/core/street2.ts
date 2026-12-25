@@ -3,7 +3,8 @@ import { heal, launch, push } from "./hit";
 import { aimPoint } from "./skills";
 import { shift } from "./move";
 import { blocked, ray } from "./world";
-import { burst } from "./street1";
+import { burst, sweep } from "./street1";
+import { agents, Qcd } from "../config/agents";
 import { Effect, Game, Kit, P, V, add, along, angle, chest, clear, cone, cut, dir, dist, dist3, floorAt, foes, hit, level, lift, mates, offset, pick, raze, reached, reveal, strip, swept, target, venom } from "./streetkit";
 /** 第二批：峻欽、茈菘、崇役、虹胤、鷹橡 */
 const own = (g: Game, p: P, k: string) => g.fx.filter((f) => f.owner === p.id && f.kind === k && f.life > 0);
@@ -43,9 +44,12 @@ export const kits: Record<number, Kit> = {
       for (const q of g.ps) { if (q.dead || dist(q, m) > 3.2 || q.y < m.y - 1.2 || q.y > top + 0.5) continue; if (dist(q, m) < 2.9) { q.y = Math.max(q.y, top); q.vy = 0; } if (q.team !== p.team && hit(g, p, q, n, false, "mesa")) launch(g, m, q, 0.9); }
       if (g.core.st === "drop" && dist(g.core, m) < 2.9) g.core.y = top; raze(g, p, m, n, (e) => swept(e, m, 2.8)); g.emit("slam", p, p, 0, "mesa", m);
     },
+    // 舉盾時按 Q：把整面盾牆推出去。擋下的傷害越多，撞得越痛
+    mid: (g, p, k) => { if (k !== "Q" || !p.t.carry || p.cd.Q || (g.r.core && p.load <= 0)) return false; const f = own(g, p, "bulwark")[0]; if (!f || f.time < 0.3) return false; if (g.r.core) { p.load--; p.cd.Q = Qcd[14]; } else p.cd.Q = agents[14].skills.Q.cd; p.st.cast[0]++; f.life = 0; p.t.carry = p.t.again = 0; p.t.lock = 0.35; p.anim = "Skill_Q"; const e = add(g, p, "wallfly", offset(p, p.yaw, 1), 2, 10 / 17, agents[14].skills.Q.damage + Math.min(K.brunt, (K.aegis - f.hp) * 0.3), true, 17); e.hp = f.hp; g.emit("warn", p, p, 0, "Q"); g.emit("release", p, p, 14, "Q"); return true; },
     again: (g, p) => { if (p.t.carry > K.hold - 0.3) return; for (const f of own(g, p, "bulwark")) f.life = 0; p.t.carry = p.t.again = 0; cut(p, K.refund); },
     tick: (g, p, dt) => { p.gauge = p.ground && Math.hypot(p.vx, p.vz) < 0.5 && !p.t.rush ? Math.min(1, p.gauge + dt) : 0; if (p.t.carry && !own(g, p, "bulwark").length) p.t.carry = p.t.again = 0; },
     steps: {
+      wallfly: (g, p, f, dt) => { const d = dir(f.yaw); sweep(g, p, f, dt, 0.9, f.damage, (q) => push(g, q, { x: q.x - d.x, y: q.y, z: q.z - d.z }, 3)); },
       bash: (_g, p, f) => { f.x = p.x; f.y = p.y; f.z = p.z; },
       bulwark: (_g, p, f) => { if (p.dead || p.t.air || p.t.mute) { f.life = 0; return; } const v = offset(p, p.yaw, 1); f.x = v.x; f.y = p.y; f.z = v.z; f.yaw = p.yaw; },
       mesa: (g, _p, f) => { if (f.life <= 0 && g.core.st === "drop" && dist(g.core, f) < 2.9) g.core.y = floorAt(g.core.x, g.core.z, f.y + 0.3, []); },
@@ -68,7 +72,7 @@ export const kits: Record<number, Kit> = {
       vine: (g, p, f) => {
         const near_ = (q: P) => { const a = along(q, f, f.vy); return a.d < f.r && Math.abs(q.y - (f.y + a.u * Math.tan(f.pitch))) < 1.7; };
         for (const q of mates(g, p)) if (q !== p && !f.hits.includes(q.id) && near_(q)) { f.hits.push(q.id); heal(g, q, 25, p); g.emit("mend", p, q); }
-        for (const q of foes(g, p)) if (near_(q)) { venom(p, q, 3); if (!q.t.slow) q.t.slow = 1.5; }
+        for (const q of foes(g, p)) if (near_(q)) { if (!f.hits.includes(3000 + q.id)) { f.hits.push(3000 + q.id); if (q.t.poison) { q.t.root = Math.max(q.t.root, 0.7); g.emit("snare", p, q); } } venom(p, q, 3); if (!q.t.slow) q.t.slow = 1.5; }
       },
       cage: (g, p, f) => {
         const pulse = f.period <= 0 && f.stage < 9; if (pulse) { f.period += 0.5; f.stage++; }
@@ -114,6 +118,7 @@ export const kits: Record<number, Kit> = {
     E: ({ g, p, f, field, n }) => { limit(own(g, p, "jaw"), 1); field("jaw", f, 0.8, 60, n); },
     R: ({ f, field, n }) => { field("hunt", f, 8, K.ring + 0.3, n); },
     plus: (_g, p, _q, basic) => { if (!basic || !p.t.hunt) return 0; p.t.hunt = 0; return 25; },
+    after: (g, p, q, basic) => { const f = basic && !p.t.icd && g.fx.find((f) => f.kind === "basic" && f.owner === p.id && f.stage === 7 && dist3(f, chest(q)) < 2.2); if (!f) return; p.t.icd = 2.5; q.t.slow = Math.max(q.t.slow, 1.5); q.t.root = Math.max(q.t.root, 0.4); g.emit("snare", p, q); },
     steps: {
       snarenet: (g, p, f) => { if (f.time < 0.35) return; const q = foes(g, p).find((q) => !q.t.dodge && !q.t.safe && reached(f, { x: q.x, y: q.y + 0.9, z: q.z }, 0.3)); if (!q) return; f.life = 0; hit(g, p, q, f.damage, false, "netted"); q.vx = q.vz = 0; q.t.rush = 0; q.t.root = Math.max(q.t.root, 0.8); snap(g, p, q); },
       jaw: (g, p, f) => { if (f.time < 0.6) return; const q = foes(g, p).find((q) => q.ground && !q.t.dodge && !q.t.safe && dist(f, q) < f.r && Math.abs(q.y - f.y) < 0.6); if (!q) return; f.life = 0; hit(g, p, q, f.damage, false, "jaw"); q.vx = q.vz = 0; q.t.rush = 0; q.t.root = Math.max(q.t.root, 1); snap(g, p, q); },

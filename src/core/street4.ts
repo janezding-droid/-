@@ -45,6 +45,8 @@ export const kits: Record<number, Kit> = {
       const v = ground(offset(p, y, 1.6)), ok = clear({ ...p, y: p.y + 0.9 }, { ...v, y: v.y + 0.9 }, g.fx); add(g, p, "screen", ok ? v : { x: p.x, y: p.y, z: p.z }, 1, 6, 0, false, 0, y).hp = K.screen;
     },
     R: ({ g, p, field }) => { field("vowwave", p, 12, 0.9); for (const m of mates(g, p)) if (dist3(m, p) < 12 && !(m.once & 1)) { m.t.vow = K.vow; m.by.vow = p.id; g.emit("aegis", m); } },
+    // 敲碎自己的玉屏：碎玉往準星方向飛散，玉屏越完整越痛
+    swing: (g, p) => { const f = own(g, p, "screen").find((f) => dist(f, p) < 3.2 && Math.cos(angle(p, f) - p.yaw) > 0.4); if (!f) return; const k = 0.5 + (0.5 * f.hp) / K.screen; f.life = 0; g.emit("break", p, p, 0, "screen", { x: f.x, y: f.y + 1.1, z: f.z }); for (let j = -2; j <= 2; j++) { const o = { x: p.x, y: p.y + 1.45, z: p.z }; add(g, p, "jadeshard", o, 0.3, 18 / 36, K.shard * k, true, 36, p.yaw + j * 0.1, 0, p.pitch).stage = j + 2; } },
     steps: {
       jadechip: (g, p, f) => { if (f.time < 0.25) return; const q = mates(g, p).find((m) => !m.t.jade && dist(m, f) < 1.3 && Math.abs(m.y - f.y) < 1.6); if (q) { f.life = 0; give(g, p, q); } },
       shatter: (g, p, f) => burst(g, p, f, undefined, false),
@@ -67,7 +69,7 @@ export const kits: Record<number, Kit> = {
         if (e.kind === "flag") follow(p, e);
       },
       // 天書先在目標頭上展開，0.25 秒後蓋下
-      tome: (g, p, f) => { const q = g.ps[f.stage]; if (!q || q.dead) { f.life = Math.min(f.life, 0.1); return; } follow(q, f); if (f.hits.length || f.time < 0.25) return; f.hits.push(q.id); if (hit(g, p, q, f.damage, false, "tome")) { q.t.gag = K.gag; g.emit("snare", p, q); } },
+      tome: (g, p, f) => { const q = g.ps[f.stage]; if (!q || q.dead) { f.life = Math.min(f.life, 0.1); return; } follow(q, f); if (f.hits.length || f.time < 0.25) return; f.hits.push(q.id); if (hit(g, p, q, f.damage, false, "tome")) { q.t.gag = K.gag + (g.fx.some((e) => e.kind === "inkpool" && e.owner === p.id && e.life > 0 && dist(e, q) < e.r) ? 2 : 0); g.emit("snare", p, q); } },
     },
   },
   // 彙靈
@@ -76,7 +78,7 @@ export const kits: Record<number, Kit> = {
     can: (g, p, k) => (k === "E" ? !!friend(g, p, 14, 1.2) : k === "R" ? !(p.once & 2) && !!grave(g, p) : true),
     E: ({ g, p }) => { const q = friend(g, p, 15, 1.4); if (!q) return; for (const f of own(g, p, "link")) { g.ps[f.stage].t.bond = 0; f.life = 0; } q.t.bond = K.bond; q.by.bond = p.id; const f = add(g, p, "link", p, 1, K.bond); f.stage = q.id; g.emit("aegis", q); },
     R: ({ g, p }) => { const s = grave(g, p, 3.4); if (!s) return; const t = g.r.core ? K.rite : 0.1; p.t.channel = t; s.life = Math.max(s.life, t + 0.2); add(g, p, "rite", s, 3, t).stage = s.stage; g.emit("toll", p, p, 0, "rite", s); },
-    after: (g, p, q, _basic, k) => { if (k !== "hook" || q.dead || q.hp <= 0) return; q.vx = q.vz = 0; q.t.rush = 0; const f = add(g, p, "reel", q, 0.5, 0.24); f.stage = q.id; f.damage = Math.max(0, dist(p, q) / 2) / 0.24; g.emit("snare", p, q); },
+    after: (g, p, q, _basic, k) => { if (k !== "hook" || q.dead || q.hp <= 0) return; q.t.fetter = 5; q.by.fetter = p.id; q.vx = q.vz = 0; q.t.rush = 0; const f = add(g, p, "reel", q, 0.5, 0.24); f.stage = q.id; f.damage = Math.max(0, dist(p, q) / 2) / 0.24; g.emit("snare", p, q); },
     steps: {
       reel: (g, p, f, dt) => { const q = g.ps[f.stage]; if (!q || q.dead || p.dead || held(g, q) || dist(p, q) < 1.6) { f.life = 0; return; } const d = dir(angle(q, p)); shift(q, d.x * f.damage * dt, d.z * f.damage * dt, g.fx); follow(q, f); },
       link: (g, p, f) => { follow(p, f); const q = g.ps[f.stage]; if (p.dead || q.dead || !q.t.bond || q.by.bond !== p.id || dist3(p, q) > 18) { f.life = 0; if (q.by.bond === p.id) q.t.bond = 0; } },

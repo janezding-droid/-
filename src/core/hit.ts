@@ -4,10 +4,11 @@ import { gait, SIEGE } from "../config/agents";
 import { exits, V } from "../config/maps";
 import { has } from "../config/shop";
 import { reviveTime } from "../config/rules";
+import { art, swing } from "../config/loot";
 import { edge, gain, marks, trim } from "../config/core";
 import { shift } from "./move";
 import { add } from "./skills";
-import { bonus, dodged, felled, held, landed, relief, spared, stood, slots } from "./street";
+import { bonus, broke, dodged, felled, held, landed, relief, spared, stood, slots } from "./street";
 /** 傷害來源歸屬：1＝Q、2＝E、3＝R。統計與被動判定共用 */
 export const slot: Record<string, number> = { ember: 1, wave: 1, seal: 1, charge: 1, bramble: 1, hawkblast: 1, whip: 1, reflect: 1, bolt: 1, spike: 1, net: 1, yank: 1, slam: 2, surge: 2, ring: 2, ram: 2, crush: 2, barrel: 2, meteor: 2, shard: 2, lava: 2, sound: 2, chime: 2, sanctum: 2, aura: 2, flurry: 3, finale: 3, flock: 3, tide: 3, sunfall: 3, bagua: 3, wolf: 3, roots: 3, quake: 3, dragon: 3, dragonblast: 3, spikes: 3, void: 3, stasis: 3, cyclone: 3, basic: 0, splash: 0, burst: 0, ...slots };
 export function heal(g: Game, p: P, n: number, by?: P) {
@@ -47,7 +48,7 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
     if (q.a === 1 && !a) bulwark(g, q);
     if (has(q, "riposte")) add(g, q, "riposte", q, 4.2, 0.16, 32);
     if (dist(p, q) < 5) { p.t.lock = Math.max(p.t.lock, 0.55); p.t.combat = g.r.combat; }
-    q.st.parry++; if (q.a === 25) { q.t.flow = 3; q.gauge = 1; if (q.t.twin) q.cd.B = 0; }
+    q.st.parry++; if (q.a === 25) { q.t.flow = 3; q.gauge = 1; q.cd.E = 0; if (q.t.twin) q.cd.B = 0; }
     g.emit("parry", q, p, 0, k);
     return false;
   }
@@ -83,9 +84,10 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
   if (k === "fire" && p.a === 6 && ready(p, 2)) { cut(p, 2); heal(g, p, 15, p); }
   if (k === "fire" && p.a === 3 && ready(p, 1.5)) cut(p, 1.5);
   if (g.r.core && (a || k === "splash")) n *= trim[p.a] * (marks[p.a]?.hit ?? 1);
+  if (!g.r.core && (a || k === "splash")) n *= swing[p.a];
   n *= a || k === "splash" ? g.r.ttk * edge[p.weapon] : 1;
   // 定額加成與技能走同一套倍率
-  const scale = g.r.power * (g.r.core ? gain[p.a] : 1); n = a || k === "splash" ? n + plus * scale : (n + plus) * scale;
+  const scale = g.r.power * (g.r.core ? gain[p.a] : art[p.a]); n = a || k === "splash" ? n + plus * scale : (n + plus) * scale;
   if (p.a === 6) n *= 1 + 0.22 * (1 - p.hp / p.max);
   if (p.a === 11 && p.st.lone) n *= 1.08;
   n *= (t.mark ? 1.1 : 1) * (t.weak ? 1.12 : 1) * (rooted(g, q) ? 0.85 : 1) * (t.ward ? 0.5 : 1);
@@ -111,6 +113,7 @@ export function hit(g: Game, p: P, q: P, n: number, b: boolean, k: string, head 
   q.shield -= worn; q.st.soak += absorbed;
   // 盟煦的護盾被打爆時反震
   if (had > 0 && q.shield <= 0 && t.halo && q.halo >= 0) { t.halo = 0; const by = g.ps[q.halo]; add(g, by, "aura", q, 3.5, 0.16, 30); g.emit("aegis", q); }
+  if (p.a === 13 && had > 0 && q.shield <= 0) broke(g, p);
   n -= absorbed;
   const plated = Math.min(n, q.armor); q.armor -= plated; q.st.soak += plated;
   n = Math.min(q.hp, n - plated);

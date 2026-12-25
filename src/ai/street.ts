@@ -39,8 +39,10 @@ export function wish(g: Game, p: P, q: P, { d, foes, hurt, key, gate, can }: Sen
   return undefined;
 }
 /** 可再按一次的招式，以及沒看見敵人也該做的事 */
-export function reflex(g: Game, p: P, foe: P | undefined, hurt: number): "Q" | "E" | "R" | undefined {
+export function reflex(g: Game, p: P, foe: P | undefined, hurt: number): "A" | "Q" | "E" | "R" | undefined {
   if (p.a < 13) return undefined; const beat = (n: number) => (g.tick + p.id * 11) % n === 0, d = foe ? dist3(p, foe) : 99;
+  if (p.a === 14 && p.t.carry && p.t.carry < K.hold - 0.8 && foe && d < 9 && d > 1.5 && !p.cd.Q && (!g.r.core || p.load > 0) && Math.abs(wrap(angle(p, foe) - p.yaw)) < 0.3 && beat(15)) return "Q";
+  if (p.a === 18 && foe && d < 16 && !p.cd.A && !p.t.lock && Math.abs(wrap(angle(p, foe) - p.yaw)) < 0.12 && mine(g, p, "screen").some((f) => f.time > 0.8 && dist(f, p) < 3 && Math.cos(angle(p, f) - p.yaw) > 0.4)) return "A";
   if (p.t.again) switch (p.a) {
     case 13: return foe && d < 9 && d > 1.5 && Math.abs(wrap(angle(p, foe) - p.yaw)) < 0.3 && p.t.again < K.again - 0.2 ? "E" : undefined;
     case 14: return !foe && p.t.again < K.hold - 1.4 && !p.t.combat ? "E" : undefined;

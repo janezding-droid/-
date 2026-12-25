@@ -24,7 +24,7 @@ export function player(id: number, a: number, gold: number, bot = true) {
       // 通用狀態：顯形、中毒、死期、禁步、封印 E 與 R、著火
       seen: 0, poison: 0, doom: 0, nododge: 0, gag: 0, burn: 0,
       // 街區特務：可再按一次的時限、蓄勢、固守、舉盾、引導、逆流架勢、急流、雙刀、玉片、玉碎、分魂、戍堡、受戍令增益、帥令、獵徑、空手、星光、岳勢
-      again: 0, steady: 0, brace: 0, carry: 0, channel: 0, stance: 0, flow: 0, twin: 0, jade: 0, vow: 0, bond: 0, rally: 0, orders: 0, decree: 0, hunt: 0, bare: 0, star: 0, rage: 0 },
+      again: 0, steady: 0, brace: 0, carry: 0, channel: 0, stance: 0, flow: 0, twin: 0, jade: 0, vow: 0, bond: 0, rally: 0, orders: 0, decree: 0, hunt: 0, bare: 0, star: 0, rage: 0, fetter: 0 },
     shield: 0, frost: 0, halo: -1, prey: -1, armor: 0, weapon: 0, load: 0, orb: 0, use: false, bleed: 0, buffer: "" as Action | "", ttl: 0, anim: "", intent: "", assist: {} as Record<number, number>,
     /** gauge：各特務被動的累積量；doom：死期層數；again：可再按一次的按鍵；by：各狀態由誰施加；heed：已響應帥令的隊友；once：本回合用過的一次性效果；chip：玉片承受的小傷害；mem：被動記住的對象 */
     gauge: 0, doom: 0, again: "" as "" | "Q" | "E" | "R", by: {} as Record<string, number>, heed: 0, once: 0, chip: 0, mem: -1,

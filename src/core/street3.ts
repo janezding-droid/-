@@ -5,6 +5,7 @@ import { push } from "./hit";
 import { shift } from "./move";
 import { blocked, ray } from "./world";
 import { pace } from "./mirage";
+import { burst } from "./street1";
 import { Effect, Game, Kit, P, V, add, angle, chest, clear, cone, dent, dir, dist, dist3, eye, floorAt, foes, hit, level, mates, offset, pick, raze, reveal, sight, strip, wrap } from "./streetkit";
 /** 第三批：裳婷、哨虞、哨騎、鼎渝 */
 const own = (g: Game, p: P, k: string) => g.fx.filter((f) => f.owner === p.id && f.kind === k && f.life > 0);
@@ -75,12 +76,16 @@ export const kits: Record<number, Kit> = {
     Q: ({ bolt }) => { bolt("chirp", 0.2, 62, 62); },
     E: ({ g, p, f, field }) => { for (const e of own(g, p, "sentry")) e.life = 0; field("sentry", f, K.sentry, 60); },
     R: ({ g, p, n, y, ground }) => { add(g, p, "volley", ground(offset(p, y, 0.6)), 1.8, 2.1, n, false, 0, y); },
+    plus: (_g, p, q, basic) => { if (!basic || !q.t.seen) return 0; q.t.seen = Math.min(2.5, q.t.seen + 0.8); void p; return K.perch; },
     ends: { chirp: (g, p, f) => { const q = g.ps[f.hits[0]], y = q ? floorAt(q.x, q.z, q.y + 0.3, g.fx) : f.y; add(g, p, "chirper", q ? { x: q.x, y, z: q.z } : f, 0.4, 3.2).hp = 25; } },
     steps: {
       chirper: (g, p, f) => { if (f.stage > 1 || f.time < 0.35 + f.stage * 1.5) return; f.stage++; g.emit("chirp", p, p, 0, "chirper", f); for (const q of foes(g, p)) if (dist3(q, f) < K.chirp) reveal(g, p, q, 1); },
       sentry: (g, p, f) => { if (f.time < 0.6) return; const q = foes(g, p).find((q) => !q.t.cloak && dist(q, f) < f.r && Math.abs(q.y - f.y) < 3.2); if (!q) return; f.life = 0; reveal(g, p, q, 1); g.emit("chirp", p, q, 0, "sentry", f); },
       volley: (g, p, f) => {
-        if (f.stage > 2 || f.time < 0.3 + f.stage * 0.7) return; f.stage++; g.emit("slam", p, p, f.stage, "volley", offset(f, f.yaw, 10)); raze(g, p, f, f.damage, (e) => strip(f, f.yaw, e, K.volley, f.r + 0.3) && Math.abs(e.y - f.y) < 5);
+        if (f.stage > 2) return;
+        // 波次之間朝顯形的敵人轉動，每波最多十二度
+        if (f.stage && f.time > 0.3 + (f.stage - 1) * 0.7 + 0.1 && f.vy < f.stage) { f.vy = f.stage; const q = foes(g, p).filter((q) => q.t.seen && dist(q, f) < K.volley && Math.abs(wrap(angle(f, q) - f.yaw)) < 0.6).sort((a, b) => dist(a, f) - dist(b, f))[0]; if (q) f.yaw = wrap(f.yaw + Math.max(-0.21, Math.min(0.21, wrap(angle(f, q) - f.yaw)))); }
+        if (f.time < 0.3 + f.stage * 0.7) return; f.stage++; g.emit("slam", p, p, f.stage, "volley", offset(f, f.yaw, 10)); raze(g, p, f, f.damage, (e) => strip(f, f.yaw, e, K.volley, f.r + 0.3) && Math.abs(e.y - f.y) < 5);
         for (const q of foes(g, p)) if (strip(f, f.yaw, q, K.volley, f.r + 0.25) && Math.abs(q.y - f.y) < 5) { const c = chest(q); if (clear(c, { x: c.x, y: c.y + 7, z: c.z }, g.fx) || clear({ x: f.x, y: f.y + 2.2, z: f.z }, c, g.fx)) hit(g, p, q, f.damage, false, "volley"); }
       },
     },
@@ -88,8 +93,9 @@ export const kits: Record<number, Kit> = {
   // 哨騎
   21: {
     Q: ({ g, p, n, b, y, field }) => {
-      field("whistle", p, 14, 0.45, 0); for (const m of mates(g, p)) if (m === p || (dist(m, p) < 14 && level(p, m, 4) && (dist(m, p) < 3 || Math.cos(angle(p, m) - y) > 0.7))) { m.t.swift = Math.max(m.t.swift, K.march); if (m !== p) { m.t.orders = K.march; m.by.orders = p.id; } g.emit("mend", p, m); }
-      for (const q of cone(g, p, y, 14, 0.75)) if (hit(g, p, q, n, b, "whistle")) push(g, q, p, 1.2);
+      const all = own(g, p, "campflag").some((f) => dist(f, p) < 4), w = field("whistle", p, 14, 0.45, 0); w.stage = all ? 1 : 0; // 站在軍旗旁：號音傳向四面八方
+      for (const m of mates(g, p)) if (m === p || (dist(m, p) < 14 && level(p, m, 4) && (all || dist(m, p) < 3 || Math.cos(angle(p, m) - y) > 0.7))) { m.t.swift = Math.max(m.t.swift, K.march); if (m !== p) { m.t.orders = K.march; m.by.orders = p.id; } g.emit("mend", p, m); }
+      for (const q of cone(g, p, y, 14, all ? -2 : 0.75)) if (hit(g, p, q, n, b, "whistle")) push(g, q, p, 1.2);
     },
     can: (g, p, k) => k !== "E" || !carrying(g, p),
     E: ({ g, p, field }) => { for (const e of own(g, p, "campflag")) e.life = 0; field("campflag", p, 3, K.camp).hp = 80; p.again = "E"; p.t.again = K.camp; },
@@ -97,12 +103,13 @@ export const kits: Record<number, Kit> = {
     again: (g, p) => { if (p.t.channel || carrying(g, p) || !own(g, p, "campflag").length || p.t.again > K.camp - 0.3) return; p.t.channel = 0.6; add(g, p, "muster", p, 3, 0.6); g.emit("warn", p, p, 0, "E"); },
     tick: (g, p) => { if (p.t.again && !own(g, p, "campflag").length) p.t.again = 0; },
     steps: {
+      hornblast: (g, p, f) => burst(g, p, f, (q) => { push(g, q, f, 2.5); q.t.slow = Math.max(q.t.slow, 1.5); }),
       campflag: (_g, p, f) => { if (p.dead) f.life = Math.min(f.life, 0.1); if (p.t.channel) f.life = Math.max(f.life, 0.1); },
       muster: (g, p, f) => {
         follow(p, f); if (p.dead || p.t.air || (p.t.mute && !p.t.rally) || p.t.gag) { f.life = 0; p.t.channel = 0; p.t.again = 0; return; } if (f.life > 0) return; p.t.channel = p.t.again = 0;
         const c = own(g, p, "campflag")[0]; if (!c) return; const crew = mates(g, p).filter((m) => m === p || (dist3(m, p) < 3 && !carrying(g, m) && !m.bar)), from = { x: p.x, y: p.y, z: p.z };
         crew.forEach((m, i) => { const v = room(g, [0, 1, 2, 3, 4, 5, 6, 7].map((j) => offset(c, i * 2.1 + j * 0.785, m === p ? 0.8 : 1.5)), c) ?? { x: c.x, y: c.y, z: c.z }; Object.assign(m, v, { vx: 0, vy: 0, vz: 0, ground: true }); m.t.rush = 0; g.emit("blink", m); });
-        c.life = 0; g.emit("recall", p, p, crew.length, "campflag", c); g.emit("blink", p, p, 0, "E", from);
+        c.life = 0; add(g, p, "hornblast", c, 5, 0.3, 45); g.emit("recall", p, p, crew.length, "campflag", c); g.emit("blink", p, p, 0, "E", from);
       },
     },
   },
@@ -116,7 +123,7 @@ export const kits: Record<number, Kit> = {
     ends: {
       // 擋下攻擊：滑到對手身後，稍後補上一刀。超過十二公尺只得到急流
       stance: (g, p) => {
-        const q = g.ps[p.by.riptide]; for (const f of own(g, p, "stance")) { f.life = 0; f.stage = 1; } p.t.flow = 3; p.gauge = 1; p.t.lock = 0; p.st.parry++; g.emit("parry", p, q, 0, "stance"); if (!q || q.dead || dist3(p, q) > 12 || Math.abs(p.y - q.y) > 3) return;
+        const q = g.ps[p.by.riptide]; for (const f of own(g, p, "stance")) { f.life = 0; f.stage = 1; } p.t.flow = 3; p.gauge = 1; p.cd.E = 0; p.t.lock = 0; p.st.parry++; g.emit("parry", p, q, 0, "stance"); if (!q || q.dead || dist3(p, q) > 12 || Math.abs(p.y - q.y) > 3) return;
         const back = angle(p, q), v = room(g, [0, 0.5, -0.5, 1, -1, 1.6, -1.6].map((a) => offset(q, back + a, 1.6)), q); if (!v) return; const a = { x: p.x, y: p.y, z: p.z };
         Object.assign(p, v, { vx: 0, vy: 0, vz: 0, ground: true }); p.yaw = angle(p, q); p.pitch = 0; p.t.bind = 0.2; p.t.safe = 0.12; q.t.lock = Math.max(q.t.lock, 0.3); const e = add(g, p, "riptide", p, 3.2, 0.4, agents[25].skills.Q.damage, false, 0, p.yaw); e.stage = 0; e.period = q.id; e.vy = Math.hypot(v.x - a.x, v.z - a.z); g.emit("dash", p);
       },

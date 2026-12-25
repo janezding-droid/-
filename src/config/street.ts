@@ -40,13 +40,13 @@ export const marks: Record<number, { head?: number; gap?: number; hit?: number }
 /** 技能的固定數值，模擬與資料卡共用 */
 export const K = {
   steady: 2.5, dash1: 12, dash2: 7, again: 0.4, hoof: 22, hooves: 5,
-  aegis: 320, hold: 4, refund: 5, mesa: 2.5, mesaLife: 10,
+  aegis: 320, hold: 4, brunt: 60, refund: 5, mesa: 2.5, mesaLife: 10,
   rage: 60, brace: 1.2, cleft: 10, axe: 3,
   poison: 5, fog: 4, thorn: 90,
   steps: 3, step: 6, seven: 60,
-  jade: 50, jadeLife: 8, chip: 60, screen: 180, vow: 5,
+  jade: 50, jadeLife: 8, chip: 60, screen: 180, shard: 24, vow: 5,
   echo: 4, silk: 12, back: 2.5, shades: 4.5,
-  chirp: 9, sentry: 7, volley: 30,
+  chirp: 9, sentry: 7, volley: 30, perch: 18,
   march: 4, camp: 6, rally: 4,
   spears: 4, spear: 12,
   ink: 7, rewrite: 2, veil: 10, inkguard: 50, blot: 0.5, reclaim: 6, sense: 18, gag: 5,

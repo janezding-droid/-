@@ -32,9 +32,9 @@ export const kits: Record<number, Kit> = {
   // 貫成
   13: {
     Q: ({ p, field }) => { p.t.steady = K.steady; field("steady", p, 1, K.steady); },
-    E: ({ p, n, field }) => { const t = K.dash1 / 20; p.t.rush = t; field("charger", p, 1.5, t, n); },
+    E: ({ p, n, field }) => { p.gauge = 0; p.mem = p.t.steady ? 2 : 1; const t = K.dash1 / 20; p.t.rush = t; field("charger", p, 1.5, t, n); },
     R: ({ g, p, n, y, ground }) => { for (let j = 0; j < K.hooves; j++) add(g, p, "cavalry", ground(offset(p, y, 1.2)), 2.5, K.hoof / 19, n, false, 19, y, 0.001 + j * 0.38).stage = j; },
-    again: (g, p) => { const t = K.dash2 / 20; p.t.again = 0; p.t.lock = 0; p.t.rush = t; add(g, p, "charger", p, 1.5, t, 40, true).stage = 1; g.emit("dash", p); },
+    again: (g, p) => { const t = K.dash2 / 20; p.t.again = 0; p.t.lock = 0; p.t.rush = t; add(g, p, "charger", p, 1.5, t, 40, true).stage = ++p.gauge; g.emit("dash", p); },
     after: (g, p, q, basic, k) => { if (p.t.steady && (basic || k === "charger")) { p.t.steady = 0; push(g, q, p, 3); for (const f of g.fx) if (f.kind === "steady" && f.owner === p.id) f.life = Math.min(f.life, 0.2); } },
     steps: {
       steady: (_g, p, f) => { if (p.dead || !p.t.steady) f.life = Math.min(f.life, 0.1); follow(p, f); },
@@ -44,7 +44,7 @@ export const kits: Record<number, Kit> = {
         p.vx = d.x * 20; p.vz = d.z * 20; follow(p, f); crumble(g, p, offset(p, f.yaw, 1), 1.9); raze(g, p, f, 999, (e) => swept(e, offset(p, f.yaw, 0.6), 1.2));
         for (const q of foes(g, p)) if (fresh(f, q) && level(p, q) && dist(p, q) < f.r + 0.3 && Math.cos(angle(p, q) - f.yaw) > -0.2) { const ok = hit(g, p, q, f.damage, f.b, "charger"); f.hits.push(ok ? q.id : -10 - q.id); if (ok) push(g, q, p, 1.4); else if (q.t.counter) { end(); p.t.lock = 0.4; return; } }
         if (f.time > 0.12 && went < 6) end();
-        if (f.life <= 0) { end(); if (f.stage) p.t.lock = 0.6; else { p.again = "E"; p.t.again = K.again; } }
+        if (f.life <= 0) { end(); if (f.stage >= p.mem) p.t.lock = 0.6; else { p.again = "E"; p.t.again = K.again; } }
       },
       cavalry: (g, p, f, dt) => { if (p.dead && f.time < dt * 1.5) { f.life = 0; return; } const d = dir(f.yaw); crumble(g, p, f, 2.6); sweep(g, p, f, dt, 1, 999, (q) => push(g, q, { x: q.x - d.x, y: q.y, z: q.z - d.z }, 1.7)); },
     },
@@ -88,8 +88,11 @@ export const kits: Record<number, Kit> = {
   // 郡埕
   22: {
     Q: ({ bolt }) => { bolt("javelin", 0.2, 50, 24); },
-    can: (g, p, k) => k !== "E" || g.fx.some((f) => f.kind === "spear" && f.owner === p.id && f.life > 0),
-    E: ({ g, p, n, b }) => { const tally: number[] = []; for (const f of g.fx) if (f.kind === "spear" && f.owner === p.id && f.life > 0) { f.life = 0; const e = add(g, p, "recall", { x: f.x, y: f.y + 1, z: f.z }, 0.55, 2.4, n, b, 0, angle(f, p)); (e as Effect & { tally: number[] }).tally = tally; } },
+    can: (g, p, k) => k !== "E" || g.fx.some((f) => (f.kind === "spear" || f.kind === "palisade") && f.owner === p.id && f.life > 0),
+    E: ({ g, p, n, b }) => { const tally: number[] = [];
+      // 大招留下的矛柵也聽號令
+      for (const f of g.fx.filter((f) => f.kind === "palisade" && f.owner === p.id && f.life > 0)) { f.life = 0; const s = dir(f.yaw + Math.PI / 2); for (let j = -2; j <= 2; j++) { const v = { x: f.x + s.x * j * 1.6, y: f.y + 1, z: f.z + s.z * j * 1.6 }; (add(g, p, "recall", v, 0.55, 2.4, n, b, 0, angle(v, p)) as Effect & { tally: number[] }).tally = tally; } }
+      for (const f of g.fx) if (f.kind === "spear" && f.owner === p.id && f.life > 0) { f.life = 0; const e = add(g, p, "recall", { x: f.x, y: f.y + 1, z: f.z }, 0.55, 2.4, n, b, 0, angle(f, p)); (e as Effect & { tally: number[] }).tally = tally; } },
     R: ({ g, p, n, y, ground }) => { add(g, p, "phalanx", ground(offset(p, y, 1.4)), 3.5, 18 / 13, n, false, 13, y); },
     ends: { javelin: (g, p, f) => { const y = floorAt(f.x, f.z, f.y, g.fx, 0.1), own = g.fx.filter((e) => e.kind === "spear" && e.owner === p.id && e.life > 0); if (own.length >= K.spears) own[0].life = 0; add(g, p, "spear", { x: f.x, y, z: f.z }, 0.4, K.spear, 0, false, 0, f.yaw); } },
     steps: {

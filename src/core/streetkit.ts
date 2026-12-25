@@ -13,6 +13,7 @@ export type Kit = {
   /** 施放條件；回傳 false 時不消耗資源 */ can?: (g: Game, p: P, k: "Q" | "E" | "R") => boolean;
   /** 再按一次 */ again?: (g: Game, p: P, k: "Q" | "E" | "R") => void;
   /** 每刻的被動 */ tick?: (g: Game, p: P, dt: number) => void;
+  /** 舉盾、固守等狀態中仍能按的招式；回傳是否已處理 */ mid?: (g: Game, p: P, k: string) => boolean;
   /** 近戰普攻揮出時 */ swing?: (g: Game, p: P) => void;
   /** 命中前追加的傷害基數 */ plus?: (g: Game, p: P, q: P, basic: boolean, k: string) => number;
   /** 命中後 */ after?: (g: Game, p: P, q: P, basic: boolean, k: string, n: number) => void;
@@ -20,7 +21,7 @@ export type Kit = {
 /** 構造物：有生命值、可以被打掉的場上效果。靈鷹是活物，不算 */
 export const isBuild = (f: Effect) => f.hp > 0 && f.kind !== "hawk";
 /** 牆形構造物的半寬；其他構造物的實體半徑（與作用範圍分開） */
-const wall: Record<string, number> = { bulwark: 2, screen: 1 }, bulk: Record<string, number> = { beacon: 0.5, knellbell: 0.8, banner: 0.5, seed: 0.35, chirper: 0.35, campflag: 0.45, echo: 0.55 };
+const wall: Record<string, number> = { bulwark: 2, screen: 1, wallfly: 2 }, bulk: Record<string, number> = { beacon: 0.5, knellbell: 0.8, banner: 0.5, seed: 0.35, chirper: 0.35, campflag: 0.45, echo: 0.55 };
 const tall: Record<string, number> = { beacon: 1.9, knellbell: 1.9, banner: 2.6, campflag: 2.2, echo: 1.8, seed: 0.4, chirper: 0.5 };
 /** 點 v（半徑 r）是否碰到構造物 */
 export function reached(e: Effect, v: V, r: number) {

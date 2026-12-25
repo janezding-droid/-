@@ -231,6 +231,7 @@ function strike(g: Game, p: P, f: Effect) {
   if (f.kind === "flare") return;
   if (f.kind === "hawk") { if (g.ps.some((q) => !q.dead && q.team !== p.team && !q.t.safe && body(q, f) < f.r + 0.4)) f.life = 0; return; }
   if (p.a === 2 && (f.kind === "basic" || f.kind === "dragon")) for (const e of g.fx) if (e.kind === "barrel" && e.owner === p.id && e.life > 0 && dist3(f, { ...e, y: e.y + 0.55 }) < 0.85 + f.r) { boom(g, p, e, true); if (f.kind === "basic") { f.life = 0; return; } }
+  if (p.a === 29 && f.kind === "basic" && f.stage !== 7 && g.fx.some((e) => e.kind === "snarenet" && e.owner === p.id && e.life > 0 && reached(e, f, f.r))) { f.stage = 7; g.emit("ricochet", p, p, 0, "netarrow", f); }
   const low = ["meteor", "wave", "tide", "wolf"].includes(f.kind), c = low ? { ...f, y: f.y + 0.8 } : f;
   for (const e of g.fx) {
     const q = g.ps[e.owner];
