@@ -57,7 +57,7 @@ def body(k, h, i):
     # 腰帶與小包
     pw, pz = np.abs(c[(b == "pelvis") & (y > J["pelvis"][1] + .03), 0]).max(), [c[b == "pelvis", 2].min(), c[b == "pelvis", 2].max()]; by = J["pelvis"][1] + .085
     k.loft([[(x, by + dy, z) for x, z in superring(0, sum(pz) / 2 - .005, pw + g_, (pz[1] - pz[0]) / 2 + g_, (pz[1] - pz[0]) / 2 + g_ - .01, 32)] for dy, g_ in ((-.026, .016), (-.02, .026), (.02, .026), (.026, .016))], "#2a2b30", METAL, "pelvis", False)
-    k.block((.07, .055, .03), trim, METAL, "pelvis", None, (0, by, pz[1] + .024)); [k.block((.055, .07, .035), acc, PLATE, "pelvis", rot((0, 1, 0), a), (x * pw * 1.12, by - .045, z)) for x, z, a in ((1, .03, 80), (-1, .03, -80), (.72, -.09, 145), (-.72, -.09, -145))]
+    k.block((.07, .055, .03), trim, METAL, "pelvis", None, (0, by, pz[1] + .024)); [None if s.get('id') else k.block((.055, .07, .035), acc, PLATE, "pelvis", rot((0, 1, 0), a), (x * pw * 1.12, by - .045, z)) for x, z, a in ((1, .03, 80), (-1, .03, -80), (.72, -.09, 145), (-.72, -.09, -145))]
     for q in "lr":
         sg = 1 if q == "l" else -1; TH, CA = b == "thigh_" + q, b == "calf_" + q
         if i not in (4, 10): k.shell(h, TH & (t > .2) & (t < .74) & ((n[:, 2] > -.1) | (n[:, 0] * sg > .3)), th * .8, main, trim=acc, smooth=6, bone=None)
@@ -129,9 +129,10 @@ def body(k, h, i):
 import roster as _r
 SPEC += _r.SPEC; HEAD += _r.HEAD
 def FZ_(): return np.array([[1, 0, 0], [0, 0, -1.], [0, 1, 0]])
+PAD = [.03]      # 裙圍外擴；街區 17 位的腿甲較厚，由 street_roster.py 放寬
 def skirt(k, h, length, spans, col, mat, thick, edge, flare):
     """腰甲／長袍：權重由骨盆漸變到左右大腿與小腿，跟隨步伐擺動"""
-    b, c = h.bone, h.fc; P = b == "pelvis"; w = np.abs(c[P, 0]).max() + .03; z0, z1 = c[P, 2].min() - .035, c[P, 2].max() + .035; y0 = h.head["pelvis"][1] + .07; mz = (z0 + z1) / 2; d = (z1 - z0) / 2
+    b, c = h.bone, h.fc; P = b == "pelvis"; w = np.abs(c[P, 0]).max() + PAD[0]; z0, z1 = c[P, 2].min() - PAD[0] - .005, c[P, 2].max() + PAD[0] + .005; y0 = h.head["pelvis"][1] + .07; mz = (z0 + z1) / 2; d = (z1 - z0) / 2
     def S(u, v): f = 1 + v * flare / .16; return np.array((math.sin(u) * w * f, y0 - length * v, mz + math.cos(u) * d * f * (1 + .1 * v)))
     def W(u, v):
         l = .5 + .5 * math.tanh(math.sin(u) * 3); g = min(.85, v * length * 2.4); kn = max(0, min(1, (v * length - .42) / .3)) * .75; o = {"pelvis": 1 - g}
