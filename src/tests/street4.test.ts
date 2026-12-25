@@ -1,3 +1,7 @@
+import { Game } from "../core/game";
+import { mirages } from "../core/mirage";
+import { rules } from "../config/rules";
+import { coreRules, coreSetup, formats } from "../config/core";
 import { expect, test } from "vitest";
 import { hit } from "../core/hit";
 import { K } from "../config/street";
@@ -70,3 +74,9 @@ test("第四批 AI 會使用三個技能；會去牽魂、踩熄魂火，看見�
 test("街區特務的每個效果都有自己的更新流程，或列為不造成傷害", () => {
   for (let a = 13; a < 30; a++) for (const k of ["Q", "E", "R"] as const) { const { g, p, q, m, run } = field(a, 1); tough(q); g.core.st = "drop"; Object.assign(m, { dead: 0, x: 2, z: p.z - 1 }); if (a === 26 && k === "R") { m.dead = -1; soul(g, p, 2, p.x + 1, p.z); } if (a === 27) put(g, p, "beacon", p.x, p.z - 5, 60); if (a === 22) put(g, p, "spear", p.x, p.z - 5, 0); const seen = new Set<string>(); run(0.03, { act: k }); for (let i = 0; i < 260; i++) { run(1 / 60); for (const f of g.fx) if (f.owner === 0 && !f.speed && !f.kind.startsWith("cast")) seen.add(f.kind); } for (const n of seen) expect(steps[n] || inert.includes(n) || ["spear", "cavalry"].includes(n), `${agents[a].name} ${k}：${n}`).toBeTruthy(); expect(g.events.some((e) => e.kind === "hit" && e.n === 0 && e.id === 0), `${agents[a].name} ${k} 出現零傷害命中`).toBe(false); }
 });
+test("三十名特務混戰：快照兩端的狀態與效果一致，且沒有無效數值", () => {
+  for (const base of [0, 10, 20]) {
+    const g = new Game({ ...rules, ...coreRules, ...formats.core4, ...coreSetup(5), size: 5, bots: 0, ai: 2, seed: 31 + base, prep: 0.1 }, Array.from({ length: 10 }, (_, i) => base + ((i * 3) % 10)), 0); let old: Game | undefined; g.ps.forEach((p) => { p.load = 3; });
+    for (let i = 0; i < 60 * 45 && g.phase !== "end"; i++) { g.step(); if (i % 60 === 0) for (const p of g.ps) if (!p.dead) p.orb = 9; if (i % 30) continue; const c: Game = (old = unpack(pack(g, i % 60 === 0), old)); expect(c.fx.length).toBe(g.fx.length); g.fx.forEach((f, j) => { for (const k of ["owner", "stage", "hp", "yaw", "vy", "r", "life", "x", "y", "z"] as const) expect(c.fx[j][k], f.kind + "." + k).toBeCloseTo(f[k], 2); }); g.ps.forEach((p, j) => { for (const k of Object.keys(p.t) as (keyof typeof p.t)[]) expect(c.ps[j].t[k], p.a + "." + k).toBeCloseTo(p.t[k], 2); expect([c.ps[j].gauge, c.ps[j].doom, c.ps[j].again, c.ps[j].once].map((v) => (typeof v === "number" ? Math.round(v * 100) : v))).toEqual([p.gauge, p.doom, p.again, p.once].map((v) => (typeof v === "number" ? Math.round(v * 100) : v))); for (const v of [p.x, p.y, p.z, p.hp, p.yaw]) expect(Number.isFinite(v)).toBe(true); }); expect(mirages(c).map((m) => m.id)).toEqual(mirages(g).map((m) => m.id)); }
+  }
+}, 60000);

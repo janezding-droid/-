@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { heal, hit, guard } from "../core/hit";
 import { cast } from "../core/skills";
-import { K } from "../config/street";
+import { K, marks } from "../config/street";
 import { agents } from "../config/agents";
 import { dist, angle } from "../core/model";
 import { floorAt } from "../core/world";
@@ -27,8 +27,8 @@ test("峻欽：岩台震飛敵人、站得上去，十秒後消失；不會把�
   const c = field(14, 0); c.p.pitch = -0.19; Object.assign(c.g.core, { st: "live", t: 40, x: c.p.x, y: 0, z: c.p.z - 8 }); c.run(0.05, { act: "R" }); expect(c.p.orb).toBe(9);
 });
 // ── 茈菘
-test("茈菘：連續三次普攻同一人才中毒；中毒每秒四點、治療與護盾減半、不疊加", () => {
-  const { g, p, q, run } = field(16, 0); tough(q); for (let i = 0; i < 2; i++) hit(g, p, q, 10, true, "basic"); expect(q.t.poison).toBe(0); hit(g, p, q, 10, true, "basic"); expect(q.t.poison).toBeCloseTo(5); const a = q.st.taken; run(2); expect(q.st.taken - a).toBeCloseTo(8, 0); q.hp = 1000; heal(g, q, 100); expect(q.hp).toBeCloseTo(1000 + 50 * g.r.mend); guard(g, q, 40, 3); expect(q.shield).toBeCloseTo(20 * g.r.mend);
+test("茈菘：連續三次普攻同一人才中毒；中毒持續扣血、治療與護盾減半、不疊加", () => {
+  const { g, p, q, run } = field(16, 0); tough(q); for (let i = 0; i < 2; i++) hit(g, p, q, 10, true, "basic"); expect(q.t.poison).toBe(0); hit(g, p, q, 10, true, "basic"); expect(q.t.poison).toBeCloseTo(5); const a = q.st.taken; run(2); expect(q.st.taken - a).toBeCloseTo(K.poison * 2, 0); q.hp = 1000; heal(g, q, 100); expect(q.hp).toBeCloseTo(1000 + 50 * g.r.mend); guard(g, q, 40, 3); expect(q.shield).toBeCloseTo(20 * g.r.mend);
 });
 test("茈菘：藤種感應後噴發毒霧，隔牆不觸發，也可以打掉", () => {
   const { g, p, q, run } = field(16, 0); tough(q); q.z = p.z - 9; p.pitch = -0.25; run(0.05, { act: "Q" }); run(2.2); expect(q.t.poison).toBeGreaterThan(0); expect(g.fx.some((f) => f.kind === "miasma")).toBe(true);
@@ -37,13 +37,13 @@ test("茈菘：藤種感應後噴發毒霧，隔牆不觸發，也可以打掉",
 });
 test("茈菘：藤線替穿過的隊友回血一次，讓敵人中毒緩速；藤環硬闖定身，衝刺技能可越過", () => {
   const { g, p, q, m, run } = field(16, 0); tough(q); p.pitch = -0.2; run(0.05, { act: "E" }); run(0.5); const f = g.fx.find((e) => e.kind === "vine")!; Object.assign(m, { dead: 0, x: f.x, z: f.z, hp: 100 }); Object.assign(q, { x: f.x + 0.3, z: f.z - 1 }); run(0.3); expect(m.hp).toBeCloseTo(100 + 25 * g.r.mend); expect(q.t.poison).toBeGreaterThan(0); expect(q.t.slow).toBeGreaterThan(0); run(0.5); expect(m.hp).toBeCloseTo(100 + 25 * g.r.mend);
-  const c = field(16, 0); tough(c.q); c.q.z = c.p.z - 12; c.p.pitch = -0.128; c.run(0.05, { act: "R" }); c.run(6); expect(c.q.st.taken).toBeGreaterThan(155); expect(c.q.st.taken).toBeLessThan(190); expect(c.q.t.root).toBe(0);
+  const c = field(16, 0); tough(c.q); c.q.z = c.p.z - 12; c.p.pitch = -0.128; c.run(0.05, { act: "R" }); c.run(6); expect(c.q.st.taken).toBeGreaterThan(dmg(16, "R") - 5); expect(c.q.st.taken).toBeLessThan(dmg(16, "R") + 6 * K.poison + 5); expect(c.q.t.root).toBe(0);
   for (const rush of [false, true]) { const r = field(16, 0); tough(r.q); const e = put(r.g, r.p, "cage", r.q.x, r.q.z, 0); Object.assign(e, { r: 6, life: 4.5, damage: 160 }); r.p.z = 40; r.run(0.2); if (rush) r.q.t.rush = 0.5; r.q.x += 6.4; const h = r.q.st.taken; r.run(0.04); expect(r.q.st.taken - h > 85).toBe(!rush); expect(r.q.t.root > 0.5).toBe(!rush); }
 });
 // ── 崇役
 test("崇役：附近敵人越多減傷越高；帥令讓每名隊友的第一擊追加，只算一次", () => {
   const a = field(24, 1); tough(a.p); hit(a.g, a.q, a.p, 100, false, "x"); expect(a.p.st.taken).toBeCloseTo(95, 0); Object.assign(a.n, { dead: 0, x: a.p.x + 2, z: a.p.z }); hit(a.g, a.q, a.p, 100, false, "x"); expect(a.p.st.taken).toBeCloseTo(185, 0);
-  const { g, p, q, m, run } = field(24, 1, 13); tough(q); Object.assign(m, { dead: 0 }); q.z = p.z - 10; run(0.05, { act: "Q" }); run(0.6); expect(q.t.decree).toBeGreaterThan(3); for (const [who, n] of [[p, 30], [p, 10], [m, 30], [m, 10]] as const) { const h = q.st.taken; hit(g, who, q, 10, false, "x"); expect(q.st.taken - h).toBeCloseTo(n, 0); }
+  const { g, p, q, m, run } = field(24, 1, 13); tough(q); Object.assign(m, { dead: 0 }); q.z = p.z - 10; run(0.05, { act: "Q" }); run(0.6); expect(q.t.decree).toBeGreaterThan(3); for (const [who, n] of [[p, 10 + K.decree], [p, 10], [m, 10 + K.decree], [m, 10]] as const) { const h = q.st.taken; hit(g, who, q, 10, false, "x"); expect(q.st.taken - h).toBeCloseTo(n, 0); }
   const n = field(24, 0); for (const x of [-1.2, 0, 1.2]) put(n.g, n.p, "wall", n.q.x + x, n.q.z + 1.4, 0).r = 0.6; n.run(0.05, { act: "Q" }); expect(n.p.load).toBe(3);
 });
 test("崇役：旗下敵人無法閃避、隊友不受擊退，旗子可打掉；陣地內外互打只剩四成", () => {
@@ -66,7 +66,7 @@ test("虹胤：沒有烽火台不能引爆；火浪朝瞄準方向；燎原同�
 });
 // ── 鷹橡
 test("鷹橡：網在兩牆之間拉滿、纏住一人後消失、可打掉；觸發後顯形並強化下一箭", () => {
-  const { g, p, q, run } = field(29, 1); tough(q); for (const x of [-2.6, 2.6]) put(g, p, "wall", x, p.z - 6, 0).r = 0.6; q.z = p.z - 9; p.pitch = -0.255; run(0.05, { act: "Q" }); run(0.9); const f = g.fx.find((e) => e.kind === "snarenet")!; expect(f.r).toBeGreaterThan(1.7); expect(f.r).toBeLessThanOrEqual(2.5); run(0.9, {}, { z: 1 }); expect(f.life).toBeLessThanOrEqual(0); expect(q.t.root).toBeGreaterThan(0.1); expect(q.t.seen).toBeGreaterThan(2); expect(p.t.hunt).toBeGreaterThan(5); const h = q.st.taken; hit(g, p, q, 10, true, "basic"); hit(g, p, q, 10, true, "basic"); expect(q.st.taken - h).toBeCloseTo(20 * g.r.ttk + 25, 0);
+  const { g, p, q, run } = field(29, 1); tough(q); for (const x of [-2.6, 2.6]) put(g, p, "wall", x, p.z - 6, 0).r = 0.6; q.z = p.z - 9; p.pitch = -0.255; run(0.05, { act: "Q" }); run(0.9); const f = g.fx.find((e) => e.kind === "snarenet")!; expect(f.r).toBeGreaterThan(1.7); expect(f.r).toBeLessThanOrEqual(2.5); run(0.9, {}, { z: 1 }); expect(f.life).toBeLessThanOrEqual(0); expect(q.t.root).toBeGreaterThan(0.1); expect(q.t.seen).toBeGreaterThan(2); expect(p.t.hunt).toBeGreaterThan(5); const h = q.st.taken; hit(g, p, q, 10, true, "basic"); hit(g, p, q, 10, true, "basic"); expect(q.st.taken - h).toBeCloseTo(20 * g.r.ttk * (marks[29]?.hit ?? 1) + 25, 0);
   const s = field(29, 1); const n = put(s.g, s.p, "snarenet", 0, s.q.z + 2, 80); n.r = 1.8; n.hp = 20; s.run(0.8, {}, { act: "A" }); expect(n.life).toBeLessThanOrEqual(0); expect(s.q.t.root).toBe(0);
 });
 test("鷹橡：捕獸夾同時一個、踩中定身、跳過就沒事；獵圍把人往中央推，從缺口可以逃出", () => {

@@ -76,7 +76,7 @@ export function spared(g: Game, p: P, q: P, n: number, k: string) {
 }
 /** 彙靈承擔的傷害：不再觸發其他效果，但會先扣護盾 */
 function bear(g: Game, p: P, m: P, n: number, k: string) {
-  const a = Math.min(n, m.shield); m.shield -= a; n = Math.min(m.hp, n - a); m.hp -= n; m.st.taken += n; p.st.dmg += n; m.t.combat = g.r.combat; m.assist[p.id] = g.tick; g.emit("hit", p, m, Math.round(n), "bond"); if (m.hp <= 0) fall(g, p, m, n, k);
+  const a = Math.min(n, m.shield); m.shield -= a; n = Math.min(m.hp, n - a); m.hp -= n; m.st.taken += n; p.st.dmg += n; p.st.src[slots[k] ?? (k === "basic" ? 0 : 4)] += n; m.t.combat = g.r.combat; m.assist[p.id] = g.tick; g.emit("hit", p, m, Math.round(n), "bond"); if (m.hp <= 0) fall(g, p, m, n, k);
 }
 /** 命中之後 */
 export function landed(g: Game, p: P, q: P, n: number, basic: boolean, k: string) {

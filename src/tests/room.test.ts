@@ -21,16 +21,16 @@ const player = async (link: { db: never; uid: string }, code: string, name: stri
 test.skipIf(!process.env.TEST_RTDB)("RTDB 進房選角、換隊、準備、開戰與操作同步", async () => {
   const c = cloud(["alpha", "bravo", "charlie"]), setup = { mode: "quick", size: 2, ai: 0 };
   try {
-    const a = await player(c[0] as never, "", "甲", 0, setup), code = a.party!.code; expect(code).toMatch(CODE); await vi.waitFor(() => expect(a.s?.people).toHaveLength(1));
+    const a = await player(c[0] as never, "", "甲", 26, setup), code = a.party!.code; expect(code).toMatch(CODE); await vi.waitFor(() => expect(a.s?.people).toHaveLength(1));
     const b = await player(c[1] as never, code, "乙<b>", 5, setup); await vi.waitFor(() => expect(b.s?.me?.team).toBe(1)); await vi.waitFor(() => expect(a.s?.people).toHaveLength(2)); expect(b.s?.host).toBe(false); expect(seat(b.s, "甲")?.host).toBe(true);
     // 換到同一隊：與隊友相同的特務會被擋下
-    b.party!.wish({ team: 0 }); await vi.waitFor(() => expect(b.s?.me?.team).toBe(0)); b.party!.wish({ hero: 0 }); await new Promise((r) => setTimeout(r, 250)); expect(b.s?.me?.hero).toBe(5); b.party!.wish({ hero: 7 }); await vi.waitFor(() => expect(a.s?.people.find((p) => !p.host)?.hero).toBe(7));
+    b.party!.wish({ team: 0 }); await vi.waitFor(() => expect(b.s?.me?.team).toBe(0)); b.party!.wish({ hero: 26 }); await new Promise((r) => setTimeout(r, 250)); expect(b.s?.me?.hero).toBe(5); b.party!.wish({ hero: 19 }); await vi.waitFor(() => expect(a.s?.people.find((p) => !p.host)?.hero).toBe(19));
     // 第三人自動補到人少的一隊；房主改人數與賽制，客人同步
     const d = await player(c[2] as never, code, "丙", 3, setup); await vi.waitFor(() => expect(d.s?.me?.team).toBe(1)); a.party!.setup({ mode: "core6", size: 3, ai: 2 }); await vi.waitFor(() => expect(b.s?.setup).toEqual({ mode: "core6", size: 3, ai: 2 }));
     // 房主換到先守隊，編號不再是 0
-    a.party!.wish({ team: 1 }); await vi.waitFor(() => expect(a.s?.me?.team).toBe(1)); b.party!.wish({ ready: true }); await vi.waitFor(() => expect(a.s?.people.find((p) => p.hero === 7)?.ready).toBe(true));
+    a.party!.wish({ team: 1 }); await vi.waitFor(() => expect(a.s?.me?.team).toBe(1)); b.party!.wish({ ready: true }); await vi.waitFor(() => expect(a.s?.people.find((p) => p.hero === 19)?.ready).toBe(true));
     a.party!.kick("charlie"); await vi.waitFor(() => expect(d.why).toContain("移出")); await vi.waitFor(() => expect(a.s?.people).toHaveLength(2));
-    await a.party!.start({ ...rules, ...coreRules, ...formats.core6, ...coreSetup(3), prep: 1 }); await vi.waitFor(() => expect(a.room).toBeTruthy()); const host = a.room!; expect(host.id).toBe(1); expect(host.game.ps.map((p) => p.bot)).toEqual([false, false, true, true, true, true]); expect(host.game.ps.slice(0, 2).map((p) => [p.a, p.name])).toEqual([[7, "乙b"], [0, "甲"]]);
+    await a.party!.start({ ...rules, ...coreRules, ...formats.core6, ...coreSetup(3), prep: 1 }); await vi.waitFor(() => expect(a.room).toBeTruthy()); const host = a.room!; expect(host.id).toBe(1); expect(host.game.ps.map((p) => p.bot)).toEqual([false, false, true, true, true, true]); expect(host.game.ps.slice(0, 2).map((p) => [p.a, p.name])).toEqual([[19, "乙b"], [26, "甲"]]);
     for (let i = 0; i < 160; i++) { host.step({ ...empty(), x: 1 }); if (i % 6 === 5) await new Promise((r) => setTimeout(r, 12)); } await vi.waitFor(() => expect(b.room?.game.tick).toBeGreaterThan(59)); const guest = b.room!; expect(guest.id).toBe(0); expect(guest.rivals).toEqual([1100]); expect(guest.game.r).toMatchObject({ core: true, map: "forge", swap: 5, win: 6 }); expect(host.pending[1]).toBeTruthy(); expect(guest.game.ps[1].x).not.toBe(0);
     for (let i = 0; i < 4; i++) guest.step({ ...empty(), use: true }); await vi.waitFor(() => expect(host.pending[0]?.use).toBe(true));
     await expect(player(c[2] as never, code, "丙", 3, setup)).rejects.toThrow("已經開戰");
