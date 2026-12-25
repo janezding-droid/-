@@ -5,7 +5,7 @@ import { blocked, ray } from "./world";
 import { held } from "./street";
 import { locked } from "./core";
 import { burst } from "./street1";
-import { Effect, Game, Kit, P, V, add, angle, chest, clear, dir, dist, dist3, eye, floorAt, hit, isBuild, mates, offset, pick, sight, target } from "./streetkit";
+import { Effect, Game, Kit, P, V, add, angle, chest, clear, cut, dir, dist, dist3, eye, floorAt, hit, isBuild, mates, offset, pick, sight, target } from "./streetkit";
 /** 第四批：緻璞、辛符、彙靈 */
 const own = (g: Game, p: P, k: string) => g.fx.filter((f) => f.owner === p.id && f.kind === k && f.life > 0);
 const follow = (p: V, f: Effect) => { f.x = p.x; f.y = p.y; f.z = p.z; };
@@ -60,7 +60,7 @@ export const kits: Record<number, Kit> = {
       inkfall: (g, p, f) => burst(g, p, f, undefined),
       rewrite: (g, p, f) => {
         follow(p, f); if (p.dead || p.t.mute || p.t.air) { f.life = 0; return; } if (f.stage) return; const e = g.fx.find((e) => stealable(g, p, e)); if (!e) return;
-        const q = g.ps[e.owner]; f.stage = 1; f.life = 0.35; e.hits = []; g.emit("rewrite", p, q, 0, e.kind, { x: e.x, y: e.y, z: e.z });
+        const q = g.ps[e.owner]; f.stage = 1; f.life = 0.35; e.hits = []; cut(p, K.reclaim); g.emit("rewrite", p, q, 0, e.kind, { x: e.x, y: e.y, z: e.z });
         // 綾帶與鎖鏈連著施放者，改寫等於剪斷；其餘飛行物掉頭飛回去
         if (e.kind === "silk" || e.kind === "hook") { e.life = 0; return; }
         e.owner = p.id; if (e.speed) { const c = chest(q), l = Math.max(0.1, dist(e, c)); e.yaw = angle(e, c); e.pitch = Math.atan2(c.y - e.y, l); e.life = Math.max(e.life, 26 / e.speed); e.vy = e.kind === "flare" ? 2 : 0; }

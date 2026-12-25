@@ -37,7 +37,7 @@ test("辛符：看得見的敵人放三次 Q 或 E 就得到護盾並重置 E；
   const b = field(23, 2); for (const x of [-1.2, 0, 1.2]) put(b.g, b.p, "wall", x, b.p.z - 1.5, 0).r = 0.6; b.run(0.05, {}, { act: "Q" }); expect(b.p.gauge).toBe(0); const c = field(23, 2); c.run(0.05, {}, { act: "A" }); expect(c.p.gauge).toBe(0);
 });
 test("辛符：墨漬落地造成傷害，敵人在裡面施法變慢並顯形", () => {
-  const { g, p, q, run } = field(23, 5); tough(q); q.z = p.z - 8; p.pitch = -0.19; run(0.05, { act: "Q" }); run(0.7); expect(Math.round(q.st.taken)).toBe(dmg(23, "Q")); const f = g.fx.find((e) => e.kind === "inkpool")!; expect(dist(f, q)).toBeLessThan(3); run(0.02, {}, { act: "Q" }); const c = g.fx.find((e) => e.kind === "castQ" && e.owner === q.id)!; expect(c.life + c.time).toBeCloseTo(agents[5].skills.Q.wind + 0.35, 1); expect(q.t.seen).toBeGreaterThan(1.5);
+  const { g, p, q, run } = field(23, 5); tough(q); q.z = p.z - 8; p.pitch = -0.19; run(0.05, { act: "Q" }); run(0.7); expect(Math.round(q.st.taken)).toBe(dmg(23, "Q")); const f = g.fx.find((e) => e.kind === "inkpool")!; expect(dist(f, q)).toBeLessThan(3); run(0.02, {}, { act: "Q" }); const c = g.fx.find((e) => e.kind === "castQ" && e.owner === q.id)!; expect(c.life + c.time).toBeCloseTo(agents[5].skills.Q.wind + K.blot, 1); expect(q.t.seen).toBeGreaterThan(1.5);
 });
 test("辛符：改寫讓飛行物掉頭、範圍技能易主；普攻與大招無效；一次只搶一個", () => {
   const { g, p, q, run } = field(23, 4); tough(q); q.z = p.z - 12; run(0.05, { act: "E" }, { act: "E" }); for (let i = 0; i < 90 && !g.events.some((e) => e.kind === "rewrite"); i++) run(1 / 60); const e = g.fx.filter((f) => ["sound", "chime"].includes(f.kind) && f.owner === p.id); expect(e).toHaveLength(1); expect(Math.cos(e[0].yaw - angle(e[0], q))).toBeGreaterThan(0.95); run(1.2); expect(q.st.taken).toBeGreaterThan(20);

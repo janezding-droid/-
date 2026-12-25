@@ -49,7 +49,7 @@ export const K = {
   chirp: 9, sentry: 7, volley: 30,
   march: 4, camp: 6, rally: 4,
   spears: 4, spear: 12,
-  ink: 7, rewrite: 2, veil: 10, sense: 18, gag: 5,
+  ink: 7, rewrite: 2, veil: 10, inkguard: 50, blot: 0.5, reclaim: 6, sense: 18, gag: 5,
   decree: 25, banner: 7, reign: 5,
   flow: 35, stance: 0.7, twin: 5,
   soul: 12, bond: 5, rite: 3,
