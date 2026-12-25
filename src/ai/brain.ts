@@ -9,7 +9,7 @@ import { clear, sight } from "../core/world";
 import { crowd, mirages } from "../core/mirage";
 import { muster } from "./tactics";
 import { bearing, field, locate, nodes, travel } from "./path";
-import { chore, hazard, hush, reflex, wish } from "./street";
+import { chore, errand, hazard, hush, inkveil, reflex, wish } from "./street";
 /** 每名機器人的短期記憶：不隨快照同步，僅由房主端使用。 */
 type Mind = { yaw: number; pitch: number; seen: number; foe: number; think: number; goal?: V; hide: number; cover?: V; side: number; plan: string; leg: number; lost?: V; wait: number; stall: number; look: number; view: P[]; cast: number; rest: number; drift: number; off: number; order?: Order; toss: number; noise: number; bored: number; roam?: V; roamT: number; mark: V; markT: number; ear: number; hp: number; pain: number; shot: number; job?: V; lit: Map<number, number> };
 const minds = new WeakMap<P, Mind>();
@@ -83,11 +83,12 @@ export function decide(g: Game, p: P): Input {
   if (core && foe) for (const q of seen) report(g, p.team, q);
   // 被隊友標出輪廓的敵人：同樣過 0.2 秒才算掌握
   if (core) for (const q of foes) { const s = m.lit.get(q.id); if (!q.t.seen) { if (s) m.lit.delete(q.id); } else if (s === undefined) m.lit.set(q.id, g.tick); else if (g.tick - s >= LAG) report(g, p.team, q); }
+  if (core) for (const f of g.fx) if (f.kind === "rite" && f.time >= REACT && g.ps[f.owner].team !== p.team && dist3(f, p) < 34) report(g, p.team, g.ps[f.owner]);
   if (p.hp < m.hp - 1) m.pain = Math.min(1.2, m.pain + 0.5); m.hp = p.hp; m.pain = Math.max(0, m.pain - dt); m.shot = Math.max(0, m.shot - dt);
   m.hide = Math.max(0, m.hide - dt); m.wait = Math.max(0, m.wait - dt);
   const d = foe ? dist3(p, foe) : 99, hurt = p.hp / p.max;
   // 每 0.2 秒重新決策，其餘時間執行既定計畫
-  if (core) { if (--m.think <= 0) { m.think = 12 + (p.id % 3); m.order = g.phase === "prep" ? muster(g, p) : tactics(g, p, foe); m.goal = m.order.goal; m.plan = m.order.plan; if (g.phase === "play" && foe && g.rand() < L.cover && hurt < T.hurt && !m.hide && !m.wait && p.cd.A > 0.25 && !m.order.use) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = T.hide; m.wait = T.wait; } } if (g.rand() < T.flip) m.side *= -1; if (foe) m.lost = { x: foe.x, y: foe.y, z: foe.z }; else if (g.rand() < 0.08) m.lost = undefined; } }
+  if (core) { if (--m.think <= 0) { m.think = 12 + (p.id % 3); m.order = g.phase === "prep" ? muster(g, p) : tactics(g, p, foe); if (g.phase === "play" && !foe && !m.order.use) { const e = errand(g, p); if (e) m.order = { goal: e, plan: "魂火", stop: 0.7 }; } m.goal = m.order.goal; m.plan = m.order.plan; if (g.phase === "play" && foe && g.rand() < L.cover && hurt < T.hurt && !m.hide && !m.wait && p.cd.A > 0.25 && !m.order.use) { m.cover = cover(p, foe, g); if (m.cover) { m.hide = T.hide; m.wait = T.wait; } } if (g.rand() < T.flip) m.side *= -1; if (foe) m.lost = { x: foe.x, y: foe.y, z: foe.z }; else if (g.rand() < 0.08) m.lost = undefined; } }
   else if (--m.think <= 0) {
     m.think = 12 + (p.id % 3);
     const pal = g.ps.find((q) => !q.bot && !q.dead && q.team === p.team);
@@ -216,6 +217,7 @@ export function decide(g: Game, p: P): Input {
   // 對手擺出反擊架勢時收手
   if (foe.t.stance && hush(g, foe)) return out;
   const skill = m.cast ? undefined : choose(g, p, foe, d, foes, hurt);
+  if ((skill === "Q" || skill === "E") && inkveil(g, p)) return out;
   if (skill) m.cast = L.skill * (0.7 + g.rand() * 0.6);
   if (!skill && m.rest > 0) return out;
   // 跑動中散射大：遠處等停穩再扣扳機

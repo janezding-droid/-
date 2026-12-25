@@ -5,6 +5,7 @@ import { K } from "../config/street";
 import { along, angle, chest, dir, dist, dist3, Effect, eye, near, P, V, wrap } from "../core/model";
 import { dipper, DIP } from "../core/street1";
 import { strip } from "../core/streetkit";
+import { grave, saving } from "../core/street4";
 import { clear, sight } from "../core/world";
 /** 街區特務的 AI：何時用技能、何時再按一次，以及看見敵方招式後如何應付。
  *  只依看得見的效果判斷，且每個效果出現至少 0.2 秒後才會反應；隱形陷阱與殘影一律當作不知情。 */
@@ -48,6 +49,7 @@ export function reflex(g: Game, p: P, foe: P | undefined, hurt: number): "Q" | "
     case 19: return p.again === "E" ? (foe && (hurt < 0.45 || p.cd.A > 0.3) && p.t.again < K.back - 0.7 && beat(14) ? "E" : undefined) : foe && beat(50) && (hurt < 0.6 || d > 4) ? "R" : undefined;
     case 21: { const f = mine(g, p, "campflag")[0]; return f && foe && hurt < 0.42 && dist(f, p) > 6 && !foe.t.mute ? "E" : undefined; }
   }
+  if (p.a === 26 && !p.t.lock && !p.t.channel && saving(g, p) && (!foe || d > 14) && grave(g, p, 2.6)) return "R";
   if (p.cd.E || p.t.lock) return undefined;
   if (p.a === 20 && !foe && beat(90) && !p.t.combat && !mine(g, p, "sentry").length && Math.hypot(p.vx, p.vz) < 1) return "E";
   if (p.a === 29 && !foe && beat(90) && !p.t.combat && !mine(g, p, "jaw").length && Math.hypot(p.vx, p.vz) < 1) return "E";
@@ -60,6 +62,14 @@ export function chore(g: Game, p: P): V | undefined {
   const f = near(p, g.fx.filter((f) => f.hp > 0 && f.life > 0 && f.time >= REACT + 0.2 && f.kind in nuisances && g.ps[f.owner].team !== p.team && dist3(f, p) < Math.min(reach, nuisances[f.kind]) && Math.cos(angle(p, f) - p.yaw) > 0.2 && clear(eye(p), { x: f.x, y: f.y + 0.9, z: f.z }, g.fx)));
   return f && { x: f.x, y: f.y + (f.kind === "seed" || f.kind === "chirper" ? 0.2 : 0.95), z: f.z };
 }
+/** 魂火：彙靈去牽回隊友或吸收回血；其他人順路踩熄對手的魂火 */
+export function errand(g: Game, p: P): V | undefined {
+  if (g.core.st === "carry" && g.core.by === p.id) return undefined; const l = g.fx.filter((f) => f.kind === "soul" && f.life > 1.5 && f.time > REACT && Math.abs(f.y - p.y) < 4); if (!l.length) return undefined;
+  if (p.a === 26) { const mine_ = saving(g, p) ? near(p, l.filter((f) => g.ps[f.stage].team === p.team && dist(f, p) < 26)) : undefined; return mine_ ?? (p.hp < p.max * 0.75 ? near(p, l.filter((f) => dist(f, p) < 9)) : undefined); }
+  return near(p, l.filter((f) => { const t = g.ps[f.stage].team; return t !== p.team && dist(f, p) < 7 && g.ps.some((m) => m.a === 26 && !m.dead && m.team === t && !(m.once & 2)); }));
+}
+/** 對手張開墨幕時，先不要把 Q、E 送給他 */
+export const inkveil = (g: Game, p: P) => g.fx.some((f) => f.kind === "rewrite" && !f.stage && f.time >= REACT && g.ps[f.owner].team !== p.team && dist3(f, p) < 15);
 /** 對手正在擺逆流架勢：看清楚後就停手 */
 export const hush = (g: Game, q: P) => q.t.stance > 0 && g.fx.some((f) => f.kind === "stance" && f.owner === q.id && f.time >= REACT);
 /** 每名機器人對每個效果只判定一次會不會注意到，難度越高越警覺 */
@@ -79,6 +89,7 @@ export function hazard(g: Game, p: P): { away?: number; hide?: P } | undefined {
       case "miasma": if (l < f.r + 0.4 && Math.abs(f.y - p.y) < 2.5 && wary(g, p, f, grade)) return { away: angle(f, p) }; break;
       case "phalanx": case "cavalry": if (strip(f, f.yaw, p, 22, f.r + 0.6) && Math.abs(f.y - p.y) < 2.5 && wary(g, p, f, grade)) return { away: side(f.yaw) }; break;
       case "volley": if (strip(f, f.yaw, p, 30, f.r + 0.4) && wary(g, p, f, grade)) return { away: side(f.yaw) }; break;
+      case "inkpool": if (l < f.r + 0.3 && Math.abs(f.y - p.y) < 2 && wary(g, p, f, grade)) return { away: angle(f, p) }; break;
       case "hunt": if (l < f.r && wary(g, p, f, grade)) return { away: Math.cos(angle(f, p) - f.yaw) > 0.4 || l < 1 ? f.yaw : f.yaw + wrap(angle(f, p) - f.yaw) * 0.4 }; break;
       case "blaze": if (l < f.r && !f.stage && wary(g, p, f, grade)) return { away: angle(f, p) }; break;
     }

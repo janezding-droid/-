@@ -7,7 +7,7 @@ import { shift } from "./move";
 import { has } from "../config/shop";
 import { bearing } from "../ai/path";
 import { blocked, clear, floorAt, ray, sight } from "./world";
-import { can, ends, inked, release as unleash, span, steps, swung } from "./street";
+import { can, ends, inert, inked, release as unleash, span, steps, swung } from "./street";
 import { crowd } from "./mirage";
 import { dent, isBuild, raze, reached, swept } from "./streetkit";
 export function add(g: Game, p: P, kind: string, v: V, r: number, life: number, damage = 0, b = false, speed = 0, yaw = p.yaw, wait = 0, pitch = 0) {
@@ -311,7 +311,7 @@ export function update(g: Game, dt: number) {
       for (const q of g.ps) if (!q.dead && f.time > 0.3 && within(f, q, 3.4)) { if (q === p) q.t.speed = Math.max(q.t.speed, 1.6); else if (q.team !== p.team) { if (!q.t.mark) g.emit("mark", p, q); q.t.mark = Math.max(q.t.mark, 5); } }
       continue;
     }
-    if (["wall", "gate", "dazzle", "glyph", "pillar"].includes(k)) continue;
+    if (["wall", "gate", "dazzle", "glyph", "pillar"].includes(k) || inert.includes(k)) continue;
     if (k === "stream") { if (!p.dead && within(f, p, 1.4)) p.t.stream = 0.15; continue; }
     const worn = ["corona", "howl", "glade", "leap", "surge", "charge", "ram", "flurry", "cyclone", "siege"].includes(k);
     if (worn) { if (p.dead) { f.life = 0; continue; } f.x = p.x; f.y = p.y; f.z = p.z; }

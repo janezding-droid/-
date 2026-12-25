@@ -2,25 +2,24 @@ import type { Game } from "./game";
 import { P, Effect, angle, chest, dist, dist3 } from "./model";
 import { cut, fall, guard, hit } from "./hit";
 import { add } from "./skills";
-import { sight } from "./world";
+import { floorAt, sight } from "./world";
 import { K } from "../config/street";
 import { Cast, Kit, foes, reveal } from "./streetkit";
 import { kits as a } from "./street1";
 import { kits as b } from "./street2";
 import { kits as c } from "./street3";
+import { kits as d } from "./street4";
 /** 街區特務（13–29）的登錄處：把各批招式接到施放、更新與命中流程，並處理跨特務的通用狀態 */
-export const kits: Record<number, Kit> = { ...a, ...b, ...c };
+export const kits: Record<number, Kit> = { ...a, ...b, ...c, ...d };
 export const swung = (g: Game, p: P) => kits[p.a]?.swing?.(g, p);
 export const steps = Object.assign({}, ...Object.values(kits).map((k) => k.steps ?? {})) as Record<string, NonNullable<Kit["steps"]>[string]>;
 export const ends = Object.assign({}, ...Object.values(kits).map((k) => k.ends ?? {})) as Record<string, (g: Game, p: P, f: Effect) => void>;
+/** 沒有更新函式、純粹站在場上或只供畫面使用的效果；不可落入一般範圍傷害的流程 */
+export const inert = ["inkpool", "jadefly", "palisade", "polish", "rallywave", "screen", "vowwave", "whistle"];
 /** 傷害來源歸屬：1＝Q、2＝E、3＝R */
 export const slots: Record<string, number> = { bash: 1, burstshake: 1, seedburst: 1, palm: 1, whistle: 1, chirp: 1, javelin: 1, inkfall: 1, riptide: 1, hook: 1, toll: 1, netted: 1, charger: 2, cleft: 2, stride: 2, silk: 2, recall: 2, vortex: 2, flamewave: 2, drone: 2, jaw: 2, cavalry: 3, mesa: 3, axefall: 3, cage: 3, cagewall: 3, dipper: 3, shatter: 3, blaze: 3, shade: 3, volley: 3, phalanx: 3, tome: 3, dominion: 3, blade: 3, signal: 3, knell: 3, hunt: 3 };
 export const can = (g: Game, p: P, k: "Q" | "E" | "R") => kits[p.a]?.can?.(g, p, k) ?? true;
-export function release(c: Cast, k: "Q" | "E" | "R") { const x = kits[c.p.a]?.[k]; if (x) return x(c); simple(c, k); }
-/** 尚未完成的特務先共用一套簡單招式，確認選角、載入與連線正常 */
-function simple({ g, p, n, b, y, bolt, field, ground }: Cast, k: string) {
-  if (k === "Q") bolt("javelin", 0.25, 40, 24, n || 50, b); else if (k === "E") { const d = { x: Math.sin(y), z: -Math.cos(y) }; p.vx = d.x * 22; p.vz = d.z * 22; p.t.rush = 0.25; guard(g, p, 25, 3); } else field("burstshake", ground({ x: p.x + Math.sin(y) * 4, y: p.y, z: p.z - Math.cos(y) * 4 }), 4, 0.2, Math.max(120, n));
-}
+export function release(c: Cast, k: "Q" | "E" | "R") { kits[c.p.a]?.[k]?.(c); }
 /** 近戰普攻的實際距離：郡埕站在自己的矛旁邊時更長，勁樺空手時縮短 */
 export const span = (g: Game, p: P, r: number) => (p.a === 22 && g.fx.some((f) => f.kind === "spear" && f.owner === p.id && f.life > 0 && dist(f, p) < 2.5) ? r + 0.8 : p.t.bare ? 2.7 : r);
 /** 再按一次：在時限內、沒有被控制時觸發。回傳是否已處理 */
@@ -89,7 +88,7 @@ export function landed(g: Game, p: P, q: P, n: number, basic: boolean, k: string
   if (q.hp <= 0 && q.t.vow && !(q.once & 1)) { const m = g.ps[q.by.vow]; q.once |= 1; q.t.vow = 0; q.hp = 25; q.t.safe = 0.35; add(g, m, "shatter", q, 3.5, 0.18, 60); g.emit("aegis", q); g.emit("break", p, q, 0, "vow", chest(q)); }
 }
 /** 有人倒地：場上有彙靈時留下魂火 */
-export function felled(g: Game, q: P) { const m = g.ps.find((m) => m.a === 26); if (m) add(g, m, "soul", { x: q.x, y: q.y, z: q.z }, 1.3, K.soul).stage = q.id; }
+export function felled(g: Game, q: P) { const m = g.ps.find((m) => m.a === 26); if (m) add(g, m, "soul", { x: q.x, y: floorAt(q.x, q.z, q.y + 0.3, g.fx), z: q.z }, 1.3, K.soul).stage = q.id; }
 /** 閃避真的躲掉一次攻擊 */
 export function dodged(_g: Game, _p: P, q: P, k: string) { if (q.a !== 19 || ["poison", "burn", "fire", "miasma"].includes(k) || q.t.icd) return; q.t.icd = 0.4; q.cd.D = 0; cut(q, 4); _g.emit("aegis", q); }
 /** 鼎渝逆流：擋下正面攻擊並反斬。回傳是否擋下 */
