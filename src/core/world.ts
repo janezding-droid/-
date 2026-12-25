@@ -39,11 +39,15 @@ function built(e: Effect): Shape[] {
   cached.set(e, l); return l;
 }
 const cube = (x: number, z: number, w: number, h: number, b: number, t: number): Shape => ({ x, z, ex: w, ez: h, b, t, k: undefined, e: undefined, v: undefined, g: undefined, mark: 0 });
+const solid: Record<string, number> = { palisade: 1, mesa: 2, pillar: 3, wall: 4, gate: 5 };
 /** 臨時地形（岩障、閘門、石柱）轉為碰撞方體 */
 export const extra = (fx: Effect[], walk = true): Shape[] => {
   let out = none;
-  for (const e of fx) if (((e.kind === "palisade" && walk) || e.kind === "mesa") && e.life > 0) (out === none ? (out = []) : out).push(...built(e));
-  for (const e of fx) if ((e.kind === "wall" || e.kind === "gate" || e.kind === "pillar") && e.life > 0 && !(e.wait > 0)) (out === none ? (out = []) : out).push(e.kind === "pillar" ? cube(e.x, e.z, 0.5, 0.5, e.y - 0.4, e.y + 3) : e.kind === "wall" ? cube(e.x, e.z, 0.6, 0.6, e.y - 0.4, e.y + 2.3) : cube(e.x, e.z, e.r, e.vy, -3, 12));
+  for (const e of fx) {
+    const k = solid[e.kind]; if (!k || e.life <= 0) continue;
+    if (k < 3) { if (k === 2 || walk) { if (out === none) out = []; out.push(...built(e)); } }
+    else if (!(e.wait > 0)) { if (out === none) out = []; out.push(k === 3 ? cube(e.x, e.z, 0.5, 0.5, e.y - 0.4, e.y + 3) : k === 4 ? cube(e.x, e.z, 0.6, 0.6, e.y - 0.4, e.y + 2.3) : cube(e.x, e.z, e.r, e.vy, -3, 12)); }
+  }
   return out;
 };
 const top = (s: Shape, x: number, z: number) => (s.g ? Math.max(s.b, Math.min(s.t, s.g[0] * x + s.g[1] * z + s.g[2])) : s.t);

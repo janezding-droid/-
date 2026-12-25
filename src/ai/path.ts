@@ -59,6 +59,8 @@ export function locate(v: V) {
       for (const i of columns.get(key(x, z)) ?? []) { const n = nodes[i], c = Math.hypot(n.x - v.x, n.z - v.z) + Math.abs(n.y - v.y) * 2.5 + lone[i] * 1.2; if (c < d) { d = c; best = i; } }
   return best;
 }
+/** 保留的距離場組數；離線模擬可調高 */
+export const keep = { n: 160 };
 /** 反向距離場，同目標共用並保留最近使用的 160 組 */
 export function field(target: number) {
   let a = fields.get(target);
@@ -72,7 +74,7 @@ export function field(target: number) {
     open = more;
   }
   fields.set(target, a);
-  if (fields.size > 160) fields.delete(fields.keys().next().value!);
+  if (fields.size > keep.n) fields.delete(fields.keys().next().value!);
   return a;
 }
 export const travel = (p: V, goal: V) => { const a = locate(p), b = locate(goal); return a < 0 || b < 0 ? dist3(p, goal) : field(b)[a]; };

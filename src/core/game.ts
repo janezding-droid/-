@@ -11,6 +11,8 @@ import { add, cast, steer, update } from "./skills";
 import { heal } from "./hit";
 import { again, busy, tick } from "./street";
 export type Loot = V & { value: number; drop: boolean };
+/** 計時器倒數：只處理還在走的 */
+const fade = (t: Record<string, number>, dt: number) => { for (const k in t) if (t[k] !== 0) t[k] = Math.max(0, t[k] - dt); };
 export class Game {
   tick = 0; leg = 0; phase = "prep"; time: number; attack = 0; exit = 0; rotate = 0; spawn = 0; seed: number; seq = 0;
   scores = [0, 0]; ps: P[] = []; fx: Effect[] = []; events: Event[] = []; loot: Loot[] = [];
@@ -132,7 +134,7 @@ export class Game {
     for (const p of this.ps) {
       const i = p.bot ? decide(this, p) : inputs[p.id] || empty(p.yaw);
       if (!p.bot && i.buy != null) buy(this, p, i.buy);
-      for (const k of Object.keys(p.t) as (keyof typeof p.t)[]) p.t[k] = Math.max(0, p.t[k] - dt);
+      fade(p.t, dt);
       move(p, i, this.fx, this.r, dt);
       for (const q of this.ps) this.part(p, q);
     }
@@ -167,8 +169,7 @@ export class Game {
       }
       const t = p.t;
       p.st.time += dt; p.st.move += Math.hypot(p.vx, p.vz) * dt;
-      for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] = Math.max(0, t[k] - dt);
-      for (const k of Object.keys(p.cd) as (keyof typeof p.cd)[]) p.cd[k] = Math.max(0, p.cd[k] - dt);
+      fade(t, dt); fade(p.cd, dt);
       if (!t.shield) p.shield = 0;
       if (!t.bleed) p.bleed = 0;
       p.st.lone = p.a === 11 && !this.ps.some((q) => q !== p && !q.dead && q.team === p.team && dist(p, q) < 10) ? 1 : 0;
