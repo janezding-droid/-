@@ -1,3 +1,4 @@
+import { art, frame, swing } from "../config/loot";
 import { test, expect } from "vitest";
 import { Game } from "../core/game";
 import { rules } from "../config/rules";
@@ -5,6 +6,8 @@ import { cast, update } from "../core/skills";
 import { hit, heal } from "../core/hit";
 import { angle, empty, eye, lift } from "../core/model";
 import { MOD } from "../config/shop";
+// 規則測試使用未經平衡的基準值
+[art, frame, swing].forEach((l) => l.fill(1));
 function pair(a: number, b: number) {
   const g = new Game({ ...rules, size: 1 }, [a, b]);
   g.phase = "play";

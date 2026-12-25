@@ -1,3 +1,4 @@
+import { art, frame, swing } from "../config/loot";
 import { test, expect } from "vitest";
 import { rules } from "../config/rules";
 import { agents } from "../config/agents";
@@ -6,6 +7,8 @@ import { Game } from "../core/game";
 import { empty } from "../core/model";
 import { cast, update } from "../core/skills";
 import { hit } from "../core/hit";
+// 規則測試使用未經平衡的基準值
+[art, frame, swing].forEach((l) => l.fill(1));
 function duel(a = 0, b = 1) {
   const g = new Game({ ...rules, size: 1, gold: 5000 }, [a, b]);
   g.phase = "play";

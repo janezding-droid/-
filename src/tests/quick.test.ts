@@ -1,3 +1,4 @@
+import { art, frame, swing } from "../config/loot";
 import { expect, test } from "vitest";
 import { Game } from "../core/game";
 import { hit } from "../core/hit";
@@ -6,6 +7,8 @@ import { rules } from "../config/rules";
 import { exits } from "../config/maps";
 import { bearing } from "../ai/path";
 import { cast } from "../core/skills";
+// 規則測試使用未經平衡的基準值
+[art, frame, swing].forEach((l) => l.fill(1));
 function game() {
   const g = new Game(
     { ...rules, quick: true, size: 1, duration: 60, gold: 200 },

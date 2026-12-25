@@ -1,3 +1,4 @@
+import { art, frame, swing } from "../config/loot";
 import { expect, test } from "vitest";
 import { Game } from "../core/game";
 import { hit } from "../core/hit";
@@ -7,6 +8,8 @@ import { agents, Ecd, LOAD, Qcd } from "../config/agents";
 import { coreRules, formats, gain, orbs } from "../config/core";
 import { rules } from "../config/rules";
 import { ramps, solids, useMap } from "../config/maps";
+// 規則測試使用未經平衡的基準值
+[art, frame, swing].forEach((l) => l.fill(1));
 gain.fill(1); // 驗證規格基準值，不含個別平衡係數
 // 把要塞的障礙全部移除，只留地板，當作淨空的測試場
 useMap("citadel"); solids.splice(0, solids.length, { x: 0, z: 0, w: 50, h: 50, b: -1, t: 0, k: "ground" }); ramps.splice(0); useMap("forge"); useMap("citadel");
