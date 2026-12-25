@@ -4,6 +4,7 @@ import { Game } from "../src/core/game";
 import { rules } from "../src/config/rules";
 import { agents } from "../src/config/agents";
 import { writeFileSync } from "node:fs";
+import { keep } from "../src/ai/path"; keep.n = 2500;
 const [n, seed, size, ai] = process.argv.slice(2).map(Number), out = process.argv[6]; let s = seed * 7919 + 17;
 const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 const pick = () => { const pool = agents.map((a) => a.id); return Array.from({ length: size }, () => pool.splice(Math.floor(rnd() * pool.length), 1)[0]); };
