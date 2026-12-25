@@ -102,4 +102,10 @@ def tower(p):
     S = lambda u, v: np.array((.27 * u * (1 - .28 * max(0, -v) ** 3), .52 * v - .06, .12 - .06 * u * u)); s.patch(S, -1, 1, -1, 1, 8, 12, .026, m, PLATE, W, edge=t); s.patch(lambda u, v: S(u * .66, v * .78), -1, 1, -1, 1, 6, 8, .014, a, PLATE, W, off=.027, edge=t)
     s.patch(lambda u, v: S(u * .07, v * .97), -1, 1, -1, 1, 2, 10, .014, t, METAL, W, off=.04); s.patch(lambda u, v: S(u * .95, .16 + v * .05), -1, 1, -1, 1, 8, 1, .014, t, METAL, W, off=.04); [s.plate([(r * math.cos(q), r * math.sin(q)) for q in np.linspace(.5236, 6.8068, 6, False)], .03, c, k, W, None, (0, .023, z), bevel=.006) for r, c, k, z in ((.095, "#3a3f3a", METAL, .175), (.06, G, GLOW, .186))]
     for sx in (-1, 1): [s.lathe([(.022, 0), (.014, .015), (0, .06)], ST, METAL, W, 6, FZ, S(sx * .8, v) + (0, 0, .026)) for v in (-.55, -.1, .45, .8)]
+    # 盾背：包邊、木襯板條、鐵肋與鉚釘（第一人稱整場看的就是這一面）
+    B = lambda f, nu, nv, c, k, off=-.012, th=.014: s.patch(f, -1, 1, -1, 1, nu, nv, th, c, k, W, off=off)
+    for j in range(5): B(lambda u, v, j=j: S(-.72 + .36 * j + u * .165, v * .9), 1, 4, ("#b08a5c", "#987246")[j % 2], CLOTH, -.01, .01)
+    for sx in (-1, 1): B(lambda u, v: S(sx * .945 + u * .055, v * .97), 1, 8, t, METAL, -.014, .022)
+    for v0, w in ((.94, .045), (.42, .05), (-.42, .05), (-.94, .045)): B(lambda u, v: S(u * .93, v0 + v * w), 6, 1, "#8f968c" if abs(v0) < .9 else t, METAL, -.02, .016); [s.block((.022, .022, .014), t, METAL, W, None, S(x, v0) + (0, 0, -.036)) for x in (-.72, 0, .72)]
+    for v0 in (.2, -.2): B(lambda u, v: S(u * .3, v0 + v * .012), 2, 1, G, GLOW, -.02, .01)
     return s, info((0, -.4, .12), (0, .46, .14), (0, .03, .25), g2=(0, 0, 0), r=.018)

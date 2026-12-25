@@ -29,7 +29,7 @@ export function reached(e: Effect, v: V, r: number) {
   return dist3(v, { x: e.x, y: e.y + 0.7, z: e.z }) < e.r + r + 0.2;
 }
 /** 近戰揮擊與範圍技能能否打到構造物 */
-export const swept = (e: Effect, v: V, r: number) => reached(e, { x: v.x, y: e.y + 0.8, z: v.z }, r) && Math.abs(e.y - v.y) < 3;
+export const swept = (e: Effect, v: V, r: number) => { if (Math.abs(e.y - v.y) >= 3) return false; const w = e.kind === "snarenet" ? e.r : wall[e.kind]; return w ? along(v, { x: e.x, z: e.z, yaw: e.yaw + Math.PI / 2 }, w).d < r + 0.3 : reached(e, { x: v.x, y: e.y + 0.8, z: v.z }, r); };
 /** 不受範圍技能波及：隱形陷阱、炸藥桶（只由射擊或靠近觸發） */
 const shy = ["seal", "barrel", "hawk"];
 /** 對敵方構造物造成傷害；歸零時移除並觸發破壞效果。回傳是否摧毀 */

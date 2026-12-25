@@ -6,12 +6,13 @@ import { sight } from "./world";
 import { K } from "../config/street";
 import { Cast, Kit, foes, reveal } from "./streetkit";
 import { kits as a } from "./street1";
+import { kits as b } from "./street2";
 /** 街區特務（13–29）的登錄處：把各批招式接到施放、更新與命中流程，並處理跨特務的通用狀態 */
-export const kits: Record<number, Kit> = { ...a };
+export const kits: Record<number, Kit> = { ...a, ...b };
 export const steps = Object.assign({}, ...Object.values(kits).map((k) => k.steps ?? {})) as Record<string, NonNullable<Kit["steps"]>[string]>;
 export const ends = Object.assign({}, ...Object.values(kits).map((k) => k.ends ?? {})) as Record<string, (g: Game, p: P, f: Effect) => void>;
 /** 傷害來源歸屬：1＝Q、2＝E、3＝R */
-export const slots: Record<string, number> = { bash: 1, burstshake: 1, seedburst: 1, palm: 1, whistle: 1, chirp: 1, javelin: 1, inkfall: 1, riptide: 1, hook: 1, toll: 1, netted: 1, charger: 2, cleft: 2, stride: 2, silk: 2, recall: 2, vortex: 2, flamewave: 2, drone: 2, jaw: 2, cavalry: 3, mesa: 3, axefall: 3, cage: 3, cagewall: 3, dipper: 3, shatter: 3, shade: 3, volley: 3, phalanx: 3, tome: 3, dominion: 3, blade: 3, signal: 3, knell: 3, hunt: 3 };
+export const slots: Record<string, number> = { bash: 1, burstshake: 1, seedburst: 1, palm: 1, whistle: 1, chirp: 1, javelin: 1, inkfall: 1, riptide: 1, hook: 1, toll: 1, netted: 1, charger: 2, cleft: 2, stride: 2, silk: 2, recall: 2, vortex: 2, flamewave: 2, drone: 2, jaw: 2, cavalry: 3, mesa: 3, axefall: 3, cage: 3, cagewall: 3, dipper: 3, shatter: 3, blaze: 3, shade: 3, volley: 3, phalanx: 3, tome: 3, dominion: 3, blade: 3, signal: 3, knell: 3, hunt: 3 };
 export const can = (g: Game, p: P, k: "Q" | "E" | "R") => kits[p.a]?.can?.(g, p, k) ?? true;
 export function release(c: Cast, k: "Q" | "E" | "R") { const x = kits[c.p.a]?.[k]; if (x) return x(c); simple(c, k); }
 /** 尚未完成的特務先共用一套簡單招式，確認選角、載入與連線正常 */
