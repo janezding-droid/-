@@ -216,7 +216,7 @@ export class Hands {
   shot = ""; time = 0; idle = 0; sprint = 0; charge = 0; prev = ""; mix = 1; hold = 0;
   constructor(m: AssetManager, public a: number) {
     m.depot.sure("agents/" + a + "_fp").then((g) => {
-      const o = skinClone(g.scene); o.rotation.y = Math.PI; o.position.x = a === 18 || a === 20 || a === 27 || a === 29 ? 0.09 : 0; this.root.add(o); // 長弓與玉槌靠右一點，別擋準星
+      const o = skinClone(g.scene); o.rotation.y = Math.PI; o.position.x = a === 18 || a === 20 || a === 27 || a === 29 ? 0.09 : a === 19 || a === 25 ? 0.05 : 0; if (a === 19 || a === 25) { o.position.y = -0.08; o.position.z = -0.17; } this.root.add(o); // 長弓與玉槌靠右、雙刀放低，別擋準星
       o.traverse((c) => {
         if (c.name.startsWith("FP_")) this.sockets[c.name] = c; if (c.name === "weapon") this.grip = c;
         if (c instanceof T.SkinnedMesh) { c.frustumCulled = false; const k = (c.material as T.MeshStandardMaterial).clone(); c.material = k; if (k.name.startsWith("Glow")) { k.userData.base = k.emissiveIntensity; this.glow.push(k); } this.skins.push({ o: c, full: k, shape: c.geometry }); }

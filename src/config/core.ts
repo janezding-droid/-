@@ -21,9 +21,9 @@ export const gear = [
   { key: "q", name: "技能充能", text: "", cost: 0, icon: "" },
 ] as const;
 /** 核心死鬥專用的英雄傷害修正，由 tools/core.ts 的對戰模擬校準，不影響奪寶模式 */
-export const trim = [1, 0.91, 0.92, 0.81, 0.95, 1.36, 1, 1.5, 1, 0.97, 1.36, 0.8, 1.18, ...S.trim];
+export const trim = [1, 0.91, 0.92, 0.81, 0.91, 1.36, 0.98, 1.5, 1, 0.97, 1.36, 0.8, 1.18, ...S.trim];
 /** 技能傷害的微調倍率，基準為 1（規格書數值） */
-export const gain = [0.99, 0.86, 1.03, 1.03, 0.99, 0.98, 0.94, 1.2, 0.86, 1.02, 1.12, 0.83, 1.08, ...S.gain];
+export const gain = [0.99, 0.86, 1.03, 1.03, 0.94, 0.98, 0.94, 1.28, 0.86, 1.02, 1.12, 0.8, 1.08, ...S.gain];
 /** 場地差異：要塞路程長，回合時間與引信略作調整 */
 export const tune: Partial<Record<string, Partial<Rules>>> = { citadel: { duration: 110, fuse: 30 } };
 /** 核心死鬥的普攻節奏：head 爆頭倍率、gap 攻擊間隔倍率、hit 普攻傷害倍率。
