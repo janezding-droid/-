@@ -1,4 +1,4 @@
-/** 所有 AI 的反應下限（秒）。從敵人現身、出招到 AI 有任何動作（轉頭、開火、閃避、格擋）都至少要這麼久；瞄準依據也是這麼久以前看到的位置。 */
+/** 走位與戰術判斷的反應下限（秒）。從敵人現身、出招到 AI 有任何動作（轉頭、開火、閃避、格擋）都至少要這麼久；瞄準依據也是這麼久以前看到的位置。 */
 export const REACT = 0.2;
 /** 戰術參數：由 tools/train.ts 以自我對戰演化而來，不含瞄準能力。
  *  stop 開火前多久煞停　flip 換向頻率　hurt 退入掩體的血量　hide 躲多久　wait 隔多久才再躲　low 優先打殘血（折合公尺）　mate 集火隊友目標　
@@ -7,9 +7,25 @@ export const REACT = 0.2;
 export type Policy = { stop: number; flip: number; hurt: number; hide: number; wait: number; low: number; mate: number; reach: number; high: number; push: number; chase: number; peek: number; slip: number; crowd: number; pre: number; lead: number; head: number; watch: number };
 export const plain: Policy = { stop: 0.12, flip: 0.3, hurt: 0.5, hide: 1.1, wait: 5, low: 5, mate: 0, reach: 0.85, high: 0, push: 0.5, chase: 16, peek: 0, slip: 0, crowd: 1, pre: 1, lead: 0.8, head: 0, watch: 0 };
 export const trained: Policy = { stop: 0.15, flip: 0.25, hurt: 0.24, hide: 0.8, wait: 5, low: 6.7, mate: 4.8, reach: 0.92, high: 0.55, push: 0.4, chase: 18, peek: 0.16, slip: 0.4, crowd: 1.4, pre: 0.58, lead: 0.42, head: 0.52, watch: 19.5 };
-/** 三種難度都保留人類式的失誤：瞄準飄移、停火空檔、漏擋。沒有任何一級會完美瞄準或必定彈反。lead 與 head 為戰術參數的發揮程度。 */
-export const levels = [
-  { name: "新手", sway: 0.15, react: 0.85, turn: 4.2, duty: 0.45, block: 0.02, dodge: 0.02, lead: 0.4, skill: 7, cover: 0, head: 0, pol: plain, note: "反應慢、常射偏，適合熟悉操作" },
-  { name: "標準", sway: 0.088, react: 0.42, turn: 7, duty: 0.78, block: 0.12, dodge: 0.2, lead: 0.85, skill: 2.6, cover: 0.6, head: 0.3, pol: trained, note: "會搶高處、集火與找掩體，仍會失誤" },
-  { name: "高手", sway: 0.044, react: 0.22, turn: 12, duty: 0.96, block: 0.3, dodge: 0.45, lead: 1, skill: 0.9, cover: 1, head: 1, pol: trained, note: "架點、急停、集火俱全，不容易對付" },
-];
+/** 所有 AI 的指令延遲（秒）：每個動作從決定到執行都要等這麼久，最高階也不例外 */
+export const LAG = 0.15;
+export type Level = { name: string; note: string; sway: number; react: number; turn: number; duty: number; block: number; dodge: number; lead: number; skill: number; cover: number; head: number; pol: Policy };
+/** 八階難度。t 為戰術參數由「未訓練」往「訓練後」靠攏的程度 */
+export const levels: Level[] = ([
+  // 名稱、說明、瞄準飄移、反應、轉速、開火比例、格擋、閃避、預判、技能間隔、掩體、爆頭、戰術
+  ["新手", "練習移動和瞄準，常猶豫", 0.29, 1.8, 2, 0.18, 0.01, 0.01, 0.1, 12, 0, 0, 0],
+  ["入門", "能完成攻守，轉火慢", 0.18, 1.1, 3.6, 0.36, 0.03, 0.04, 0.3, 8, 0.1, 0, 0.12],
+  ["熟練", "開始預瞄和利用掩體", 0.115, 0.72, 5, 0.52, 0.08, 0.1, 0.53, 5, 0.3, 0.1, 0.32],
+  ["菁英", "以走位控制距離，掌握部分接技", 0.076, 0.49, 7, 0.7, 0.16, 0.21, 0.75, 3, 0.55, 0.23, 0.5],
+  ["大師", "優先集火和壓制殘血", 0.05, 0.35, 9, 0.81, 0.27, 0.32, 0.9, 1.7, 0.7, 0.46, 0.7],
+  ["半職業", "依前搖和冷卻切換攻守", 0.031, 0.27, 11, 0.88, 0.4, 0.49, 1, 1, 0.86, 0.72, 0.85],
+  ["職業", "高精度預判與協防", 0.016, 0.23, 13, 0.94, 0.62, 0.7, 1, 0.6, 0.95, 0.95, 0.96],
+  ["超職業", "預讀連段、搶拆、掩護和反擊", 0.006, 0.2, 15, 0.99, 0.85, 0.9, 1, 0.3, 1, 1, 1],
+] as [string, string, ...number[]][]).map(([name, note, sway, react, turn, duty, block, dodge, lead, skill, cover, head, t]) => {
+  const pol = { ...plain }; for (const k of Object.keys(pol) as (keyof Policy)[]) pol[k] += (trained[k] - plain[k]) * t;
+  Object.assign(pol, { pre: 0.12 + 0.93 * t, lead: 0.38 + 0.43 * t, head: 0.91 * t, peek: 0.42 * t * t, mate: 7 * t, watch: 25 * t });
+  return { name, note, sway, react, turn, duty, block, dodge, lead, skill, cover, head, pol };
+});
+/** 排位用的 AI 積分：最弱 800，每升一階加 200，最強 2200 */
+export const eloOf = (lv: number) => 800 + 200 * lv;
+export const levelAt = (elo: number) => Math.max(0, Math.min(levels.length - 1, Math.round((elo - 800) / 200)));

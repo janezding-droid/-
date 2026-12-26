@@ -110,7 +110,20 @@ export class View {
   muzzle(p: P, me: P) { return p === me && this.fpv && this.hands ? this.fpWorld("FP_Muzzle") : this.actors.get(p.id * 100 + p.a)?.at("Muzzle_Socket") ?? new T.Vector3(p.x, p.y + 1.3, p.z); }
   muzzleFlash(p: P, k = 1) {
     const me = this.fpv && p.id === this.meId, v = me ? this.fpWorld("FP_Muzzle") : this.actors.get(p.id * 100 + p.a)?.at("Muzzle_Socket"); if (!v) return;
-    const c = agents[p.a].color, d = dir(p.yaw, p.pitch); this.skills.burst(v, c, (p.a === 5 ? 4 : 10) * k, 5 * k, 2, 0.045 * k, new T.Vector3(d.x, d.y, d.z)); if (p.a !== 5) { this.light(v, c, 9 * k, 0.12); this.fb.shock(v.clone(), c, 0.35 * k, 0.12); }
+    const c = agents[p.a].color, d = dir(p.yaw, p.pitch); const hand = [7, 10, 12, 20, 23, 29].includes(p.a); this.skills.burst(v, c, (p.a === 5 ? 4 : hand ? 6 : 10) * k, 5 * k, 2, 0.045 * k * (hand ? 0.7 : 1), new T.Vector3(d.x, d.y, d.z)); if (hand) return; /* 弓、飛刀、符紙、標槍沒有槍口火光，免得蓋住飛出去的東西 */ if (p.a !== 5) { this.light(v, c, 9 * k, 0.12); this.fb.shock(v.clone(), c, 0.35 * k, 0.12); }
+  }
+  /** 突刺類普攻：沿準心衝出的一道槍芒，讓「刺出去」看得見 */
+  stabs: { id: number; a: number; t: number }[] = [];
+  private stab(g: Game, me: P, dt: number) {
+    this.stabs = this.stabs.filter((s) => (s.t += dt) < 0.17 && !g.ps[s.id]?.dead);
+    for (const s of this.stabs) {
+      const p = g.ps[s.id], own = p === me && this.fpv, d = dir(own ? this.yaw : p.yaw, own ? this.cam.rotation.x : p.pitch), u = s.t / 0.17, v = own ? this.fpWorld("FP_Weapon_Tip") : this.actors.get(p.id * 100 + p.a)?.at("Weapon_Tip"); if (!v) continue;
+      const c = agents[s.a].color, far = gait[s.a].range * 0.8, head = far * (1 - (1 - Math.min(1, u * 1.8)) ** 2), tail = far * Math.max(0, u * 1.7 - 0.7), l = Math.max(0.05, head - tail), mid = (head + tail) / 2, w = 0.05 * (1 - u);
+      for (const [k, tone, power] of [[1, c, 3], [0.4, "#ffffff", 2.4]] as const) { const o = this.stage.glow("beam", { x: v.x + d.x * mid, y: v.y + d.y * mid, z: v.z + d.z * mid }, w * k, w * k, l, tone, power, 1 - u * 0.6); this.skills.aimed(o, own ? this.yaw : p.yaw, own ? this.cam.rotation.x : p.pitch); }
+      // 繞著槍身的四道風線，第一人稱沿著準心看也看得到往前衝
+      const side = new T.Vector3(-d.z, 0, d.x).normalize(), up = new T.Vector3().crossVectors(side, new T.Vector3(d.x, d.y, d.z)); for (let j = 0; j < 4; j++) { const q = j * 1.571 + 0.6 + s.t * 7, k = 0.24, m = 0.2 + (far - 0.2) * Math.min(1, u * 1.25), o = this.stage.glow("beam", new T.Vector3(v.x + d.x * m, v.y + d.y * m, v.z + d.z * m).addScaledVector(side, Math.cos(q) * k).addScaledVector(up, Math.sin(q) * k), 0.014, 0.014, 0.9 * (1 - u * 0.5), j % 2 ? "#ffffff" : c, 2.6, 0.9 * (1 - u)); this.skills.aimed(o, own ? this.yaw : p.yaw, own ? this.cam.rotation.x : p.pitch); }
+      const r = 0.1 + u * 0.34, o = this.stage.glow("ring", { x: v.x + d.x * head, y: v.y + d.y * head, z: v.z + d.z * head }, r, r, r, c, 2.6 * (1 - u), 1 - u); this.skills.aimed(o, own ? this.yaw : p.yaw, own ? this.cam.rotation.x : p.pitch);
+    }
   }
   /** 重播用：鏡頭種類與固定輸出尺寸 */
   shot: "fp" | "tp" | "orbit" = "fp"; fixed?: [number, number]; reel = false; spin = 0;
@@ -155,6 +168,7 @@ export class View {
       if (own) this.guide(g, own, dt);
       for (const f of g.fx) { const p = g.ps[f.owner]; if (f.wait > 0) continue; if (f.kind.startsWith("cast")) this.skills.tell(g, me, f, this.muzzle(p, me)); else this.skills.draw(g, me, f, f.speed && f.time < 0.14 && !["ram", "meteor", "reflect", "shard", "bolt", "cavalry", "phalanx"].includes(f.kind) && !f.stage ? this.muzzle(p, me) : undefined); }
     }
+    if (!lobby) this.stab(g, me, adt);
     for (const s of fb.shocks) { const u = 1 - s.t / s.d, r = s.r * (0.15 + 0.85 * (1 - (1 - u) ** 3)), o = S.glow("ring", s.v, r, r, r * (1 - u) + 0.01, s.c, 3 * (1 - u), 1 - u); if (s.face) o.quaternion.copy(this.cam.quaternion); else o.rotation.x = Math.PI / 2; }
     for (const m of S.slots.get("glowring")?.list ?? []) if (m.visible && m.userData.face) { m.quaternion.copy(this.cam.quaternion); m.userData.face = false; }
     S.end(); this.dust.update(adt);

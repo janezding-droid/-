@@ -64,8 +64,8 @@ def saber(p, sx=1):
 def tome(p):
     s = Skin(); t = p["trim"]; s.block((.03, .15, .03), DK, SUIT, W, None, (0, 0, 0)); c = np.array((0, .17, .07))
     for sg in (-1, 1): M = rot((1, 0, 0), 62) @ rot((0, 1, 0), sg * 14); s.block((.17, .03, .23), "#e8dfcc", CLOTH, W, M, c + (sg * .088, .012, .0), .05); s.block((.185, .014, .25), p["main"], PLATE, W, M, c + (sg * .09, -.012, -.012), .1); [s.block((.11 if j % 2 else .08, .004, .008), G, GLOW, W, M, c + (sg * .088, .012, 0) + M @ np.array((0, .017, -.07 + .035 * j))) for j in range(5)]
-    for j in range(5): a = j * math.tau / 5; M = rot((0, 0, 1), 20 * math.sin(a)); s.plate([(-.022, 0), (.022, 0), (.022, .09), (0, .1), (-.022, .09)], .003, "#f0e2a8", CLOTH, W, M, c + (.16 * math.cos(a), .15 + .05 * math.sin(a * 2), .1 + .09 * math.sin(a)), bevel=.002, edge=t); s.block((.006, .06, .006), G, GLOW, W, M, c + (.16 * math.cos(a), .2 + .05 * math.sin(a * 2), .1 + .09 * math.sin(a)))
-    return s, info((0, .1, 0), (0, .36, .1), (0, .3, .16), g2=(0, 0, 0), r=.017)
+    for j in range(5): a = j * math.tau / 5; M = rot((0, 0, 1), 20 * math.sin(a)); b = "w_ammo" if j == 1 else W; s.plate([(-.022, 0), (.022, 0), (.022, .09), (0, .1), (-.022, .09)], .003, "#f0e2a8", CLOTH, b, M, c + (.16 * math.cos(a), .15 + .05 * math.sin(a * 2), .1 + .09 * math.sin(a)), bevel=.002, edge=t); s.block((.006, .06, .006), G, GLOW, b, M, c + (.16 * math.cos(a), .2 + .05 * math.sin(a * 2), .1 + .09 * math.sin(a)))
+    return s, info((0, .1, 0), (0, .36, .1), (0, .3, .16), g2=(0, 0, 0), r=.017, bones={"w_ammo": (W, tuple(c + (.05, .18, .18)))})
 def scepter(p):
     s = Skin(); t = p["trim"]; pole(s, -.42, .32, "#5a3a1a", .017, t); s.lathe([(.018, .28), (.045, .32), (.03, .36), (.05, .39), (.02, .42)], t, METAL, W, 14); c = np.array((0, .52, 0)); s.lathe([(0, -.075), (.05, -.04), (.062, 0), (.05, .04), (0, .085)], G, GLOW, W, 8, None, c)
     for j in range(6): a = j * math.tau / 6; d = np.array((math.cos(a), 0, math.sin(a))); s.plate([(.02, -.13), (.07, -.1), (.115, .0), (.1, .12), (.06, .2), (.075, .09), (.082, .0), (.05, -.07)], .016, t, METAL, W, np.column_stack([d, (0, 1, 0), np.cross(d, (0, 1, 0))]), c, bevel=.006, edge="#fff3c8")
@@ -78,14 +78,16 @@ def handbell(p):
     for j in range(6): a = j * math.tau / 6; d = M @ np.array((math.cos(a), 0, math.sin(a))); s.block((.012, .1, .01), G, GLOW, W, frame(M @ np.array((0, 1, 0)), d), c + (0, .02, .12) + d * .16 + M @ np.array((0, -.05, 0)))
     s.lathe([(0, -.02), (.036, .0), (.036, .06), (0, .09)], "#3a3440", METAL, "w_ammo", 12, M, c + (0, .02, .12) + M @ np.array((0, -.25, 0)))
     return s, info((0, .3, 0), (0, .55, .1), (0, .3, .4), g2=(0, -.27, 0), r=.02, bones={"w_ammo": (W, tuple(c + (0, .02, .12)))})
+NOCK = -.12   # 弦未拉時的位置（弓臂末端的深度），動作檔以此讓扣弦手貼著弦
 def bow(p):
     s = Skin(); t = p["trim"]; m = p["main"]; s.tube([(0, y, 0) for y in np.linspace(-.075, .075, 9)], [.0165 + .002 * (j % 2) for j in range(9)], DK, SUIT, W, 10)
     for sg in (-1, 1):
         P = [np.array((0, sg * (.07 + .56 * u), .05 * math.sin(u * 3.1) - .2 * u * u + .1 * max(0, u - .82) / .18 * .8)) for u in np.linspace(0, 1, 13)]; s.tube(P, [.02 * (1 - u * .72) for u in np.linspace(0, 1, 13)], WD, PLATE, W, 8); s.tube([q + (0, 0, .013) for q in P[2:10]], .0055, G, GLOW, W, 6)
         for u in (1, 4, 8): s.torus(.021 - .0012 * u, .005, t, METAL, W, FZ, P[u], 12, 5)
-        s.plate([(.0, .1), (.055, .16), (.07, .3), (.03, .26)] if sg > 0 else [(.0, -.1), (.03, -.26), (.07, -.3), (.055, -.16)], .012, m, PLATE, W, MZ @ np.diag([-1., 1, -1]) if False else np.array([[0, 0, 1.], [0, 1, 0], [1, 0, 0]]), (0, 0, .01), bevel=.004, edge=t); s.tube([P[-1], (0, 0, -.2)], .0026, "#f3ead2", METAL, W, 5)
-    s.tube([(0, 0, -.2), (0, 0, .34)], .0055, WD, PLATE, W, 6); s.lathe([(.017, 0), (0, .07)], G, GLOW, W, 6, FZ, (0, 0, .33)); [s.plate([(0, 0), (.022, -.02), (.022, .05), (0, .07)], .003, t, CLOTH, W, np.column_stack([(math.cos(a), math.sin(a), 0), (0, 0, 1), (math.sin(a), -math.cos(a), 0)]), (0, 0, -.19), bevel=.001) for a in (0, 2.09, 4.19)]
-    return s, info((0, .1, 0), (0, 0, .4), (0, 0, .4), g2=(0, 0, -.18), r=.018)
+        s.plate([(.0, .1), (.055, .16), (.07, .3), (.03, .26)] if sg > 0 else [(.0, -.1), (.03, -.26), (.07, -.3), (.055, -.16)], .012, m, PLATE, W, MZ @ np.diag([-1., 1, -1]) if False else np.array([[0, 0, 1.], [0, 1, 0], [1, 0, 0]]), (0, 0, .01), bevel=.004, edge=t); s.tube([P[-1], (0, 0, NOCK)], .0034, "#f3ead2", METAL, [{W: 1.}, {"w_slide": 1.}], 5)
+    # 弦中點綁在 w_slide（拉弦時後移、放弦時彈回），整支箭綁在 w_ammo（離弦後消失）
+    a_ = "w_ammo"; s.tube([(0, 0, NOCK), (0, 0, NOCK + .6)], .0065, "#e9dcc0", PLATE, a_, 6); s.lathe([(.019, 0), (0, .08)], G, GLOW, a_, 6, FZ, (0, 0, NOCK + .59)); [s.plate([(0, 0), (.026, -.02), (.026, .06), (0, .09)], .003, t, CLOTH, a_, np.column_stack([(math.cos(a), math.sin(a), 0), (0, 0, 1), (math.sin(a), -math.cos(a), 0)]), (0, 0, NOCK + .02), bevel=.001) for a in (0, 2.09, 4.19)]
+    return s, info((0, .1, 0), (0, 0, .4), (0, 0, .4), g2=(0, 0, NOCK), r=.018, bones={"w_slide": (W, (0, 0, NOCK)), "w_ammo": (W, (0, 0, NOCK))})
 def horn(p):
     s = Skin(); t = p["trim"]; C = [np.array((0, .02 + .34 * math.sin(u * 1.9), -.13 + .52 * u * u)) for u in np.linspace(0, 1, 12)]; s.loft([[c + r * (np.array((1, 0, 0)) * math.cos(a) + unit(np.cross(unit(d), (1, 0, 0))) * math.sin(a)) for a in np.linspace(0, math.tau, 16, False)] for c, d, r in zip(C, np.gradient(np.array(C), axis=0), np.linspace(.013, 1, 12) ** 1.5 * .1 + .013)], "#d8c49a", PLATE, W)
     for j in (3, 7, 10): d = unit(C[j] - C[j - 1]); s.torus((j / 11) ** 1.5 * .1 + .019, .009, t, METAL, W, np.column_stack([(1, 0, 0), np.cross(d, (1, 0, 0)), d]), C[j], 22, 6)

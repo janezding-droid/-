@@ -68,7 +68,7 @@ class Clip:
         a, b = k[i], k[i + 1]; u = EASE[b[5]](min(1, max(0, (t - a[0]) / max(1e-6, b[0] - a[0])))); pa, fa = s.right(a[1]); pb, fb = s.right(b[1]); wp, wf = pa + (pb - pa) * u, slerp(fa, fb, u)
         A_, B_ = s.left(a[2], wp, wf), s.left(b[2], wp, wf); bd = np.array(a[3]) + (np.array(b[3]) - a[3]) * u; x = {q: a[4].get(q, 0) + (b[4].get(q, 0) - a[4].get(q, 0)) * u for q in b[4]}
         return wp, wf, A_[0] + (B_[0] - A_[0]) * u, slerp(A_[1], B_[1], u), A_[2] + (B_[2] - A_[2]) * u, bd, x
-GRIPC = [.93, .93, .86, .86, .93, .93, .9, .95, .93, .93, .95, .9, .92]; AMMO = (2, 3, 12)
+GRIPC = [.93, .93, .86, .86, .93, .93, .9, .95, .93, .93, .95, .9, .92]; AMMO = (2, 3, 7, 10, 12)
 def arms_pose(rig, idx, s, D, P, L, T, org, Rch):
     """依關鍵影格解出雙臂。org／Rch：雙眼原點與胸腔旋轉（世界）。"""
     wp, wf, lp, lf, lc, bd, x = s; 
@@ -80,7 +80,7 @@ def arms_pose(rig, idx, s, D, P, L, T, org, Rch):
     for b, sg in (("w_limb_l", 1), ("w_limb_r", -1)):
         if b in rig.pos: L[b] = W0 @ rot((0, 1, 0), sg * x.get("limb", 0)) @ W0.T
     if "w_spin" in rig.pos: L["w_spin"] = W0 @ rot((1, 0, 0), x.get("spin", 0)) @ W0.T
-    if idx in AMMO and "w_ammo" in rig.pos: T["__ammo"] = max(.001, x.get("ammo", 1)); T["w_ammo"] = T.get("w_slide", 0) * (idx == 2) + 0.
+    if (idx in AMMO or "w_slide" in rig.pos) and "w_ammo" in rig.pos: T["__ammo"] = max(.001, x.get("ammo", 1)); T["w_ammo"] = T.get("w_slide", 0) * (idx != 3) + 0.   # 弩矢與箭跟著弦走
 def upper(rig, idx, s, L, T, base_yaw=0.):
     """第三人稱軀幹：扭轉與前傾分配到三節脊椎，頭部反向維持視線"""
     tw, ln, sd, drop, step = s[5]; tw = -tw

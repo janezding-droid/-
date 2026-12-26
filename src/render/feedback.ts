@@ -1,6 +1,8 @@
 import * as T from "three";
 import type { Game } from "../core/game";
 import { gait, agents, melee } from "../config/agents";
+/** 突刺動作的招式段數（雙刃與劈砍由刀光表現） */
+const lunge: Record<number, number[]> = { 8: [2], 11: [0, 1], 13: [0, 1], 22: [0, 1] };
 import { angle, dist, dist3, wrap, Event } from "../core/model";
 import { play, voice } from "../audio/sfx";
 import { hue } from "./vfx";
@@ -41,6 +43,7 @@ export class Feedback {
     } else if (k === "release") {
       if (e.source === "A" && !melee(a.a)) { snd("fire_" + gait[a.a].sound); if (mine) { kin.recoil(gait[a.a].recoil); kin.shake = Math.max(kin.shake, gait[a.a].recoil * 0.02); } view.muzzleFlash(a); }
       if (e.source !== "A") { snd("cast_" + a.a + e.source); if (mine) { kin.recoil(e.source === "R" ? 1.5 : 0.8); kin.shake = Math.max(kin.shake, e.source === "R" ? 0.14 : 0.04); if (e.source === "R") kin.fov += 13; view.hands && (view.hands.charge = 1); } if (e.source === "R") view.light(at.clone().setY(at.y + 1.5), agents[a.a].color, 30, 0.45); }
+      if (e.source === "A" && lunge[a.a]?.includes(gait[a.a].chain.length > 1 ? a.stage : 0)) view.stabs.push({ id: a.id, a: a.a, t: 0 });
     } else if (k === "warn") { act(e.source === "Q" ? "Skill_Q" : "Skill_E"); snd("charge", 0.7); if (mine && view.hands) view.hands.charge = 0.7; }
     else if (k === "ult") {
       act("Ult_Cast"); snd("ult_" + a.a, 1.2); const s = agents[a.a].skills.R;

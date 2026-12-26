@@ -1,5 +1,5 @@
 import type { Game } from "../core/game";
-import { REACT, levels } from "../config/ai";
+import { REACT } from "../config/ai";
 import { gait, throwRange } from "../config/agents";
 import { K } from "../config/street";
 import { along, angle, chest, dir, dist, dist3, Effect, eye, near, P, V, wrap } from "../core/model";
@@ -75,26 +75,25 @@ export function errand(g: Game, p: P): V | undefined {
 export const inkveil = (g: Game, p: P) => g.fx.some((f) => f.kind === "rewrite" && !f.stage && f.time >= REACT && g.ps[f.owner].team !== p.team && dist3(f, p) < 15);
 /** 對手正在擺逆流架勢：看清楚後就停手 */
 export const hush = (g: Game, q: P) => q.t.stance > 0 && g.fx.some((f) => f.kind === "stance" && f.owner === q.id && f.time >= REACT);
-/** 每名機器人對每個效果只判定一次會不會注意到，難度越高越警覺 */
+/** 每名機器人對每個效果只判定一次會不會注意到 */
 const noticed = new WeakMap<Effect, Map<number, boolean>>();
-function wary(g: Game, p: P, f: Effect, grade: number) { let m = noticed.get(f); if (!m) noticed.set(f, (m = new Map())); if (!m.has(p.id)) m.set(p.id, g.rand() < [0.3, 0.7, 0.92][grade]); return m.get(p.id)!; }
+function wary(g: Game, p: P, f: Effect) { let m = noticed.get(f); if (!m) noticed.set(f, (m = new Map())); if (!m.has(p.id)) m.set(p.id, g.rand() < 0.92); return m.get(p.id)!; }
 /** 看見的危險區：回傳應該走的方向（弧度）；躲喪鐘時回傳 hide，由呼叫端找掩體 */
 export function hazard(g: Game, p: P): { away?: number; hide?: P } | undefined {
-  const grade = Math.max(0, Math.min(levels.length - 1, g.r.ai));
   for (const f of g.fx) {
     const o = g.ps[f.owner]; if (o.team === p.team || f.life <= 0 || f.wait > 0.4 || f.time < REACT) continue;
     const l = dist(f, p), side = (yaw: number) => { const d = dir(yaw), k = (p.x - f.x) * d.z - (p.z - f.z) * d.x; return yaw - (k > 0 ? -1 : 1) * -Math.PI / 2; };
     switch (f.kind) {
-      case "signal": if (!o.dead && dist3(p, o) < 30 && sight(o, p, g.fx) && wary(g, p, f, grade)) return { hide: o }; break;
-      case "knellbell": if (l < 6.4 && f.stage < 4 && 2 * (f.stage + 1) - f.time < 1.3 && Math.abs(f.y - p.y) < 3 && wary(g, p, f, grade)) return { away: angle(f, p) }; break;
-      case "dipper": { if (l > 9 || !wary(g, p, f, grade)) break; for (let j = f.stage; j < Math.min(7, f.stage + 2); j++) { const v = dipper(f, j); if (dist(v, p) < DIP.r + 0.5) return { away: angle(v, p) }; } break; }
-      case "axefly": if (l < 5.2 && wary(g, p, f, grade)) return { away: angle(f, p) }; break;
-      case "miasma": if (l < f.r + 0.4 && Math.abs(f.y - p.y) < 2.5 && wary(g, p, f, grade)) return { away: angle(f, p) }; break;
-      case "phalanx": case "cavalry": if (strip(f, f.yaw, p, 22, f.r + 0.6) && Math.abs(f.y - p.y) < 2.5 && wary(g, p, f, grade)) return { away: side(f.yaw) }; break;
-      case "volley": if (strip(f, f.yaw, p, 30, f.r + 0.4) && wary(g, p, f, grade)) return { away: side(f.yaw) }; break;
-      case "inkpool": if (l < f.r + 0.3 && Math.abs(f.y - p.y) < 2 && wary(g, p, f, grade)) return { away: angle(f, p) }; break;
-      case "hunt": if (l < f.r && wary(g, p, f, grade)) return { away: Math.cos(angle(f, p) - f.yaw) > 0.4 || l < 1 ? f.yaw : f.yaw + wrap(angle(f, p) - f.yaw) * 0.4 }; break;
-      case "blaze": if (l < f.r && !f.stage && wary(g, p, f, grade)) return { away: angle(f, p) }; break;
+      case "signal": if (!o.dead && dist3(p, o) < 30 && sight(o, p, g.fx) && wary(g, p, f)) return { hide: o }; break;
+      case "knellbell": if (l < 6.4 && f.stage < 4 && 2 * (f.stage + 1) - f.time < 1.3 && Math.abs(f.y - p.y) < 3 && wary(g, p, f)) return { away: angle(f, p) }; break;
+      case "dipper": { if (l > 9 || !wary(g, p, f)) break; for (let j = f.stage; j < Math.min(7, f.stage + 2); j++) { const v = dipper(f, j); if (dist(v, p) < DIP.r + 0.5) return { away: angle(v, p) }; } break; }
+      case "axefly": if (l < 5.2 && wary(g, p, f)) return { away: angle(f, p) }; break;
+      case "miasma": if (l < f.r + 0.4 && Math.abs(f.y - p.y) < 2.5 && wary(g, p, f)) return { away: angle(f, p) }; break;
+      case "phalanx": case "cavalry": if (strip(f, f.yaw, p, 22, f.r + 0.6) && Math.abs(f.y - p.y) < 2.5 && wary(g, p, f)) return { away: side(f.yaw) }; break;
+      case "volley": if (strip(f, f.yaw, p, 30, f.r + 0.4) && wary(g, p, f)) return { away: side(f.yaw) }; break;
+      case "inkpool": if (l < f.r + 0.3 && Math.abs(f.y - p.y) < 2 && wary(g, p, f)) return { away: angle(f, p) }; break;
+      case "hunt": if (l < f.r && wary(g, p, f)) return { away: Math.cos(angle(f, p) - f.yaw) > 0.4 || l < 1 ? f.yaw : f.yaw + wrap(angle(f, p) - f.yaw) * 0.4 }; break;
+      case "blaze": if (l < f.r && !f.stage && wary(g, p, f)) return { away: angle(f, p) }; break;
     }
   }
   return undefined;

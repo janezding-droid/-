@@ -55,7 +55,7 @@ export function tactics(g: Game, p: P, foe: P | undefined): Order {
   const five = ["A", "B", "M", "M", g.leg % 2 ? "A" : "B"], three = ["A", "B", "M"], base = (alive.length > 3 ? five : three)[(alive.indexOf(p) + g.leg) % (alive.length > 3 ? 5 : 3)], heat = [0, 1].map((s) => intel.filter((v) => dist(v, { x: (sites[s].x0 + sites[s].x1) / 2, z: (sites[s].z0 + sites[s].z1) / 2, y: 0 }) < 21).length + (c.st === "carry" && siteOf(g.ps[c.by]) === s && intel.length ? 1 : 0));
   const hot = heat[0] > heat[1] ? "A" : heat[1] > heat[0] ? "B" : "", sure = m.rush && Math.max(...heat) >= Math.ceil(mates.length * 0.3), anchor = !sure && alive.indexOf(p) === (g.leg + 1) % alive.length, at = hot && !(anchor && base !== hot && base !== "M") ? hot : base, h = spot(at, 0, at === hot && g.phase === "play");
   // 人數明顯吃虧時不逐個送頭：退向趕來的隊友，會合後一起奪回
-  if (g.phase === "play" && g.r.ai > 0) {
+  if (g.phase === "play") {
     const many = intel.filter((v) => dist(v, p) < 22).length, pals = alive.filter((q) => dist(q, p) < 13), help = alive.filter((q) => !pals.includes(q)).sort((a, b) => travel(p, a) - travel(p, b))[0];
     if (many >= pals.length + (m.rush ? 2 : 1) && help && travel(p, help) < 60 && !(foe && dist(foe, p) < 7)) return { goal: help, plan: "退守", stop: 3 };
   }

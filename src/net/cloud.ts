@@ -5,12 +5,16 @@ import { agents } from "../config/agents";
 import type { Profile, Sum } from "../career/profile";
 import { ability, blank, clean, heroRows, overall } from "../career/profile";
 import type { Game } from "../core/game";
+import { Kind, kinds } from "../career/ranked";
 /** 本遊戲在資料庫的唯一根節點，避免與同專案的其他遊戲衝突 */
 export const ROOT = "yinghao";
 /** 平衡數值大改時遞增，勝率重新累計 */
-export const SEASON = "s3";
+export const SEASON = "s4";
+/** 排位榜的賽季。改動時全體戰績歸零、只留暱稱：舊賽季的列讀進來一律視為尚未排位 */
+export const BOARD = 1;
 export type Link = { db: Database; uid: string };
-export type Row = { uid: string; name: string; rating: number; xp: number; ov: number; ab: number[]; all: Sum; fav: number; ts: number };
+export type Stand = { rating: number; all: Sum; fav: number; ab: number[]; ov: number };
+export type Row = { uid: string; name: string; ts: number } & Partial<Record<Kind, Stand>>;
 export type HeroRow = { g: number; w: number; k: number; d: number; s: number; m: number };
 let link: Promise<Link> | undefined;
 export function online(config?: object): Promise<Link> {
@@ -21,18 +25,30 @@ export function online(config?: object): Promise<Link> {
 }
 export const explain = (e: unknown) => { const s = String(e); return /admin-restricted|ADMIN_ONLY|operation-not-allowed|configuration-not-found/.test(s) ? "Firebase 尚未開放匿名登入。" : /permission.denied/i.test(s) ? "資料庫規則尚未更新，請加入 yinghao 規則。" : /network|fetch|timeout|逾時/i.test(s) ? "目前連不上伺服器。" : s.replace(/^Error: /, ""); };
 const limit = <T>(p: Promise<T>, ms = 9000) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(Error("連線逾時")), ms))]);
-export const card = (p: Profile) => { const ab = ability(p.all), fav = Object.entries(p.heroes).sort((a, b) => b[1].g - a[1].g)[0]; return { name: clean(p.name) || "無名特務", rating: p.rating, xp: p.xp, ov: overall(ab), ab, fav: fav ? +fav[0] : 0, all: p.all, ts: p.ts || Date.now() }; };
+/** 兩種排位的戰績以字首 c／l 併入 all，鍵名與數值都符合既有的資料庫規則，不必改規則 */
+const pack = (p: Profile) => {
+  const out: Record<string, number> = { sn: BOARD };
+  for (const k of kinds) { const l = p.rank[k]; if (!l.all.g) continue; const c = k[0]; for (const [n, v] of Object.entries(l.all)) if (v) out[c + n] = v; out[c + "r"] = l.rating; out[c + "f"] = favorite(l.heroes); }
+  return out;
+};
+const favorite = (h: Record<string, Sum>) => +(Object.entries(h).sort((a, b) => b[1].g - a[1].g)[0]?.[0] ?? 0);
+const unpack = (v: Record<string, unknown> | undefined, k: Kind): Stand | undefined => {
+  const n = (s: string) => { const x = v?.[k[0] + s]; return typeof x === "number" && Number.isFinite(x) ? x : 0; }; if (v?.sn !== BOARD || !n("g")) return undefined;
+  const all = Object.fromEntries(Object.keys(blank()).map((s) => [s, n(s)])) as Sum, ab = ability(all); return { rating: n("r"), all, ab, ov: overall(ab), fav: Math.max(0, Math.min(agents.length - 1, n("f"))) };
+};
+export const card = (p: Profile) => { const ab = ability(p.all); return { name: clean(p.name) || "無名特務", rating: Math.min(4900, Math.max(...kinds.map((k) => p.rank[k].rating))), xp: p.xp, ov: overall(ab), ab, fav: favorite(p.heroes), all: pack(p), ts: p.ts || Date.now() }; };
 export async function publish(p: Profile, l?: Link) { const { db, uid } = l ?? (await limit(online())); await limit(set(ref(db, `${ROOT}/players/${uid}`), card(p))); }
-/** 全服英雄勝率：每場由房主或單機玩家累加一次 */
+/** 全服英雄勝率（只計排位）：每場由房主或單機玩家累加一次 */
 export async function countHeroes(g: Game, l?: Link) {
   const { db } = l ?? (await limit(online())), u: Record<string, object> = {}, size = g.r.size;
   for (const [a, r] of Object.entries(heroRows(g))) for (const [k, v] of Object.entries(r)) u[`${size}${g.r.core ? "c" : "v"}/${a}/${k}`] = increment(v);
   if (Object.keys(u).length) await limit(update(ref(db, `${ROOT}/heroes/${SEASON}`), u));
 }
+/** 讀取排行榜。沒打過本季排位的玩家只有暱稱 */
 export async function ranking(l?: Link): Promise<{ uid: string; rows: Row[] }> {
-  const { db, uid } = l ?? (await limit(online())), s = await limit(get(query(ref(db, `${ROOT}/players`), orderByChild("rating"), limitToLast(100)))), rows: Row[] = [], n = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
-  s.forEach((c) => { const v = c.val(); rows.push({ uid: c.key!, name: clean(String(v?.name ?? "")), rating: n(v?.rating), xp: n(v?.xp), ov: n(v?.ov), ab: Array.isArray(v?.ab) ? v.ab.map((x: unknown) => n(x, 50)).slice(0, 6) : [], fav: Math.max(0, Math.min(agents.length - 1, n(v?.fav))), ts: n(v?.ts), all: Object.fromEntries(Object.entries(blank()).map(([k]) => [k, n(v?.all?.[k])])) as Sum }); });
-  return { uid, rows: rows.sort((a, b) => b.rating - a.rating) };
+  const { db, uid } = l ?? (await limit(online())), s = await limit(get(query(ref(db, `${ROOT}/players`), orderByChild("rating"), limitToLast(300)))), rows: Row[] = [];
+  s.forEach((c) => { const v = c.val(), name = clean(String(v?.name ?? "")); if (name) rows.push({ uid: c.key!, name, ts: Number(v?.ts) || 0, core: unpack(v?.all, "core"), loot: unpack(v?.all, "loot") }); });
+  return { uid, rows };
 }
 export async function heroes(l?: Link): Promise<Record<string, Record<string, HeroRow>>> {
   const { db } = l ?? (await limit(online())), v = (await limit(get(ref(db, `${ROOT}/heroes/${SEASON}`)))).val() ?? {}, out: Record<string, Record<string, HeroRow>> = {};

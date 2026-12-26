@@ -16,18 +16,23 @@ import { useMap } from "../config/maps";
 import { move } from "../core/move";
 import { online, ROOT } from "./cloud";
 import { clean } from "../career/profile";
+import { seatElo, START } from "../career/ranked";
 import { arrange, lineup, Member, Seats, Wish } from "./seats";
 /** 房間設定，只有房主能改 */
 export type Setup = { mode: string; size: number; ai: number };
-export type Person = { uid: string; name: string; rating: number; team: number; hero: number; ready: boolean; host: boolean; me: boolean };
+/** 本人的排位積分：核心死鬥、奪寶 */
+export type Marks = [number, number];
+export type Person = { uid: string; name: string; rating: Marks; team: number; hero: number; ready: boolean; host: boolean; me: boolean };
 export type State = { code: string; host: boolean; setup: Setup; people: Person[]; me?: Person };
 export type Hooks = { change: (s: State) => void; begin: (room: Room) => void; closed: (why: string) => void };
 export type Party = { code: string; host: boolean; wish: (w: Partial<Pick<Wish, "hero" | "team" | "ready">>) => void; setup: (s: Setup) => void; start: (r: Rules) => Promise<void>; kick: (uid: string) => void; leave: () => Promise<void> };
 /** 房號四位數字：手機可直接用數字鍵盤輸入 */
 export const CODE = /^\d{4}$/;
+/** 客人自報的積分：格式不對就當作起始分 */
+const fair = (v: unknown): Marks => { const l = Array.isArray(v) ? v : [], f = (x: unknown) => (typeof x === "number" && x >= 100 && x <= 4900 ? Math.round(x) : START); return [f(l[0]), f(l[1])]; };
 const roll = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
 /** 建立（code 留空）或加入房間。進房後才選特務與隊伍。 */
-export async function connect(config: object, code: string, me: { name: string; rating: number; hero: number }, setup: Setup, hooks: Hooks, local?: { db: Database; uid: string }): Promise<Party> {
+export async function connect(config: object, code: string, me: { name: string; rating: Marks; hero: number }, setup: Setup, hooks: Hooks, local?: { db: Database; uid: string }): Promise<Party> {
   const { db, uid } = local ?? (await online(config)), host = !code, node = (s = "") => ref(db, `${ROOT}/rooms/${code}/${s}`), subs: (() => void)[] = [];
   if (host) {
     let got = false;
@@ -41,19 +46,19 @@ export async function connect(config: object, code: string, me: { name: string; 
     const size = Number((await get(node("size"))).val()) || 1; if (Object.keys((await get(node("members"))).val() ?? {}).length >= size * 2) throw Error("房間已滿");
   }
   await onDisconnect(node("members/" + uid)).remove();
-  await set(node("members/" + uid), { hero: me.hero, joined: Date.now(), name: clean(me.name), rating: Math.round(Math.max(0, Math.min(5000, me.rating))) });
-  await remove(node("inputs/" + uid));
+  await set(node("members/" + uid), { hero: me.hero, joined: Date.now(), name: clean(me.name), rating: Math.round(Math.max(0, Math.min(5000, Math.max(...me.rating)))) });
   let members: Record<string, Member> = {}, wishes: Record<string, Partial<Wish>> = {}, seats: Seats = {}, rule = setup, started = false, gone = false, room: Room | undefined, order: string[] = [], seen = false;
-  let mine: Wish = { hero: me.hero, team: -1, ready: false, n: Date.now() };
+  let mine: Wish = { hero: me.hero, team: -1, ready: false, n: Date.now(), rk: me.rating }, marks: Record<string, Marks> = {};
+  await set(node("inputs/" + uid), mine);
   const stop = () => { for (const f of subs.splice(0)) f(); }, close = (why: string) => { if (gone) return; gone = true; stop(); hooks.closed(why); };
   const show = () => {
     if (started || gone) return;
-    const people = Object.entries(seats).filter(([u]) => members[u]).map(([u, s]): Person => ({ uid: u, name: clean(String(members[u].name ?? "")) || "無名特務", rating: Number(members[u].rating) || 1000, team: s.t, hero: s.h, ready: s.ok, host: u === boss, me: u === uid }));
+    const people = Object.entries(seats).filter(([u]) => members[u]).map(([u, s]): Person => ({ uid: u, name: clean(String(members[u].name ?? "")) || "無名特務", rating: marks[u] ?? [START, START], team: s.t, hero: s.h, ready: s.ok, host: u === boss, me: u === uid }));
     hooks.change({ code, host, setup: rule, people, me: people.find((p) => p.me) });
   };
   let boss = host ? uid : "";
   /** 房主：重新排座位並公布 */
-  const settle = () => { if (!host || started || gone) return; seats = arrange(uid, members, wishes, rule.size, seats); void set(node("lobby"), { setup: rule, seats }); show(); };
+  const settle = () => { if (!host || started || gone) return; seats = arrange(uid, members, wishes, rule.size, seats); marks = Object.fromEntries(Object.keys(seats).map((u) => [u, fair(wishes[u]?.rk)])); void set(node("lobby"), { setup: rule, seats, marks }); show(); };
   subs.push(onValue(node("members"), (s) => {
     members = s.val() || {};
     if (started) { if (host && room) order.forEach((u, j) => { if (u) room!.game.ps[j].bot = !members[u]; }); return; }
@@ -62,12 +67,12 @@ export async function connect(config: object, code: string, me: { name: string; 
   }));
   if (host) subs.push(onValue(node("inputs"), (s) => { if (started) return; const v = s.val() || {}; wishes = { ...v, [uid]: mine }; settle(); }));
   else {
-    subs.push(onValue(node("lobby"), (s) => { const v = s.val(); if (!v || started) return; rule = { ...rule, ...v.setup }; seats = v.seats ?? {}; show(); }));
+    subs.push(onValue(node("lobby"), (s) => { const v = s.val(); if (!v || started) return; rule = { ...rule, ...v.setup }; seats = v.seats ?? {}; marks = v.marks ?? {}; show(); }));
     subs.push(onValue(node("host"), (s) => { boss = s.val() ?? ""; if (!s.exists()) close("房主已離開，房間關閉"); else show(); }));
   }
   const play = (game: Game) => {
     const id = order.indexOf(uid); room = new Room(game, host, id); order.forEach((u, j) => { if (u) game.ps[j].name = clean(String(members[u]?.name ?? "")); });
-    room.rivals = order.filter((u, j) => u && j % 2 !== id % 2).map((u) => Number(members[u]?.rating) || 1000); return room;
+    return room;
   };
   subs.push(onValue(node("roster"), (s) => {
     if (!s.exists() || started || host) return;
@@ -79,13 +84,13 @@ export async function connect(config: object, code: string, me: { name: string; 
   }));
   return {
     code, host,
-    wish(w) { const s = seats[uid]; mine = { hero: s?.h ?? mine.hero, team: s?.t ?? -1, ready: s?.ok ?? false, ...w, n: mine.n + 1 }; if (host) { wishes = { ...wishes, [uid]: mine }; settle(); } else void set(node("inputs/" + uid), mine); },
+    wish(w) { const s = seats[uid]; mine = { hero: s?.h ?? mine.hero, team: s?.t ?? -1, ready: s?.ok ?? false, ...w, n: mine.n + 1, rk: me.rating }; if (host) { wishes = { ...wishes, [uid]: mine }; settle(); } else void set(node("inputs/" + uid), mine); },
     setup(s) { if (!host || started) return; rule = { ...s, size: Math.max(s.size, Math.ceil(Object.keys(members).length / 2)) }; void set(node("size"), rule.size); settle(); },
     kick(u) { if (host && u !== uid) void remove(node("members/" + u)); },
     async start(r) {
       if (!host || started || !members[uid]) return;
       started = true; const l = lineup(seats, rule.size); order = l.who; await set(node("roster"), l);
-      const now = play(new Game({ ...r, size: rule.size, bots: 0, ai: rule.ai }, l.heroes, l.heroes.length));
+      const now = play(new Game({ ...r, size: rule.size, bots: 0, ai: rule.ai, elo: r.std ? seatElo(order.map((u) => (u ? marks[u][r.core ? 0 : 1] : 0))) : [] }, l.heroes, l.heroes.length));
       order.forEach((u, j) => {
         if (!u || u === uid) return;
         subs.push(onValue(node("inputs/" + u), (snap) => {
@@ -127,7 +132,6 @@ export class Room {
   send: (v: unknown) => void = () => {};
   ticks = 0;
   sent = 0;
-  rivals: number[] = [];
   trail: Spot[] = [];
   /** 連續幾份快照都對不上：雙方被牆角隔在兩側時，平滑補正拉不回來，改為直接對齊 */
   private apart = 0;

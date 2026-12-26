@@ -7,7 +7,8 @@ import { clean, esc, level, load, save, settle } from "./career/profile";
 import { stages, stageRules, starsOf } from "./career/stages";
 import { bindTabs, clock, report } from "./ui/report";
 import { bindCareer, bindRank, careerHtml, rankHtml } from "./ui/career";
-import { chip, isCore, joinHtml, modeOf, rail, recent, remember, roomHtml, seg, setRole, setupText, sheet, soloHtml } from "./ui/lobby";
+import { foeElo, Kind, kindName, RANK_SIZE, seatElo } from "./career/ranked";
+import { chip, isCore, isRank, rankedHtml, joinHtml, modeOf, rail, recent, remember, roomHtml, seg, setRole, setupText, sheet, soloHtml } from "./ui/lobby";
 import { Game } from "./core/game";
 import { quickBuy, shopping } from "./core/core";
 import { hit } from "./core/hit";
@@ -50,9 +51,9 @@ async function idle() {
 /** 大廳背景使用選定賽制的場地，下載一次兩邊都用得到 */
 const scene = () => { if (lobby) { useMap(r.map); void view.field(r.map, 4).catch(() => {}); } };
 async function boot() {
-  for (const k of ["solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
+  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
   const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(2, street([hero])); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
-  for (const k of ["solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming();
+  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming();
 }
 /** 第一次進入必須取名；多人房名牌與排名都會用到 */
 function naming() {
@@ -76,17 +77,19 @@ const director = new Director(); let endAt = 0, bannerOf: unknown;
 let stage = -1, tape = new Tape(0), show_: Highlights | undefined;
 type Custom = Pick<Rules, "rounds" | "duration" | "prep" | "respawn" | "gold" | "quick">;
 const own: Custom = { rounds: 3, duration: 120, prep: 8, respawn: 4, gold: 200, quick: true, ...(() => { try { return JSON.parse(localStorage.yhCustom ?? "{}"); } catch { return {}; } })() };
-/** 依賽制產生規則。快速賽與經典賽為標準賽制，計入積分與英雄勝率；自訂不計。 */
-const setup: Setup = { mode: "core4", size: 5, ai: 1 };
-const tidy = (s: Setup): Setup => ({ mode: modeOf(s.mode).id, size: Math.max(s.mode === "classic" ? 3 : 1, Math.min(5, Math.round(+s.size) || 5)), ai: Math.max(0, Math.min(2, Math.round(+s.ai) || 0)) });
-const rulesOf = (s: Setup): Rules => ({ ...rules, ...(isCore(s.mode) ? { ...coreRules, ...formats[s.mode as "core4"], ...coreSetup(s.size) } : s.mode === "quick" ? sprint : s.mode === "custom" ? own : {}), std: s.mode !== "custom", size: s.size, bots: s.size * 2 - 1, ai: s.ai });
+/** 依賽制產生規則。只有排位賽（std）計入積分與勝率，其餘都是練習。 */
+/** 舊版三種難度對應到八階 */
+const OLD = [1, 3, 4];
+const setup: Setup = { mode: "core4", size: 5, ai: 2 };
+const tidy = (s: Setup): Setup => ({ mode: modeOf(s.mode).id, size: isRank(s.mode) ? RANK_SIZE : Math.max(s.mode === "classic" ? 3 : 1, Math.min(5, Math.round(+s.size) || 5)), ai: Math.max(0, Math.min(levels.length - 1, Math.round(+s.ai) || 0)) });
+const rulesOf = (s: Setup): Rules => ({ ...rules, ...(isCore(s.mode) ? { ...coreRules, ...formats[s.mode === "core6" ? "core6" : "core4"], ...coreSetup(s.size) } : s.mode === "quick" || s.mode === "rankloot" ? sprint : s.mode === "custom" ? own : {}), std: isRank(s.mode), size: s.size, bots: s.size * 2 - 1, ai: s.ai });
 const noteOf = (s: Setup) => { const x = rulesOf(s); return x.core ? `${mapName[x.map]}${s.size > 3 ? "（大型）" : ""}。安裝 ${x.plant} 秒，拆除 ${x.defuse} 秒，引爆倒數 ${x.fuse} 秒，大招 ${x.win > 4 ? "3 或 4" : "2 或 3"} 點。${levels[s.ai].note}。` : `${x.rounds * 2} 局，每局 ${x.duration} 秒，最長約 ${Math.ceil((x.rounds * 2 * (x.duration + x.prep + x.break)) / 60)} 分鐘。${levels[s.ai].note}。`; };
 function apply(next: Partial<Setup> = {}) {
-  Object.assign(setup, tidy({ ...setup, ...next })); Object.assign(r, rulesOf(setup)); localStorage.yhMode = JSON.stringify([setup.mode, setup.size, setup.ai]); el("soloNote").textContent = setupText(setup); if (started) { scene(); void idle(); }
+  Object.assign(setup, tidy({ ...setup, ...next })); Object.assign(r, rulesOf(setup)); localStorage.yhMode = JSON.stringify([setup.mode, setup.size, setup.ai, levels.length]); el("soloNote").textContent = setupText(setup); if (started) { scene(); void idle(); }
 }
-try { const [mode, size, ai] = JSON.parse(localStorage.yhMode ?? "[]"); if (mode) Object.assign(setup, tidy({ mode, size, ai })); } catch {}
-for (const [k, i] of [["solo", "solo"], ["create", "create"], ["join", "join"], ["agents", "agents"], ["career", "career"], ["rank", "rank"], ["options", "gear"]]) el(k).insertAdjacentHTML("afterbegin", icon(i)); el("options").insertAdjacentHTML("beforeend", "<span>設定</span>");
-const card = () => (el("me").innerHTML = chip(profile, level(profile.xp).n));
+try { const [mode, size, ai, of] = JSON.parse(localStorage.yhMode ?? "[]"); if (mode) Object.assign(setup, tidy({ mode, size, ai: of === levels.length ? ai : OLD[ai] ?? 2 })); if (isRank(setup.mode)) setup.mode = "core4"; } catch {}
+for (const [k, i] of [["ranked", "rank"], ["solo", "solo"], ["create", "create"], ["join", "join"], ["agents", "agents"], ["career", "career"], ["rank", "rank"], ["options", "gear"]]) el(k).insertAdjacentHTML("afterbegin", icon(i)); el("options").insertAdjacentHTML("beforeend", "<span>設定</span>");
+const card = () => { el("me").innerHTML = chip(profile, level(profile.xp).n); el("rankNote").textContent = "5 對 5　依積分混搭隊友與對手"; };
 apply(); choose(hero); card(); started = true; void boot();
 function customize() {
   const f: [keyof Custom, string, number, number, number, (v: number) => string][] = [["duration", "每局時間", 30, 600, 10, (v) => (v < 60 ? v + " 秒" : clock(v))], ["rounds", "回合數", 1, 15, 1, (v) => `${v} 回合（${v * 2} 局）`], ["prep", "備戰時間", 3, 60, 1, (v) => v + " 秒"], ["respawn", "復活時間", 1, 30, 1, (v) => v + " 秒"], ["gold", "起始金幣", 0, 2000, 50, (v) => v + " G"]], v: Custom = { ...own };
@@ -103,11 +106,19 @@ function page(k: string, title: string, body: string, back: () => void = close) 
 }
 const on = (key: string, f: (v: string, b: HTMLElement) => void) => panel.querySelectorAll<HTMLElement>(`[data-${key}]`).forEach((b) => (b.onclick = () => f(b.dataset[key]!, b)));
 function soloPage() {
-  page("solo", "單機出擊", soloHtml(setup, hero, noteOf(setup)) + '<footer><button id="launch" class="primary">開始對戰</button></footer>');
+  page("solo", "單機練習", soloHtml(setup, hero, noteOf(setup)) + '<footer><button id="launch" class="primary">開始對戰</button></footer>');
   on("mode", (v) => { apply({ mode: v }); soloPage(); }); on("size", (v) => { apply({ size: +v }); soloPage(); }); on("ai", (v) => { apply({ ai: +v }); soloPage(); }); on("hero", (v) => { choose(+v); soloPage(); }); on("role", (v) => { setRole(v); soloPage(); }); on("more", () => intel(hero, soloPage));
   const t = document.getElementById("tune"); if (t) t.onclick = customize;
   el("launch").onclick = () => { unlock(); full(); begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])); };
 }
+/** 排位賽：賽制固定，依本人積分配出兩隊 */
+let kind: Kind = localStorage.yhKind === "loot" ? "loot" : "core";
+function rankedPage() {
+  page("ranked solo", "排位賽", rankedHtml(profile, kind, hero) + `<footer><button id="launch" class="primary">開始${kindName[kind]}排位</button></footer>`);
+  on("kind", (v) => { kind = v === "loot" ? "loot" : "core"; localStorage.yhKind = kind; rankedPage(); }); on("hero", (v) => { choose(+v); rankedPage(); }); on("role", (v) => { setRole(v); rankedPage(); }); on("more", () => intel(hero, rankedPage));
+  el("launch").onclick = () => { unlock(); full(); runRanked(); };
+}
+function runRanked() { const x = rulesOf({ mode: "rank" + kind, size: RANK_SIZE, ai: 2 }), me = profile.rank[kind].rating; begin(new Game({ ...x, seed: Math.floor(Math.random() * 1e6), elo: seatElo([me, ...Array(RANK_SIZE * 2 - 1).fill(0)]) }, [hero])); }
 const full = () => { if (touch) document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (s: string) => Promise<void> }).lock?.("landscape")).catch(() => {}); };
 /** 特務資料：大廳可直接換人；對戰中列出場上特務 */
 let view_ = 0;
@@ -118,7 +129,7 @@ function intel(a = hero, back: () => void = close) {
 }
 /** 房間：進房後才選特務、換隊、準備 */
 let party: Party | undefined, more = false, state_: State | undefined;
-const gate = async () => { const { connect } = await import("./net/room"), config = await fetch("./firebase.json", { cache: "no-store" }).then((x) => x.json()); if (!config.databaseURL || !config.apiKey || !config.projectId) throw Error("多人房設定載入失敗"); return (code: string) => connect(config, code, { name: profile.name, rating: profile.rating, hero }, { ...setup }, { change: roomPage, begin: (n) => begin(n.game, n), closed: (why) => { party = undefined; lobby ? show("closed", "房間已關閉", `<p>${why}</p>`) : show("closed", "連線中斷", `<p>${why}</p>${home}`, false); } }); };
+const gate = async () => { const { connect } = await import("./net/room"), config = await fetch("./firebase.json", { cache: "no-store" }).then((x) => x.json()); if (!config.databaseURL || !config.apiKey || !config.projectId) throw Error("多人房設定載入失敗"); return (code: string) => connect(config, code, { name: profile.name, rating: [profile.rank.core.rating, profile.rank.loot.rating], hero }, { ...setup }, { change: roomPage, begin: (n) => begin(n.game, n), closed: (why) => { party = undefined; lobby ? show("closed", "房間已關閉", `<p>${why}</p>`) : show("closed", "連線中斷", `<p>${why}</p>${home}`, false); } }); };
 /** 連線中按返回或逾時就作廢，晚到的房間會自動離開 */
 let ticket = 0;
 const enter = async (code: string) => { more = false; const me = ++ticket, go = (async () => { const p = await (await gate())(code); if (me !== ticket) { await p.leave(); return; } party = p; if (state_ && state_.code === p.code) roomPage(state_); })(); go.catch(() => {}); await Promise.race([go, new Promise<never>((_, no) => setTimeout(() => { if (me === ticket && !party) { ticket++; no(Error("連線逾時，請確認網路後再試")); } }, 25000))]); };
@@ -139,7 +150,7 @@ function joinPage(msg = "", busy = false) {
 el("join").onclick = () => { unlock(); typed = ""; joinPage(); };
 addEventListener("keydown", (e) => { if (modal !== "join") return; if (/^\d$/.test(e.key)) type(e.key); else if (e.key === "Backspace") type("退格"); });
 addEventListener("paste", (e) => { if (modal !== "join") return; const m = e.clipboardData?.getData("text").match(/\d{4}/); if (m) { typed = m[0].slice(0, 3); type(m[0][3]); } });
-el("agents").onclick = el("swap").onclick = () => intel(); el("solo").onclick = () => { unlock(); soloPage(); };
+el("agents").onclick = el("swap").onclick = () => intel(); el("solo").onclick = () => { unlock(); if (isRank(setup.mode)) apply({ mode: "core4" }); soloPage(); }; el("ranked").onclick = () => { unlock(); rankedPage(); };
 function career(on = 0) { page("career", "生涯", careerHtml(profile, on), () => { close(); card(); }); bindCareer(panel, profile, runStage); }
 el("career").onclick = el("me").onclick = () => career(); el("rank").onclick = () => { page("rank", "排行榜", rankHtml(profile)); bindRank(panel, profile); };
 /** 關卡：指定隊友與敵人，未指定者由 AI 補位 */
@@ -181,7 +192,7 @@ async function begin(game: Game, net?: Room, at = -1) {
   view.preview = 0; g = game; room = net; phase = ""; ended = false; acc = 0; view.fb.reset(); view.fb.seq = g.seq; view.prev.clear(); el("go").dataset.solo = net ? "" : "yes"; id = net?.id ?? 0; lobby = false; document.body.classList.add("playing");
   el("lobby").hidden = true; el("hud").hidden = false; modal = ""; if (panel.open) panel.close(); ctl.active = false; ctl.reset(); aimHome(); document.exitPointerLock?.();
   // 全部就緒才開始計時；多人房的房主也會等自己載完再推進
-  await loading(view.manager.depot, `${mapName[game.r.map]}　${game.r.size} 對 ${game.r.size}`, wants(game.r.map, game.ps.map((p) => p.a), own), async (tell) => { tell("建立場地", 0.05); await view.field(game.r.map, 0); await view.manager.loadProps(0, street(game.ps.map((p) => p.a))); await view.stagePrep(game.ps, own, tell); });
+  await loading(view.manager.depot, `${mapName[game.r.map]}　${game.r.size} 對 ${game.r.size}${game.r.elo.length ? `　敵隊平均 ${Math.round(foeElo(game.r.elo, game.ps[net?.id ?? 0].team))}` : ""}`, wants(game.r.map, game.ps.map((p) => p.a), own), async (tell) => { tell("建立場地", 0.05); await view.field(game.r.map, 0); await view.manager.loadProps(0, street(game.ps.map((p) => p.a))); await view.stagePrep(game.ps, own, tell); });
   // 先在載入畫面後方畫一次完整畫面，掀開時場地與角色已全部就位
   try { view.draw(g, id, ctl, 0.0001, false, 0); } catch (e) { console.warn(e); }
   await room?.gather((a, b) => { el("boot").hidden = false; el("boot").style.opacity = "1"; el("goal").textContent = "等待其他玩家載入"; el("steps").innerHTML = ""; el("pct").textContent = `${a}／${b}`; el("loading").textContent = "全員就緒後開始採買，最多等 45 秒"; });
@@ -207,12 +218,12 @@ async function sync(host: boolean) {
 }
 function finish() {
   ended = true; tape.flush(); const t = g.ps[id].team, d = g.scores[t] - g.scores[1 - t], s = stages[stage];
-  const o = settle(profile, g, id, { mode: s ? "關卡" : g.r.core ? `核心死鬥 ${g.r.win} 勝` : g.r.std ? (g.r.quick ? "快速賽" : "經典賽") : "自訂", ranked: g.r.std, online: !!room, rivals: room?.rivals ?? [] }); let next = false;
+  const o = settle(profile, g, id, { mode: s ? "關卡" : g.r.std ? `排位 ${g.r.core ? "死鬥" : "奪寶"}` : g.r.core ? `核心死鬥 ${g.r.win} 勝` : modeOf((room && state_ ? state_.setup : setup).mode).sub, online: !!room }); let next = false;
   if (s) { const n = starsOf(s, g, id).stars; profile.stages[stage] = Math.max(profile.stages[stage] ?? 0, n); next = n > 0 && !!stages[stage + 1]; }
   save(profile);
   show("end", `${s ? s.name + "　" : ""}${d === 0 ? "平手" : d > 0 ? "勝利" : "落敗"}`, `${report(g, id, o, profile, s)}<div class="foot">${room ? "" : `<button class="primary" id="again">${s && !next ? "再試一次" : s ? "下一關" : "再來一場"}</button>`}${tape.clips.length ? `<button id="watch">高光重播與下載（${tape.clips.length}）</button>` : ""}${home}</div>`, false); panel.classList.add("large"); bindTabs(panel);
   if (tape.clips.length) el("watch").onclick = () => { unlock(); panel.close(); el("hud").hidden = true; show_ = new Highlights(view, tape.clips, g.r, () => { show_ = undefined; el("hud").hidden = false; panel.showModal(); }); };
-  if (!room) el("again").onclick = () => (s ? runStage(next ? stage + 1 : stage) : begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])));
+  if (!room) el("again").onclick = () => (s ? runStage(next ? stage + 1 : stage) : g.r.std ? runRanked() : begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])));
   void sync(!room || room.host);
 }
 /** 視角跟隨：連斬期間鏡頭由招式決定；操控靈鷹結束後，視線回到身體原本的方向 */

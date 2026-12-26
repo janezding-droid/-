@@ -78,7 +78,7 @@ export class SkillFx {
     if (f.speed && f.time < 0.012 && !from) return;
     if (draws[k]) return draws[k]({ fx: this, g, me, p, f, ally, c, zone, t, d, at, first, age, fade, dust: (n, box, y, tone, vy = 1.4, size = 1, life = 1) => { for (let j = 0; j < n; j++) D.add({ x: f.x + rnd(box), y: f.y + y, z: f.z + rnd(box) }, { x: rnd(1.5), y: vy, z: rnd(1.5) }, col.set(tone), size, life, 0, 0, 1); } });
     const tail = (n: number, size: number, life: number, spread = 0.04, grav = 0) => this.emit(n, () => D.add({ x: at.x + rnd(spread) - d.x * Math.random() * f.speed * this.dt, y: at.y + rnd(spread) - d.y * Math.random() * f.speed * this.dt, z: at.z + rnd(spread) - d.z * Math.random() * f.speed * this.dt }, { x: rnd(spread * 8), y: rnd(spread * 8), z: rnd(spread * 8) }, col.set(c), size, life, 0, grav));
-    const tracer = (l: number, w: number, tone = c, power = 3) => { const b = s.glow("beam", { x: at.x - d.x * l * 0.5, y: at.y - d.y * l * 0.5, z: at.z - d.z * l * 0.5 }, w, w, l, tone, power); this.aimed(b, f.yaw, f.pitch); return b; };
+    const flown = f.time * f.speed * Math.min(1, f.time / 0.14), tracer = (long: number, w: number, tone = c, power = 3) => { const l = Math.max(0.05, Math.min(long, flown)), b = s.glow("beam", { x: at.x - d.x * l * 0.5, y: at.y - d.y * l * 0.5, z: at.z - d.z * l * 0.5 }, w, w, l, tone, power); this.aimed(b, f.yaw, f.pitch); return b; };
     const ctx = { fx: this, g, me, p, f, ally, c, zone, t, d, at, first, age, fade, dust: () => {} };
     switch (k) {
       case "basic":

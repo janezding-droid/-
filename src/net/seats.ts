@@ -1,7 +1,7 @@
 import { agents } from "../config/agents";
 /** 房內座位：房主是唯一裁判。客人只送出「想要什麼」，由此處決定是否成立。 */
 export type Member = { hero: number; joined: number; name?: string; rating?: number };
-export type Wish = { hero: number; team: number; ready: boolean; n: number };
+export type Wish = { hero: number; team: number; ready: boolean; n: number; rk?: [number, number] };
 export type Seat = { t: number; h: number; ok: boolean; n: number };
 export type Seats = Record<string, Seat>;
 const hero = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < agents.length ? (v as number) : 0);

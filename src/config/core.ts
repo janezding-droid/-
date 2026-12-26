@@ -4,7 +4,7 @@ import * as S from "./street";
 /** 核心死鬥（安裝／拆除）規則。ttk 與 head 較奪寶模式高，交火更致命。 */
 export const coreRules: Partial<Rules> = {
   core: true, map: "forge", ttk: 2.2, power: 1, vital: 2, mend: 1.4, head: 2, prep: 20, duration: 100, break: 5, gold: 800, bounty: 200, quick: false,
-  plant: 3, defuse: 5, fuse: 24, protection: 0, combat: 1.4, std: true,
+  plant: 3, defuse: 5, fuse: 24, protection: 0, combat: 1.4,
 };
 export const formats = { core4: { swap: 3, win: 4 }, core6: { swap: 5, win: 6 } };
 export const economy = { win: 3000, loss: [1900, 2400, 2900], plant: 300, cap: 9000, last: 5000 };

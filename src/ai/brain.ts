@@ -1,5 +1,5 @@
 import type { Game } from "../core/game";
-import { levels, Policy, REACT } from "../config/ai";
+import { levelAt, levels, Policy, REACT } from "../config/ai";
 import { gait, spread, throwRange } from "../config/agents";
 import { locked } from "../core/core";
 import { heard, known, Order, report, tactics } from "./tactics";
@@ -16,9 +16,9 @@ const minds = new WeakMap<P, Mind>();
 const at = new WeakMap<object, V>();
 /** 訓練與對照測試用：指定各隊的戰術參數，或改用另一套決策 */
 export const trial: { pol?: (Policy | undefined)[]; use?: (g: Game, p: P) => Input | undefined } = {};
-export const policy = (g: Game, p: P): Policy => trial.pol?.[p.team] ?? (levels[grade(g, p)] ?? levels[1]).pol;
-/** 隊伍裡有真人時，隊友一律為標準難度 */
-const grade = (g: Game, p: P) => { const human = g.ps.find((q) => !q.bot); return human && human.team === p.team ? 1 : g.r.ai; };
+/** 這名機器人的階級。排位賽每人各有積分，其餘賽制全場同一階 */
+export const lvOf = (g: Game, p: P) => (g.r.elo[p.id] ? levelAt(g.r.elo[p.id]) : Math.max(0, Math.min(levels.length - 1, g.r.ai)));
+export const policy = (g: Game, p: P): Policy => trial.pol?.[p.team] ?? levels[lvOf(g, p)].pol;
 /** 每個角色過去 0.2 秒的位置與速度。AI 只能依這份舊資料瞄準，敵人突然變向時會跟丟 */
 type Ghost = V & { vx: number; vz: number };
 const LAG = Math.ceil(REACT * 60), past = new WeakMap<Game, { tick: number; l: Ghost[][] }>();
@@ -64,13 +64,13 @@ function wander(g: Game, p: P, c: V, r: number): V | undefined {
     return n;
   }
 }
-/** 核心死鬥的標準與高手 AI 略為敏銳：反應快一成多、準度高約一成、少一點停火空檔 */
+/** 核心死鬥的 AI 略為敏銳：反應快一成多、準度高約一成、少一點停火空檔 */
 const keen = (l: (typeof levels)[number], on?: boolean) => (on ? { ...l, react: Math.max(REACT, l.react * 0.87), sway: l.sway * 0.91, duty: Math.min(0.9, l.duty + 0.05) } : l);
-export function decide(g: Game, p: P): Input {
-  const alt = trial.use?.(g, p); if (alt) return alt;
+/** 走位、採買與地圖戰術。實際送出的指令由 decide.ts 再加上該階級的交戰判斷 */
+export function think(g: Game, p: P): Input {
   let m = minds.get(p);
   if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0, toss: 0, noise: 0, bored: 0, roamT: 0, mark: { x: p.x, y: p.y, z: p.z }, markT: 0, ear: 0, hp: p.hp, pain: 0, shot: 0, lit: new Map() }));
-  const L = keen(levels[grade(g, p)] ?? levels[1], g.r.core && g.r.ai > 0), T = policy(g, p); recall(g, p);
+  const L = keen(levels[lvOf(g, p)], g.r.core), T = policy(g, p); recall(g, p);
   // 操控靈鷹：朝最近的敵人飛，沒看見就飛向目標點
   if (p.t.scout) { const f = g.fx.find((f) => f.owner === p.id && f.kind === "hawk"); if (f) { const q = near(f, g.ps.filter((q) => !q.dead && q.team !== p.team && !q.t.cloak && dist3(q, f) < 34 && clear(f, chest(q), g.fx))), v = q ? chest(q) : m.goal ? { ...m.goal, y: m.goal.y + 2 } : { ...f, y: f.y }; if (q) report(g, p.team, q); return { x: 0, z: 0, yaw: q || dist(f, v) > 3 ? (q ? angle(f, v) : bearing(f, v)) : f.yaw, pitch: q ? lift(f, v) : 0.05 }; } }
   const c_ = g.core.st, dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team && !q.t.scout), atk = p.team === g.attack, ex = exits[g.exit], core = g.r.core, w = gait[p.a], melee = !w.speed;

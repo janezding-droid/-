@@ -5,7 +5,7 @@ import { agents, gait } from "../config/agents";
 import { dist, angle, player } from "../core/model";
 import { crowd, mirages } from "../core/mirage";
 import { pack, unpack, Room } from "../net/room";
-import { decide } from "../ai/brain";
+import { decide } from "../ai/decide";
 import { dmg, field, put, tough } from "./field";
 import { wish, reflex, hush, hazard } from "../ai/street";
 import { known } from "../ai/tactics";

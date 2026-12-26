@@ -19,7 +19,7 @@ export function heal(g: Game, p: P, n: number, by?: P) {
 }
 /** 護盾：核心死鬥依治療倍率放大 */
 export function guard(g: Game, p: P, n: number, t: number) { if (p.t.poison) n *= 0.5; p.shield = Math.max(p.shield, n * g.r.mend); p.t.shield = Math.max(p.t.shield, t); }
-const cut = (p: P, s: number) => { p.cd.E = Math.max(0, p.cd.E - s); };
+function cut(p: P, s: number) { p.cd.E = Math.max(0, p.cd.E - s); }
 /** 被動觸發的內部冷卻：期間內重複命中不計 */
 const ready = (p: P, s: number) => { if (p.t.icd > 0) return false; p.t.icd = s; return true; };
 export const rooted = (g: Game, p: P) =>

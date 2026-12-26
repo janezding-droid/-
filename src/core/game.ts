@@ -7,7 +7,7 @@ import { buy, interact, locked, newCore, resetCore, tickCore } from "./core";
 import { Effect, Event, Input, P, player, dist, dist3, near, empty, angle, dir, body } from "./model";
 import { move, shift } from "./move";
 import { clear } from "./world";
-import { decide } from "../ai/brain";
+import { decide } from "../ai/decide";
 import { add, cast, steer, update } from "./skills";
 import { heal } from "./hit";
 import { again, busy, tick, mid } from "./street";

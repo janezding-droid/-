@@ -173,3 +173,53 @@ dialog.page { width: 100vw; height: 100dvh; max-width: none; max-height: none; m
 @media (max-height: 480px) { #draft h3 button { min-height: 34px; padding: 4px 14px; font-size: 13px; } #draft.shop.late { top: calc(76px + var(--st, 0px)); width: 46vw; } #draft.shop.late svg { font-size: 18px; } #draft.shop.late button { padding: 3px 2px; font-size: 11px; line-height: 1.25; gap: 1px; } #tools #go { position: absolute; right: 0; top: 46px; } }
 /* 可再按一次的技能 */
 .again { outline: 3px solid var(--tone); outline-offset: -3px; animation: again .5s ease-in-out infinite alternate; } .again svg { opacity: 1 !important; } @keyframes again { to { outline-color: #fff; } }
+
+/* 排位與八階難度 */
+#home .go { grid-column: 1 / -1; } #home .solo { grid-column: 1 / -1; min-height: clamp(56px, 11.5vh, 92px); padding: 10px 16px; }
+.page.ranked > .body { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; padding-bottom: 0; }
+.ladders button { padding: 16px 18px; } .ladders strong { font-size: clamp(34px, 7vh, 54px); font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; } .page .ladders span { display: block; font-size: 14px; }
+.odds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; } .odds div { background: #1d2430; padding: 10px 14px; } .odds dt { font-size: 13px; opacity: .8; } .odds dd { margin: 0; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.seg[aria-label="ai"] { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); } .stat tr.off { opacity: .6; } .stat .cap small { font-weight: 600; opacity: .8; }
+@media (max-height: 480px) {
+  .ladders button { padding: 8px 12px; } .ladders strong { font-size: 28px; } .page .ladders span { font-size: 12px; } .odds div { padding: 5px 10px; } .odds dd { font-size: 17px; } .odds dt { font-size: 12px; }
+  .seg[aria-label="ai"] button { min-height: 34px; padding-block: 3px; font-size: 14px; }
+  #home .go { min-height: 68px; } #home .solo { min-height: 46px; padding: 6px 11px; } #home .duo { min-height: 50px; } #home .tri { min-height: 42px; }
+}
+@media (orientation: portrait) { .page.ranked > .body { display: block; overflow: hidden auto; } }
+
+/* 手機橫向：練習頁左欄收緊，八階難度不用捲動就看得到 */
+@media (orientation: landscape) and (max-height: 490px) {
+  .page.solo .cols > .stack:first-child h3 {
+    margin: 4px 0 2px;
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .page.solo .cols > .stack:first-child h3:first-child {
+    margin-top: 0;
+  }
+  .page.solo .cols > .stack:first-child .modes + h3 {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .page.solo .modes,
+  .page.solo .seg {
+    margin-top: 4px;
+    gap: 4px;
+  }
+  .page.solo .modes button {
+    padding: 4px 7px;
+    min-height: 30px;
+  }
+  .page.solo .modes b {
+    font-size: 14px;
+  }
+  .page.solo .cols > .stack:first-child .seg button {
+    padding-block: 3px;
+    min-height: 32px;
+    font-size: 14px;
+  }
+}
+.odds { margin-top: 10px !important; } .sum span + span { margin-top: 2px; } .sum > div > span { display: block; }
