@@ -102,19 +102,19 @@ function origin(p: P, queue: Input[], g: Game) {
   }
   return { x, z, y: p.y + 1.47 + (p.ground ? 0 : Math.max(-0.6, p.vy * 0.15 - 0.24)) };
 }
-function focus(g: Game, p: P, m: Mind, advanced: boolean) {
+function focus(g: Game, p: P, m: Mind, advanced: boolean, alert: boolean) {
   let best: P | undefined,
     score = Infinity;
   for (const q of crowd(g)) {
     if (q.team === p.team || q.dead || q.t.scout) continue;
     const d = dist(p, q),
       a = Math.abs(wrap(angle(p, q) - p.yaw));
-    if (d > 60 || (q.t.cloak && d > 5) || (d > 4 && a > 1.14 && !q.t.mark) || !sight(p, q, g.fx)) continue;
+    if (d > 60 || (q.t.cloak && d > 5) || (d > 4 && a > 1.14 && !q.t.mark && !(alert && g.tick - (p.assist[q.id] ?? -999) < 50)) || !sight(p, q, g.fx)) continue;
     const value =
       -(advanced ? targetBonus(g, p, q) : 0) +
       d * 0.52 +
       a * 3 +
-      (6 * q.hp) / q.max +
+      (advanced ? (9 * (q.hp + q.shield + q.armor)) / 480 : (6 * q.hp) / q.max) +
       (q.id === m.lock ? -3 : 0) -
       (q.bag || q.use ? 9 : 0) -
       (d < 5 && !gait[q.a].speed ? 7 : 0) +
@@ -194,13 +194,13 @@ function footwork(g: Game, p: P, q: P, i: Input, m: Mind, d: number, wanted: num
 // the opponent's assigned level.
 const ability = [
   // acquisition ticks, lead, target height, angular error, max turn/tick, decision interval, defense, combo interval
-  [110, 0.04, 1.02, 0.29, 0.033, 26, 0.01, 720],
-  [66, 0.18, 1.03, 0.18, 0.06, 18, 0.08, 360],
-  [43, 0.34, 1.04, 0.115, 0.083, 12, 0.16, 225],
-  [29, 0.5, 1.12, 0.074, 0.115, 8, 0.32, 146],
-  [20, 0.65, 1.24, 0.046, 0.15, 5, 0.49, 88],
-  [12, 0.79, 1.39, 0.027, 0.183, 3, 0.71, 51],
-  [6, 0.93, 1.53, 0.012, 0.215, 2, 0.88, 25],
+  [104, 0.061, 1.02, 0.273, 0.037, 25, 0.02, 666],
+  [61, 0.212, 1.03, 0.165, 0.065, 16, 0.1, 330],
+  [39, 0.388, 1.06, 0.1027, 0.093, 11, 0.21, 201],
+  [26, 0.545, 1.16, 0.0656, 0.126, 7, 0.37, 129],
+  [18, 0.692, 1.28, 0.0403, 0.16, 4, 0.56, 77],
+  [10, 0.832, 1.43, 0.0225, 0.193, 3, 0.76, 43],
+  [4, 0.951, 1.55, 0.0084, 0.224, 2, 0.92, 21],
   [0, 1, 1.6, 0, 0.245, 1, 1, 12],
 ];
 export function duel(g: Game, p: P, i: Input, m: Mind, queue: Input[], k: number) {
@@ -209,7 +209,8 @@ export function duel(g: Game, p: P, i: Input, m: Mind, queue: Input[], k: number
   const [acquire, lead, height, error, turn, interval, defend, comboGap] = ability[k];
   const pro = k >= 6,
     top = k === 7;
-  const q = focus(g, p, m, pro);
+  // 大師以上：剛被誰打到，即使對方在視野外也會轉身應戰。奪寶以交付為重，不分心
+  const q = focus(g, p, m, pro, k >= 4 && g.r.core);
   if (pro) {
     if (clock(g, p, i, q) || i.use) return;
     if (q) signal(g, p, q);
@@ -251,7 +252,7 @@ export function duel(g: Game, p: P, i: Input, m: Mind, queue: Input[], k: number
     pitch = lift(o, point) + error * 0.56 * Math.cos(0.041 * g.tick + p.id);
   m.aim = wrap(m.aim + clamp(wrap(yaw - m.aim), -turn, turn));
   m.tilt += clamp(pitch - m.tilt, -turn, turn);
-  const rhythm = top && !ranged ? readBeat(g, p, q, m.book) : undefined;
+  const rhythm = pro ? readBeat(g, p, q, m.book) : undefined;
   const defense =
     danger(g, p, q, o) ??
     (rhythm?.parry && p.cd.B <= 0.14 ? "B" : rhythm?.evade && p.cd.D <= 0.14 ? "D" : undefined);

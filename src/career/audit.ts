@@ -4,7 +4,7 @@ import type { Outcome, Profile } from "./profile";
 /** 對戰記錄：每位玩家最近 60 場的完整數據，存在本機並上傳，供平衡、除錯與抓異常使用。
  *  排位在開打時先寫一筆「進行中」，打完才補上結果，所以中途消失的場次也看得到。
  *  只記遊戲內數據、幀率、載入時間與程式錯誤，不記任何裝置識別資料。 */
-export const LIMIT = 60, GAME = "4.3.0";
+export const LIMIT = 60, GAME = "4.4.0";
 export type Rec = {
   n: number; /** 開打與結束的時間 */ t0: number; t1: number; v: string; st: "live" | "done" | "quit";
   kind: "" | Kind; mode: string; core: number; size: number; map: string; seat: number; on: "solo" | "host" | "guest"; hero: number;

@@ -70,7 +70,7 @@ const keen = (l: (typeof levels)[number], on?: boolean) => (on ? { ...l, react: 
 export function think(g: Game, p: P): Input {
   let m = minds.get(p);
   if (!m || m.leg !== g.leg || Math.abs(wrap(m.yaw - p.yaw)) > 2.4) minds.set(p, (m = { yaw: p.yaw, pitch: 0, seen: 0, foe: -1, think: p.id % 5, hide: 0, side: p.id % 2 ? 1 : -1, plan: "", leg: g.leg, wait: 0, stall: 0, look: p.id % 5, view: [], cast: 1, rest: 0, drift: 0, off: 0, toss: 0, noise: 0, bored: 0, roamT: 0, mark: { x: p.x, y: p.y, z: p.z }, markT: 0, ear: 0, hp: p.hp, pain: 0, shot: 0, lit: new Map() }));
-  const L = keen(levels[lvOf(g, p)], g.r.core), T = policy(g, p); recall(g, p);
+  const L = keen(levels[lvOf(g, p)], g.r.core), base = policy(g, p), T = g.r.core && lvOf(g, p) >= 6 ? { ...base, hurt: 0.4 } : base; recall(g, p); // 職業以上血量剩四成就先找掩護
   // 操控靈鷹：朝最近的敵人飛，沒看見就飛向目標點
   if (p.t.scout) { const f = g.fx.find((f) => f.owner === p.id && f.kind === "hawk"); if (f) { const q = near(f, g.ps.filter((q) => !q.dead && q.team !== p.team && !q.t.cloak && dist3(q, f) < 34 && clear(f, chest(q), g.fx))), v = q ? chest(q) : m.goal ? { ...m.goal, y: m.goal.y + 2 } : { ...f, y: f.y }; if (q) report(g, p.team, q); return { x: 0, z: 0, yaw: q || dist(f, v) > 3 ? (q ? angle(f, v) : bearing(f, v)) : f.yaw, pitch: q ? lift(f, v) : 0.05 }; } }
   const c_ = g.core.st, dt = 1 / g.r.hz, foes = g.ps.filter((q) => !q.dead && q.team !== p.team && !q.t.scout), atk = p.team === g.attack, ex = exits[g.exit], core = g.r.core, w = gait[p.a], melee = !w.speed;

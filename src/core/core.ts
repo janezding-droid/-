@@ -1,5 +1,6 @@
 import type { Game } from "./game";
 import { agents, LOAD } from "../config/agents";
+import { levelAt } from "../config/ai";
 import { charge, economy, gear, orbs, plate } from "../config/core";
 import { gates, siteOf, sites, spawns, useMap } from "../config/maps";
 import { Input, P, V, dist, dist3, chest } from "./model";
@@ -37,6 +38,8 @@ export function buy(g: Game, p: P, i: number) {
 function shopBot(g: Game, p: P) {
   const first = g.leg % g.r.swap === 0, team = g.ps.filter((q) => q.team === p.team), avg = team.reduce((s, q) => s + q.gold, 0) / team.length, last = g.leg % g.r.swap === g.r.swap - 1 || g.scores[1 - p.team] === g.r.win - 1;
   if (first) { buy(g, p, p.id % 4 < 2 ? 2 : 4); for (let i = 0; i < LOAD; i++) buy(g, p, 4); return; }
+  // 半職業以上不空手存錢：重甲與技能充能便宜又有效，每回合先買齊；武器等錢夠或最後一回合再買
+  if ((g.r.elo[p.id] ? levelAt(g.r.elo[p.id]) : g.r.ai) >= 5) { buy(g, p, 3); for (let i = 0; i < LOAD; i++) buy(g, p, 4); if (last || p.gold > 2900) { buy(g, p, 1); buy(g, p, 0); } return; }
   if (avg < 2600 && !last) { if (p.gold > 2800) buy(g, p, 2); return; }
   if (p.gold >= 4100) buy(g, p, 1); buy(g, p, 3); buy(g, p, 0); buy(g, p, 2); for (let i = 0; i < LOAD; i++) buy(g, p, 4);
 }

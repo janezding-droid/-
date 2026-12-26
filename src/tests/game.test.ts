@@ -138,7 +138,7 @@ for (let a = 0; a < 6; a++)
 test("全 AI 3v3 完整攻守循環", () => {
   const g = new Game({ ...rules, rounds: 1, prep: 1, duration: 90 }, [2]);
   g.ps[0].bot = true;
-  for (let j = 0; j < 8000 && g.phase !== "end"; j++) g.step();
+  for (let j = 0; j < 14000 && g.phase !== "end"; j++) g.step();
   console.log(
     g.scores,
     g.ps.map((p) => [p.kills, p.score]),

@@ -22,8 +22,8 @@ test("敵人現身後 0.15 秒內，AI 的移動、轉頭與出招和敵人沒�
 test("整場對戰中，AI 普攻前必定已連續看見敵人至少 0.15 秒", () => {
   const g = core(3, 21, 7), seen = g.ps.map(() => g.ps.map(() => 0)), gap = g.ps.map(() => g.ps.map(() => 99)); let shots = 0, seq = 0;
   for (let i = 0; i < 60 * 150 && g.phase !== "end"; i++) {
-    // 從第一次看見起算；短暫被擋（不到 0.3 秒）不視為重新現身
-    g.ps.forEach((p, a) => g.ps.forEach((q, b) => { const on = !p.dead && !q.dead && q.team !== p.team && sight(p, q, g.fx); gap[a][b] = on ? 0 : gap[a][b] + 1; seen[a][b] = on || (gap[a][b] < 18 && seen[a][b]) ? seen[a][b] + 1 : 0; })); g.step();
+    // 從第一次看見起算；短暫被擋不視為重新現身：視野每 5 刻更新、指令延遲 9 刻、按鍵保留 11 刻，最後一發最晚在消失後 25 刻打出
+    g.ps.forEach((p, a) => g.ps.forEach((q, b) => { const on = !p.dead && !q.dead && q.team !== p.team && sight(p, q, g.fx); gap[a][b] = on ? 0 : gap[a][b] + 1; seen[a][b] = on || (gap[a][b] < 26 && seen[a][b]) ? seen[a][b] + 1 : 0; })); g.step();
     for (const e of g.events) if (e.seq > seq) { seq = e.seq; if (e.kind === "swing") { shots++; expect(Math.max(...seen[e.id])).toBeGreaterThanOrEqual(8); } }
   }
   expect(shots).toBeGreaterThan(40);
