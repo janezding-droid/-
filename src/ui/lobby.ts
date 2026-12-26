@@ -3,7 +3,8 @@ import { levels } from "../config/ai";
 import { Dossier, dossier, Fact, traits } from "../config/facts";
 import { coreMap, mapName } from "../config/maps";
 import { esc, Profile, tier } from "../career/profile";
-import { delta, expected, fit, Kind, kindName, kinds, RANK_SIZE } from "../career/ranked";
+import type { Game } from "../core/game";
+import { delta, expected, fit, foeElo, Kind, kindName, kinds, RANK_SIZE } from "../career/ranked";
 import { pct, sign } from "./report";
 import type { Person, Setup, State } from "../net/room";
 import { icon } from "./icons";
@@ -54,6 +55,11 @@ export const soloHtml = (s: Setup, hero: number, note: string) => `<div class="c
 export const rankedHtml = (p: Profile, on: Kind, hero: number) => {
   const l = p.rank[on], foe = fit(l.rating), n = l.all.g;
   return `<div class="cols"><div class="stack"><h3>模式</h3><div class="modes ladders">${kinds.map((k) => { const x = p.rank[k]; return `<button data-kind="${k}" aria-pressed="${k === on}"><b>${kindName[k]}<em>${tier(x.rating)}</em></b><strong>${x.rating}</strong><span>${x.all.g ? `${x.all.g} 場　勝率 ${pct(x.all.w, x.all.g)}` : "尚未排位"}</span></button>`; }).join("")}</div><dl class="odds"><div><dt>獲勝約</dt><dd class="up">${sign(delta(l.rating, foe, 1, n))}</dd></div><div><dt>落敗約</dt><dd class="dn">${sign(delta(l.rating, foe, 0, n))}</dd></div><div><dt>預期勝率</dt><dd>${pct(expected(l.rating, foe))}</dd></div></dl><p class="note2">${RANK_SIZE} 對 ${RANK_SIZE}，隊友與對手由不同階級的 AI 混搭，兩隊平均積分都貼近你的積分。增減依你的積分與敵隊平均積分計算${n < 10 ? `，前 10 場為定位賽，變動較大（還剩 ${10 - n} 場）` : ""}。</p></div><div class="stack"><h3>特務</h3>${rail(hero)}${mini(hero, on === "core")}</div></div>`;
+};
+/** 未完成的排位：比分、特務與離開時間 */
+export const heldHtml = (g: Game, at: number) => {
+  const p = g.ps[0], a = agents[p.a], m = Math.round((Date.now() - at) / 60000), ago = m < 1 ? "剛剛離開" : m < 60 ? `${m} 分鐘前離開` : m < 2880 ? `${Math.round(m / 60)} 小時前離開` : `${Math.round(m / 1440)} 天前離開`, foe = Math.round(foeElo(g.r.elo, p.team));
+  return `<div class="held" style="--c:${a.color}"><i>${icon("A" + p.a)}</i><div><h3>${kindName[g.r.core ? "core" : "loot"]}排位尚未打完</h3><strong><b>${g.scores[p.team]}</b><span>：</span><b class="foe">${g.scores[1 - p.team]}</b></strong><p>${a.name}　第 ${g.leg + 1} 回合　${p.kills} 擊倒 ${p.st.deaths} 陣亡<br>你的積分 ${g.r.elo[0]}　敵隊平均 ${foe}　${ago}</p></div></div><p class="note2">會從離開的那一刻接著打。打完或放棄後才能開始下一場排位。進度只存在這台裝置的這個瀏覽器，清除瀏覽資料會一起消失。</p>`;
 };
 /** 精簡特務卡，附完整數值入口 */
 export const mini = (a: number, core = true) => `<div class="mini" style="--tone:${agents[a].color}"><div><h3>${agents[a].name}</h3><span>${agents[a].role}　${agents[a].passive}</span></div>${bars(a, core)}<button data-more="${a}">技能與數值</button></div>`;

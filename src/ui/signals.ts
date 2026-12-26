@@ -19,8 +19,12 @@ export function skill(p: P, k: string) {
   const a = agents[p.a], s = source[k], other: Record<string, string> = { basic: a.weapon, burst: a.passive, thorn: a.passive, fire: "灼燒", blast: "爆裂", splash: "碎岩", riposte: "裂空彈反", decoy: "殘影爆裂", poison: "中毒", burn: "著火", bond: "分魂" };
   return other[k] ?? (s ? a.skills[s].name : "衝擊");
 }
-export function recap(g: Game, p: P) {
-  const last = p.history.at(-1); if (!last) return "";
-  const sum = new Map<string, number>(); for (const e of p.history) { const t = agents[g.ps[e.from].a].name + "　" + skill(g.ps[e.from], e.key); sum.set(t, (sum.get(t) || 0) + e.n); }
-  return "<b>遭 " + agents[g.ps[last.from].a].name + " 擊倒</b>" + [...sum].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => "<div><span>" + k + "</span><strong>" + n + "</strong></div>").join("") + (g.r.core ? "<em>" : "<em>") + (g.r.core ? "先貼牆、急停再開火。" : last.key === "basic" ? "武器閃金光時格擋，可立即反擊。" : "猩紅圈無法格擋，要用閃避離開。") + "</em>";
+/** 陣亡當下的結算：誰打的、各招造成多少、對方剩多少血。只在陣亡那一刻算一次，之後畫面不再變動 */
+export type Fall = { by: number; left: number; max: number; total: number; tip: string; rows: { from: number; icon: string; name: string; n: number; hits: number }[] };
+export function fall(g: Game, p: P): Fall | undefined {
+  const l = p.history.filter((e) => g.tick - e.tick <= g.r.hz * 4), last = l.at(-1); if (!last) return undefined;
+  const sum = new Map<string, Fall["rows"][number]>();
+  for (const e of l) { const q = g.ps[e.from], s = source[e.key], k = e.from + "/" + skill(q, e.key), o = sum.get(k); if (o) { o.n += e.n; o.hits++; } else sum.set(k, { from: e.from, icon: s ? q.a + s : "A" + q.a, name: skill(q, e.key), n: e.n, hits: 1 }); }
+  const k = g.ps[last.from];
+  return { by: last.from, left: k.dead ? 0 : Math.ceil(k.hp), max: k.max, total: l.reduce((n, e) => n + e.n, 0), rows: [...sum.values()].sort((a, b) => b.n - a.n).slice(0, 4), tip: g.r.core ? "先貼牆，急停再開火。" : last.key === "basic" ? "武器閃金光時格擋，可立即反擊。" : "猩紅圈無法格擋，要用閃避離開。" };
 }
