@@ -26,6 +26,7 @@ export const levels: Level[] = ([
   Object.assign(pol, { pre: 0.12 + 0.93 * t, lead: 0.38 + 0.43 * t, head: 0.91 * t, peek: 0.42 * t * t, mate: 7 * t, watch: 25 * t });
   return { name, note, sway, react, turn, duty, block, dodge, lead, skill, cover, head, pol };
 });
-/** 排位用的 AI 積分：最弱 800，每升一階加 200，最強 2200 */
-export const eloOf = (lv: number) => 800 + 200 * lv;
-export const levelAt = (elo: number) => Math.max(0, Math.min(levels.length - 1, Math.round((elo - 800) / 200)));
+const LOWEST = 600;
+/** 排位用的 AI 積分：最弱 600，每升一階加 200，最強 2000 */
+export const eloOf = (lv: number) => LOWEST + 200 * lv;
+export const levelAt = (elo: number) => Math.max(0, Math.min(levels.length - 1, Math.round((elo - LOWEST) / 200)));

@@ -5,10 +5,12 @@ export type Kind = "core" | "loot";
 export const kinds: Kind[] = ["core", "loot"];
 export const kindName: Record<Kind, string> = { core: "核心死鬥", loot: "奪寶" };
 const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / Math.max(1, l.length);
-const low = eloOf(0), high = eloOf(levels.length - 1), clamp = (v: number) => Math.max(low, Math.min(high, v));
+const low = eloOf(0), high = eloOf(levels.length - 1);
+/** 收在 AI 積分的上下限之內：超出範圍的玩家，對手平均就停在邊界 */
+export const fit = (v: number) => Math.max(low, Math.min(high, v));
 /** 湊出 n 名 AI：每名在目標上下約一階內浮動，再逐一升降，直到平均最接近目標 */
 export function mix(target: number, n: number, rand: () => number = Math.random): number[] {
-  const goal = clamp(target), out = Array.from({ length: n }, () => eloOf(levelAt(goal + (rand() - 0.5) * 360)));
+  const goal = fit(target), out = Array.from({ length: n }, () => eloOf(levelAt(goal + (rand() - 0.5) * 360)));
   for (let k = 0; k < 40 && n; k++) {
     const off = mean(out) - goal; if (Math.abs(off) <= 100 / n + 1e-9) break;
     const step = off > 0 ? -200 : 200, open = out.map((_, i) => i).filter((i) => out[i] + step >= low && out[i] + step <= high); if (!open.length) break;

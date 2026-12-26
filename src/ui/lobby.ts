@@ -3,7 +3,7 @@ import { levels } from "../config/ai";
 import { Dossier, dossier, Fact, traits } from "../config/facts";
 import { coreMap, mapName } from "../config/maps";
 import { esc, Profile, tier } from "../career/profile";
-import { delta, expected, Kind, kindName, kinds, RANK_SIZE } from "../career/ranked";
+import { delta, expected, fit, Kind, kindName, kinds, RANK_SIZE } from "../career/ranked";
 import { pct, sign } from "./report";
 import type { Person, Setup, State } from "../net/room";
 import { icon } from "./icons";
@@ -52,7 +52,7 @@ export const chip = (p: Profile, lv: number) => `<i>${icon("career")}</i><b>${es
 export const soloHtml = (s: Setup, hero: number, note: string) => `<div class="cols"><div class="stack"><h3>賽制</h3><div class="modes">${modes.map((m) => `<button data-mode="${m.id}" aria-pressed="${m.id === s.mode}"><b>${m.name}<em>${m.sub}</em></b><span>${m.text}</span></button>`).join("")}</div><h3>人數</h3>${seg("size", sizes, s.size)}<h3>AI 難度</h3>${seg("ai", aiList, s.ai)}<p class="note2">${note}</p>${attr(s.mode === "custom", '<button id="tune">調整時間與回合</button>')}</div><div class="stack"><h3>特務</h3>${rail(hero)}${mini(hero, isCore(s.mode))}</div></div>`;
 /** 排位賽設定頁：兩種模式各自的積分與勝率，以及這一場大約的增減 */
 export const rankedHtml = (p: Profile, on: Kind, hero: number) => {
-  const l = p.rank[on], foe = Math.max(800, Math.min(2200, l.rating)), n = l.all.g;
+  const l = p.rank[on], foe = fit(l.rating), n = l.all.g;
   return `<div class="cols"><div class="stack"><h3>模式</h3><div class="modes ladders">${kinds.map((k) => { const x = p.rank[k]; return `<button data-kind="${k}" aria-pressed="${k === on}"><b>${kindName[k]}<em>${tier(x.rating)}</em></b><strong>${x.rating}</strong><span>${x.all.g ? `${x.all.g} 場　勝率 ${pct(x.all.w, x.all.g)}` : "尚未排位"}</span></button>`; }).join("")}</div><dl class="odds"><div><dt>獲勝約</dt><dd class="up">${sign(delta(l.rating, foe, 1, n))}</dd></div><div><dt>落敗約</dt><dd class="dn">${sign(delta(l.rating, foe, 0, n))}</dd></div><div><dt>預期勝率</dt><dd>${pct(expected(l.rating, foe))}</dd></div></dl><p class="note2">${RANK_SIZE} 對 ${RANK_SIZE}，隊友與對手由不同階級的 AI 混搭，兩隊平均積分都貼近你的積分。增減依你的積分與敵隊平均積分計算${n < 10 ? `，前 10 場為定位賽，變動較大（還剩 ${10 - n} 場）` : ""}。</p></div><div class="stack"><h3>特務</h3>${rail(hero)}${mini(hero, on === "core")}</div></div>`;
 };
 /** 精簡特務卡，附完整數值入口 */

@@ -11,7 +11,7 @@ export const ROOT = "yinghao";
 /** 平衡數值大改時遞增，勝率重新累計 */
 export const SEASON = "s4";
 /** 排位榜的賽季。改動時全體戰績歸零、只留暱稱：舊賽季的列讀進來一律視為尚未排位 */
-export const BOARD = 1;
+export const BOARD = 2;
 export type Link = { db: Database; uid: string };
 export type Stand = { rating: number; all: Sum; fav: number; ab: number[]; ov: number };
 export type Row = { uid: string; name: string; ts: number } & Partial<Record<Kind, Stand>>;

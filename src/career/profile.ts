@@ -10,11 +10,14 @@ export type Record_ = { at: number; hero: number; win: number; mode: string; siz
 /** 一種排位的戰績。勝率只由這裡計算 */
 export type Ladder = { rating: number; peak: number; all: Sum; heroes: Record<string, Sum> };
 export const ladder = (): Ladder => ({ rating: START, peak: START, all: blank(), heroes: {} });
-export type Profile = { name: string; rank: Record<Kind, Ladder>; xp: number; all: Sum; heroes: Record<string, Sum>; stages: number[]; log: Record_[]; ts: number };
-export const fresh = (): Profile => ({ name: "", rank: { core: ladder(), loot: ladder() }, xp: 0, all: blank(), heroes: {}, stages: [], log: [], ts: 0 });
+/** 評分制度的版本。改動時舊的積分、能力值、英雄數據與對戰紀錄歸零，暱稱、等級與關卡星數保留 */
+export const EDITION = 2;
+export type Profile = { edition: number; name: string; rank: Record<Kind, Ladder>; xp: number; all: Sum; heroes: Record<string, Sum>; stages: number[]; log: Record_[]; ts: number };
+export const fresh = (): Profile => ({ edition: EDITION, name: "", rank: { core: ladder(), loot: ladder() }, xp: 0, all: blank(), heroes: {}, stages: [], log: [], ts: 0 });
 const KEY = "yhProfile";
 export function load(): Profile {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (v && typeof v === "object") { const l = (k: Kind): Ladder => ({ ...ladder(), ...v.rank?.[k], all: { ...blank(), ...v.rank?.[k]?.all } }); return { ...fresh(), ...v, all: { ...blank(), ...v.all }, rank: { core: l("core"), loot: l("loot") } }; } } catch {}
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (v && typeof v === "object" && v.edition !== EDITION) { const p = { ...fresh(), name: clean(String(v.name ?? "")), xp: Number(v.xp) || 0, stages: Array.isArray(v.stages) ? v.stages : [] }; localStorage.setItem(KEY + "Backup", JSON.stringify(v)); save(p); return p; }
+    if (v && typeof v === "object") { const l = (k: Kind): Ladder => ({ ...ladder(), ...v.rank?.[k], all: { ...blank(), ...v.rank?.[k]?.all } }); return { ...fresh(), ...v, all: { ...blank(), ...v.all }, rank: { core: l("core"), loot: l("loot") } }; } } catch {}
   return fresh();
 }
 export function save(p: Profile) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} }
