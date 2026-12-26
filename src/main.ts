@@ -8,7 +8,8 @@ import { stages, stageRules, starsOf } from "./career/stages";
 import { bindTabs, clock, report } from "./ui/report";
 import { bindCareer, bindRank, careerHtml, rankHtml } from "./ui/career";
 import { foeElo, Kind, kindName, RANK_SIZE, seatElo } from "./career/ranked";
-import { concede, drop, keep, kept } from "./career/pause";
+import * as audit from "./career/audit";
+import { concede, deserted, drop, keep, kept, mark, unmark } from "./career/pause";
 import { chip, isCore, isRank, rankedHtml, heldHtml, joinHtml, modeOf, rail, recent, remember, roomHtml, seg, setRole, setupText, sheet, soloHtml } from "./ui/lobby";
 import { Game } from "./core/game";
 import { quickBuy, shopping } from "./core/core";
@@ -54,11 +55,11 @@ const scene = () => { if (lobby) { useMap(r.map); void view.field(r.map, 4).catc
 async function boot() {
   for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
   const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(2, street([hero])); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
-  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming();
+  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming(); judge(); void post();
 }
 /** 第一次進入必須取名；多人房名牌與排名都會用到 */
 function naming() {
-  show("naming", "輸入暱稱", `<p>多人房與排名會顯示這個名字，之後可在生涯頁修改。</p><form id="who"><label>暱稱<input id="alias" maxlength="12" autocomplete="nickname" enterkeyhint="done" placeholder="1 至 12 個字"></label><p id="warn" role="alert"></p><button class="primary">確定</button></form>`, false);
+  show("naming", "輸入暱稱", `<p>多人房與排名會顯示這個名字，之後可在生涯頁修改。每場對戰數據會隨暱稱上傳，用於排名、平衡與抓錯。</p><form id="who"><label>暱稱<input id="alias" maxlength="12" autocomplete="nickname" enterkeyhint="done" placeholder="1 至 12 個字"></label><p id="warn" role="alert"></p><button class="primary">確定</button></form>`, false);
   const box = el("alias") as HTMLInputElement; if (!touch) box.focus();
   el("who").onsubmit = (e) => { e.preventDefault(); const n = clean(box.value); if (!n) { el("warn").textContent = "請輸入暱稱。"; box.focus(); return; } profile.name = n; save(profile); card(); close(); };
 }
@@ -117,23 +118,40 @@ function soloPage() {
 /** 排位賽：賽制固定，依本人積分配出兩隊 */
 let kind: Kind = localStorage.yhKind === "loot" ? "loot" : "core";
 function rankedPage() {
-  const k = kept(); if (k) return heldPage(k.game, k.at);
+  const k = kept(); if (k) return heldPage(k.game, k.at, k.tag);
   page("ranked solo", "排位賽", rankedHtml(profile, kind, hero) + `<footer><button id="launch" class="primary">開始${kindName[kind]}排位</button></footer>`);
   on("kind", (v) => { kind = v === "loot" ? "loot" : "core"; localStorage.yhKind = kind; rankedPage(); }); on("hero", (v) => { choose(+v); rankedPage(); }); on("role", (v) => { setRole(v); rankedPage(); }); on("more", () => intel(hero, rankedPage));
   el("launch").onclick = () => { unlock(); full(); runRanked(); };
 }
 /** 有未完成的排位時，先繼續或放棄，才能開下一場 */
-function heldPage(x: Game, at: number) {
+function heldPage(x: Game, at: number, n: number) {
   page("ranked held", "排位賽", heldHtml(x, at) + '<footer><button id="giveup">放棄，計為落敗</button><button id="launch" class="primary">繼續對戰</button></footer>');
-  el("launch").onclick = () => { unlock(); full(); choose(x.ps[0].a); begin(x, undefined, -1, true); };
+  el("launch").onclick = () => { unlock(); full(); choose(x.ps[0].a); tag = n; audit.resumed(n); begin(x, undefined, -1, true); };
   el("giveup").onclick = () => {
     show("giveup", "放棄這場排位？", `<p>${standing(x)}。放棄會以落敗結算並扣除積分，無法復原。</p><button id="sure" class="danger">放棄並計為落敗</button><button id="stay" class="primary">返回</button>`, false); el("stay").onclick = rankedPage;
-    el("sure").onclick = () => { const o = settle(profile, concede(x), 0, { mode: `排位 ${x.r.core ? "死鬥" : "奪寶"}（放棄）`, online: false }); save(profile); drop(); card(); void sync(false); show("gone", "已放棄", `<p>${x.r.core ? "死鬥" : "奪寶"}積分 ${o.rank?.rating}（${o.dr}）</p>`); el("close").onclick = rankedPage; };
+    el("sure").onclick = () => { const o = settle(profile, concede(x), 0, { mode: `排位 ${x.r.core ? "死鬥" : "奪寶"}（放棄）`, online: false }); save(profile); audit.end(n, x, 0, o, true); drop(); card(); void sync(false); show("gone", "已放棄", `<p>${x.r.core ? "死鬥" : "奪寶"}積分 ${o.rank?.rating}（${o.dr}）</p>`); el("close").onclick = rankedPage; };
   };
 }
 function runRanked() { const x = rulesOf({ mode: "rank" + kind, size: RANK_SIZE, ai: 2 }), me = profile.rank[kind].rating; begin(new Game({ ...x, seed: Math.floor(Math.random() * 1e6), elo: seatElo([me, ...Array(RANK_SIZE * 2 - 1).fill(0)]) }, [hero])); }
 /** 單機排位進行中：定時、換階段、切到背景與關閉分頁時存進度 */
-const store = () => { if (!lobby && !ended && !room && g.r.std) keep(g); };
+const store = () => { if (!lobby && !ended && !room && g.r.std) keep(g, tag); };
+/** 對戰記錄：目前這場的編號、幀數統計與程式錯誤 */
+let tag = 0; const pulse = { n: 0, t: 0, err: [] as string[] };
+addEventListener("error", (e) => { if (e.message) pulse.err.push(e.message); }); addEventListener("unhandledrejection", (e) => { const m = String(e.reason?.message ?? e.reason); if (!/permission|network|fetch|timeout|逾時|pointer lock|play\(\)/i.test(m)) pulse.err.push(m); });
+/** 上傳尚未送出的紀錄。規則還沒開放或離線時留在本機，下次再送 */
+let posting = false;
+async function post() { if (posting || !profile.name) return; const l = audit.pending(); if (!l.length) return; posting = true; try { audit.sent(await (await import("./net/cloud")).putLogs(l)); } catch {} posting = false; }
+/** 房間排位：開打後持續留下記號，打完才清除。房主離開時其他人作廢，不留記號 */
+let voided = false; const sworn = () => !!room && !lobby && !ended && !holding && !voided && g.r.std;
+// 關閉分頁時 pagehide 之後還會收到一次 visibilitychange，離開的標記不能被蓋掉
+let shut = false; const vow = () => { if (sworn()) mark(g, id, shut, tag); };
+setInterval(vow, 5000); addEventListener("pagehide", () => { shut = true; vow(); }); addEventListener("pageshow", () => { shut = false; vow(); }); document.addEventListener("visibilitychange", () => vow());
+/** 結算上次中途離開的房間排位 */
+function judge(force = false) {
+  const a = deserted(Date.now(), force); if (!a) return; if (a === "wait") { setTimeout(() => { if (lobby) judge(); }, 21000); return; }
+  const o = settle(profile, a.game, a.id, { mode: `排位 ${a.game.r.core ? "死鬥" : "奪寶"}${a.quit ? "（中途離開）" : ""}`, online: true }); save(profile); audit.end(a.tag, a.game, a.id, o, a.quit); card(); void sync(false); if (modal) return;
+  show("left", a.quit ? "上一場排位計為落敗" : "上一場排位已結算", `<p>${a.quit ? "你在房間排位中途離開。" : ""}${a.game.r.core ? "死鬥" : "奪寶"}積分 ${o.rank?.rating}（${o.dr > 0 ? "+" : ""}${o.dr}）</p>`);
+}
 addEventListener("pagehide", store); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") store(); });
 const full = () => { if (touch) document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (s: string) => Promise<void> }).lock?.("landscape")).catch(() => {}); };
 /** 特務資料：大廳可直接換人；對戰中列出場上特務 */
@@ -145,7 +163,7 @@ function intel(a = hero, back: () => void = close) {
 }
 /** 房間：進房後才選特務、換隊、準備 */
 let party: Party | undefined, more = false, state_: State | undefined;
-const gate = async () => { const { connect } = await import("./net/room"), config = await fetch("./firebase.json", { cache: "no-store" }).then((x) => x.json()); if (!config.databaseURL || !config.apiKey || !config.projectId) throw Error("多人房設定載入失敗"); return (code: string) => connect(config, code, { name: profile.name, rating: [profile.rank.core.rating, profile.rank.loot.rating], hero }, { ...setup }, { change: roomPage, begin: (n) => begin(n.game, n), closed: (why) => { party = undefined; lobby ? show("closed", "房間已關閉", `<p>${why}</p>`) : show("closed", "連線中斷", `<p>${why}</p>${home}`, false); } }); };
+const gate = async () => { const { connect } = await import("./net/room"), config = await fetch("./firebase.json", { cache: "no-store" }).then((x) => x.json()); if (!config.databaseURL || !config.apiKey || !config.projectId) throw Error("多人房設定載入失敗"); return (code: string) => connect(config, code, { name: profile.name, rating: [profile.rank.core.rating, profile.rank.loot.rating], hero }, { ...setup }, { change: roomPage, begin: (n) => begin(n.game, n), closed: (why) => { party = undefined; if (!lobby && (ended || g.phase === "end")) return; if (!ended) { voided = true; if (!lobby) { unmark(); audit.cancel(tag); if (g.r.std) why += "。這場排位不計"; } } lobby ? show("closed", "房間已關閉", `<p>${why}</p>`) : show("closed", "連線中斷", `<p>${why}</p>${home}`, false); } }); };
 /** 連線中按返回或逾時就作廢，晚到的房間會自動離開 */
 let ticket = 0;
 const enter = async (code: string) => { more = false; const me = ++ticket, go = (async () => { const p = await (await gate())(code); if (me !== ticket) { await p.leave(); return; } party = p; if (state_ && state_.code === p.code) roomPage(state_); })(); go.catch(() => {}); await Promise.race([go, new Promise<never>((_, no) => setTimeout(() => { if (me === ticket && !party) { ticket++; no(Error("連線逾時，請確認網路後再試")); } }, 25000))]); };
@@ -195,7 +213,7 @@ function toggle(k: string, on = true) {
   if (k === "H") { if (lobby) return; if (modal === "intel") close(); else if (!modal) intel(g.ps[id].a); return; }
   if (k === "Tab") { if (lobby) return; if (on && !modal) { modal = "Tab"; panel.className = "large"; panel.innerHTML = board(g, id); panel.show(); } else if (modal === "Tab" && (!on || touch)) close(); return; }
   if (modal === k || (modal && k === "Escape")) return close();
-  if (k === "Escape" && !lobby) { const held = !room && g.r.std; store(); settings(k, room ? "選單" : "暫停", (held ? "<p>進度已存在這台裝置，回到大廳後可從排位賽繼續。</p>" : "") + home); }
+  if (k === "Escape" && !lobby) { const held = !room && g.r.std; store(); settings(k, room ? "選單" : "暫停", (held ? "<p>進度已存在這台裝置，回到大廳後可從排位賽繼續。</p>" : "") + (sworn() ? `<p>現在離開會計為落敗並扣除積分。${room!.host ? "你是房主，離開後房間會關閉，其他人這場不計。" : ""}</p>${home.replace("回到大廳", "離開，計為落敗").replace("<button", '<button class="danger"')}` : home)); }
 }
 el("options").onclick = () => settings("options", "設定"); panel.addEventListener("click", () => { if (modal === "Tab") close(); });
 el("board").onclick = () => toggle("Tab", modal !== "Tab"); el("menu").onclick = () => toggle("Escape"); el("intel").onclick = () => toggle("H");
@@ -203,7 +221,7 @@ document.addEventListener("pointerlockchange", () => { if (!document.pointerLock
 addEventListener("keydown", (e) => { const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].indexOf(e.code); if (!lobby && g.r.core && shopping(g, g.ps[id])) { if (n >= 0) { ctl.buy = n; play("buy"); return; } if (e.code === "Digit6") { quickBuy.forEach((i) => (ctl.buy = i)); play("buy"); return; } } if (n >= 0 && !lobby && g.phase === "prep" && g.ps[id].offer[n] >= 0) { ctl.buy = n; play("pick"); } });
 el("go").onclick = () => { if (!room && g.phase === "prep") g.time = Math.min(g.time, g.r.core ? 1 : 0); };
 async function begin(game: Game, net?: Room, at = -1, back = false) {
-  const own = game.ps[net?.id ?? 0].a; holding = true; preload++; if (panel.open) panel.close(); useMap(game.r.map);
+  const own = game.ps[net?.id ?? 0].a; holding = true; voided = false; judge(true); const from = performance.now(); if (!back) tag = 0; pulse.n = pulse.t = 0; pulse.err = []; preload++; if (panel.open) panel.close(); useMap(game.r.map);
   stage = at; endAt = 0; watch = -1; down = 0; director.reset(); direct(0); tape = new Tape(net?.id ?? 0, touch ? 3 : 2, touch ? 4 : 6);
   view.preview = 0; g = game; room = net; phase = ""; ended = false; acc = 0; view.fb.reset(); view.fb.seq = g.seq; view.prev.clear(); el("go").dataset.solo = net ? "" : "yes"; id = net?.id ?? 0; lobby = false; document.body.classList.add("playing");
   el("lobby").hidden = true; el("hud").hidden = false; modal = ""; if (panel.open) panel.close(); ctl.active = false; ctl.reset(); aimHome(); document.exitPointerLock?.(); store();
@@ -213,7 +231,9 @@ async function begin(game: Game, net?: Room, at = -1, back = false) {
   // 先在載入畫面後方畫一次完整畫面，掀開時場地與角色已全部就位
   try { view.draw(g, id, ctl, 0.0001, false, 0); } catch (e) { console.warn(e); }
   await room?.gather((a, b) => { el("boot").hidden = false; el("boot").style.opacity = "1"; el("goal").textContent = "等待其他玩家載入"; el("steps").innerHTML = ""; el("pct").textContent = `${a}／${b}`; el("loading").textContent = "全員就緒後開始採買，最多等 45 秒"; });
-  acc = 0; last = performance.now(); holding = false; hideLoading(); view.thrift.rest(2.5); ctl.active = true; ctl.reset(); lock();
+  acc = 0; last = performance.now(); holding = false;
+  if (!back) { tag = audit.begin(g, id, { on: net ? (net.host ? "host" : "guest") : "solo", mode: stages[at] ? "關卡 " + stages[at].name : `${g.r.std ? "排位 " : ""}${g.r.core ? `核心死鬥 ${g.r.win} 勝` : "奪寶"}`, touch, load: (performance.now() - from) / 1000, pr: profile }); store(); }
+  vow(); if (g.r.std) void post(); hideLoading(); view.thrift.rest(2.5); ctl.active = true; ctl.reset(); lock();
   if (back && g.phase !== "end") { show("resume", "對戰已還原", `<p>${standing(g)}，第 ${g.leg + 1} 回合。準備好再繼續。</p><button id="go2" class="primary">繼續對戰</button>`, false); el("go2").onclick = () => { unlock(); close(); }; }
 }
 function aimHome() { const p = g.ps[id]; ctl.yaw = g.r.core ? p.yaw : p.team ? Math.PI : 0; ctl.pitch = 0; view.kin.reset(p); }
@@ -231,6 +251,7 @@ function direct(dt: number) {
   play(b.kind === "ace" ? "kill_5" : b.kind === "clutch" ? "kill_4" : b.kind === "wipe" ? "kill_3" : "bank", 1); view.actors.get(p.id * 100 + p.a)?.play("Ult_Cast");
 }
 async function sync(host: boolean) {
+  void post();
   const note = (t: string) => { const n = document.getElementById("sync"); if (n) n.textContent = t; }; if (!g.r.std && !profile.name) return;
   try { const c = await import("./net/cloud"), l = await c.online(), jobs: Promise<unknown>[] = []; if (g.r.std && host) jobs.push(c.countHeroes(g, l)); if (profile.name) jobs.push(c.publish(profile, l)); await Promise.all(jobs); note(profile.name ? "已同步排名" : "填寫暱稱可加入排名"); } catch (e) { const { explain } = await import("./net/cloud"); note("未同步：" + explain(e)); }
 }
@@ -238,7 +259,7 @@ function finish() {
   ended = true; tape.flush(); const t = g.ps[id].team, d = g.scores[t] - g.scores[1 - t], s = stages[stage];
   const o = settle(profile, g, id, { mode: s ? "關卡" : g.r.std ? `排位 ${g.r.core ? "死鬥" : "奪寶"}` : g.r.core ? `核心死鬥 ${g.r.win} 勝` : modeOf((room && state_ ? state_.setup : setup).mode).sub, online: !!room }); let next = false;
   if (s) { const n = starsOf(s, g, id).stars; profile.stages[stage] = Math.max(profile.stages[stage] ?? 0, n); next = n > 0 && !!stages[stage + 1]; }
-  save(profile); if (!room) drop();
+  save(profile); audit.end(tag, g, id, o, false, { fps: pulse.t ? pulse.n / pulse.t : 0, err: pulse.err }); if (room) unmark(); else drop();
   show("end", `${s ? s.name + "　" : ""}${d === 0 ? "平手" : d > 0 ? "勝利" : "落敗"}`, `${report(g, id, o, profile, s)}<div class="foot">${room ? "" : `<button class="primary" id="again">${s && !next ? "再試一次" : s ? "下一關" : "再來一場"}</button>`}${tape.clips.length ? `<button id="watch">高光重播與下載（${tape.clips.length}）</button>` : ""}${home}</div>`, false); panel.classList.add("large"); bindTabs(panel);
   if (tape.clips.length) el("watch").onclick = () => { unlock(); panel.close(); el("hud").hidden = true; show_ = new Highlights(view, tape.clips, g.r, () => { show_ = undefined; el("hud").hidden = false; panel.showModal(); }); };
   if (!room) el("again").onclick = () => (s ? runStage(next ? stage + 1 : stage) : g.r.std ? runRanked() : begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])));
@@ -284,7 +305,7 @@ function frame(now: number) {
     const most = room ? 30 : 8; acc += (room ? Math.min(0.5, raw) : dt) * (!room && view.fb.slow > 0 ? 0.32 : 1); const h = 1 / g.r.hz; let n = 0;
     while (acc >= h && g.phase !== "end" && n++ < most) { view.snap(g); follow(); const i = ctl.read(g, id); if (room) room.step(i); else g.step({ 0: i }); tape.push(g); acc -= h; if (g.tick % 300 === 0) store(); }
     if (n >= most) acc = 0; follow(); if (modal === "Tab" && g.tick % 15 === 0) panel.innerHTML = board(g, id);
-    const real = Math.min(0.5, raw); direct(real);
+    const real = Math.min(0.5, raw); direct(real); if (raw < 2) { pulse.n++; pulse.t += raw; }
     if (phase !== g.phase) { phase = g.phase; store(); if (phase === "prep") { aimHome(); ctl.reset(); view.fb.shocks = []; } if (phase === "end") endAt = director.tail + real; }
     if (endAt && !director.shots.length && (endAt -= real) <= 0) { endAt = 0; direct(0); finish(); }
     if (g.phase === "play" || (g.r.core && g.phase === "prep")) steps(dt);

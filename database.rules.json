@@ -111,6 +111,27 @@
             }
           }
         }
+      },
+      "logs": {
+        "$uid": {
+          ".read": "auth != null",
+          "$slot": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && (!data.exists() || newData.child('ts').val() > data.child('ts').val() || (newData.child('ts').val() === data.child('ts').val() && data.child('e').val() === 0))",
+            ".validate": "$slot.matches(/^([0-9]|[1-5][0-9])$/) && newData.hasChildren(['ts','e','d'])",
+            "ts": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 86400000"
+            },
+            "e": {
+              ".validate": "newData.val() === 0 || newData.val() === 1"
+            },
+            "d": {
+              ".validate": "newData.isString() && newData.val().length <= 5000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     }
   }

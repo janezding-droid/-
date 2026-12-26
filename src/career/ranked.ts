@@ -32,7 +32,9 @@ export function seatElo(people: number[], rand: () => number = Math.random): num
 export const foeElo = (elo: number[], team: number) => mean(elo.filter((_, i) => i % 2 !== team));
 /** 自己的積分對上敵隊平均積分的預期勝率 */
 export const expected = (mine: number, foe: number) => 1 / (1 + 10 ** ((foe - mine) / 400));
-/** 積分變化：只看輸贏、自己的積分與敵隊平均積分。前十場為定位賽，變動較大 */
-export function delta(mine: number, foe: number, win: number, played: number) {
-  const d = Math.round((played < 10 ? 48 : 28) * (win - expected(mine, foe))); return win === 1 ? Math.max(1, d) : win === 0 ? Math.min(-1, d) : d;
+/** 連勝加成：第四場連勝起每場多 25%，最多三倍。只放大獲勝，落敗照常扣，讓實力遠高於目前積分的人儘快遇到相稱的對手 */
+export const streak = (run: number) => Math.min(3, 1 + 0.25 * Math.max(0, run - 3));
+/** 積分變化：自己的積分對敵隊平均積分，乘上變動上限。前十場為定位賽，變動較大。run 為含本場的連勝數 */
+export function delta(mine: number, foe: number, win: number, played: number, run = 0) {
+  const k = played < 10 ? 48 : 28, d = Math.round((win === 1 ? Math.min(84, k * streak(run)) : k) * (win - expected(mine, foe))); return win === 1 ? Math.max(1, d) : win === 0 ? Math.min(-1, d) : d;
 }

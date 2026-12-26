@@ -30,8 +30,11 @@ export function careerHtml(p: Profile, on = 0) {
   const l = level(p.xp), next = (r: number) => tiers.find((t) => t[1] > r);
   return `<div class="who2"><label>暱稱<input id="nick" maxlength="12" placeholder="填寫後加入排名" value="${esc(p.name)}"></label>${kinds.map((k) => { const r = p.rank[k].rating, n = next(r); return `<div><b>${r}</b><span>${k === "core" ? "死鬥" : "奪寶"}　${tier(r)}${n ? `　距${n[0]} ${n[1] - r}` : ""}</span></div>`; }).join("")}<div><b>Lv ${l.n}</b><span>${l.xp}／${l.need}</span></div><div><b>${p.stages.reduce((a, b) => a + (b || 0), 0)}／${stages.length * 3}</b><span>關卡星數</span></div></div>` + tabs(["關卡", "我的數據", "對戰紀錄"], [ladder(p), `<div class="pick"><select id="mysrc" aria-label="數據來源"><option value="core">排位　核心死鬥</option><option value="loot">排位　奪寶</option><option value="all">全部對戰</option></select></div><div id="mydata">${mine(p, p.rank.core.all.g || !p.rank.loot.all.g ? "core" : "loot")}</div>`, history(p)], on);
 }
+/** 網址加上 ?audit 開啟對戰監看頁，之後這台裝置都看得到；?audit=0 關閉 */
+const watcher = () => { try { const q = new URLSearchParams(location.search).get("audit"); if (q !== null) localStorage.yhAudit = q === "0" ? "" : "1"; return !!localStorage.yhAudit; } catch { return false; } };
+watcher();
 /** 排行榜：玩家排名與英雄勝率 */
-export const rankHtml = (p: Profile) => `${p.name ? "" : '<p class="note2">設定暱稱並完成一場排位賽後即可上榜。</p>'}` + tabs(["核心死鬥榜", "奪寶榜", "英雄勝率"], ['<div id="ranks0"></div>', '<div id="ranks1"></div>', '<div id="meta"></div>'], 0);
+export const rankHtml = (p: Profile) => `${p.name ? "" : '<p class="note2">設定暱稱並完成一場排位賽後即可上榜。</p>'}` + tabs(["核心死鬥榜", "奪寶榜", "英雄勝率", ...(watcher() ? ["對戰監看"] : [])], ['<div id="ranks0"></div>', '<div id="ranks1"></div>', '<div id="meta"></div>', ...(watcher() ? ['<div id="audit"></div>'] : [])], 0) + '<p class="note">每場對戰數據會隨暱稱上傳，用於排名、平衡與抓錯。</p>';
 export function bindCareer(root: HTMLElement, p: Profile, start: (i: number) => void) {
   const nick = el("nick") as HTMLInputElement; nick.onchange = async () => { p.name = nick.value = clean(nick.value); save(p); if (p.name) try { await (await import("../net/cloud")).publish(p); } catch {} };
   const src = el("mysrc") as HTMLSelectElement; src.value = p.rank.core.all.g || !p.rank.loot.all.g ? "core" : "loot"; src.onchange = () => (el("mydata").innerHTML = mine(p, src.value as Source));
@@ -40,6 +43,7 @@ export function bindCareer(root: HTMLElement, p: Profile, start: (i: number) => 
 export function bindRank(root: HTMLElement, p: Profile) {
   const cloud = () => import("../net/cloud"), wait = (id: string) => (el(id).innerHTML = "<p>讀取中</p>"), fail = async (id: string, e: unknown) => { const { explain } = await cloud(); if (document.getElementById(id)) { el(id).innerHTML = `<p>${esc(explain(e))}</p><button>重試</button>`; el(id).querySelector("button")!.onclick = () => open(id === "meta" ? 2 : +id.slice(-1)); } };
   const open = async (i: number) => {
+    if (i === 3) { try { await (await import("./audit")).auditPage(el("audit")); } catch (e) { const { explain } = await cloud(); if (document.getElementById("audit")) el("audit").innerHTML = `<p>${esc(explain(e))}</p>`; } return; }
     if (i < 2) { const id = "ranks" + i; wait(id); try { const c = await cloud(), { uid, rows } = await c.ranking(); if (document.getElementById(id)) ranks(id, kinds[i], uid, rows); } catch (e) { fail(id, e); } }
     if (i === 2) { const g = await cloud().then((c) => c.heroes()).catch((e) => ({ err: e })), sum = (l: Record<string, HeroRow>[]) => l.reduce<Record<string, HeroRow>>((o, r) => { for (const [a, v] of Object.entries(r)) { const t = (o[a] ??= { g: 0, w: 0, k: 0, d: 0, s: 0, m: 0 }); for (const k of Object.keys(t) as (keyof HeroRow)[]) t[k] += v[k] || 0; } return o; }, {});
       if (!document.getElementById("meta")) return; const own = (k: Kind) => Object.fromEntries(Object.entries(p.rank[k].heroes).map(([a, s]) => [a, { g: s.g, w: s.w, k: s.k, d: s.d, s: s.sc, m: s.dmg }])), bad = "err" in g, all = bad ? {} : (g as Record<string, Record<string, HeroRow>>);

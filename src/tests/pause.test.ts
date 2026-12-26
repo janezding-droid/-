@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { concede, drop, keep, kept } from "../career/pause";
-import { fresh, settle } from "../career/profile";
-import { seatElo } from "../career/ranked";
+import { concede, deserted, drop, keep, kept, mark, unmark } from "../career/pause";
+import { fresh, load, settle } from "../career/profile";
+import { delta, expected, fit, seatElo, streak } from "../career/ranked";
 import { rules, sprint } from "../config/rules";
 import { coreRules, coreSetup, formats } from "../config/core";
 import { current, useMap } from "../config/maps";
@@ -31,4 +31,21 @@ test("壞掉、舊制度或非排位的存檔不會讀出來", () => {
 test("陣亡卡：只計最後四秒，同招合併次數，找出最後一擊", () => {
   const g = start(true), p = g.ps[0]; g.tick = 1000; p.history = [{ from: 3, key: "basic", n: 99, tick: 100 }, { from: 1, key: "basic", n: 40, tick: 900 }, { from: 1, key: "basic", n: 40, tick: 940 }, { from: 5, key: "basic", n: 25, tick: 990 }]; g.ps[5].hp = 12.3;
   const w = fall(g, p)!; expect(w).toMatchObject({ by: 5, left: 13, total: 105 }); expect(w.rows.map((r) => [r.from, r.n, r.hits])).toEqual([[1, 80, 2], [5, 25, 1]]); p.history = []; expect(fall(g, p)).toBeUndefined();
+});
+test("房間排位中途離開：依自己的座位計為落敗，只算一次；仍在對戰的分頁不誤判", () => {
+  const g = start(true); g.scores = [0, 3]; mark(g, 3, true); const a = deserted()!; expect(a).toMatchObject({ id: 3, quit: true }); if (a === "wait") throw 0;
+  const p = fresh(), o = settle(p, a.game, a.id, { mode: "排位 死鬥（中途離開）", online: true }); expect(o.win).toBe(0); expect(p.rank.core.all.l).toBe(1); expect(o.dr).toBeLessThan(0); expect(deserted()).toBeUndefined();
+  mark(g, 3); expect(deserted()).toBe("wait"); expect(deserted(Date.now() + 21000)).toMatchObject({ quit: true }); mark(g, 1); expect(deserted(Date.now(), true)).toMatchObject({ id: 1 }); mark(g, 1); unmark(); expect(deserted()).toBeUndefined();
+});
+test("房間排位已打完才關閉：照實際比分結算，單機存檔不受影響", () => { const g = start(true); keep(g); const e = start(true); e.scores = [4, 1]; e.phase = "end"; mark(e, 0, true); const a = deserted()!; if (a === "wait") throw 0; expect(a.quit).toBe(false); expect(settle(fresh(), a.game, a.id, { mode: "排位 死鬥", online: true }).win).toBe(1); expect(kept()).toBeDefined(); });
+test("連勝加成：第四勝起提高、落敗不變並歸零、舊存檔補算連勝", () => {
+  expect([1, 3, 4, 7, 11, 40].map(streak)).toEqual([1, 1, 1.25, 2, 3, 3]); expect(delta(1200, 1200, 1, 20, 11)).toBe(42); expect(delta(1200, 1200, 0, 20, 0)).toBe(-14); expect(delta(1000, 1000, 1, 5, 3)).toBe(24); expect(delta(1000, 1000, 1, 5, 40)).toBe(42);
+  const p = fresh(), play = (won: boolean) => { const g = start(true); g.scores = won ? [4, 0] : [0, 4]; g.phase = "end"; return settle(p, g, 0, { mode: "排位 死鬥", online: false }); };
+  for (let i = 0; i < 4; i++) play(true); expect(p.rank.core.run).toBe(4); play(false); expect(p.rank.core.run).toBe(0); play(true); play(true);
+  const old = JSON.parse(JSON.stringify(p)); delete old.rank.core.run; delete old.rank.loot.run; box.set("yhProfile", JSON.stringify(old)); expect(load().rank.core.run).toBe(2); expect(load().rank.loot.run).toBe(0); expect(load().rank.core.rating).toBe(p.rank.core.rating);
+  old.rank.core.all = { ...old.rank.core.all, g: 11, w: 11, l: 0 }; box.set("yhProfile", JSON.stringify(old)); expect(load().rank.core.run).toBe(11);
+});
+test("連勝加成不會讓普通玩家的積分虛高", () => {
+  let s = 7; const rand = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (const skill of [1000, 1400]) { let sum = 0, n = 0; for (let k = 0; k < 40; k++) { let r = 1000, run = 0; for (let i = 0; i < 400; i++) { const foe = fit(r), win = rand() < expected(skill, foe) ? 1 : 0; run = win ? run + 1 : 0; r += delta(r, foe, win, i, run); if (i > 150) { sum += r; n++; } } } console.log(skill, Math.round(sum / n)); expect(Math.abs(sum / n - skill)).toBeLessThan(60); }
 });

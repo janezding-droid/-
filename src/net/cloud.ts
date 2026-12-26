@@ -4,6 +4,7 @@ import { Database, get, getDatabase, increment, limitToLast, orderByChild, query
 import { agents } from "../config/agents";
 import type { Profile, Sum } from "../career/profile";
 import { ability, blank, clean, heroRows, overall } from "../career/profile";
+import { LIMIT, Rec } from "../career/audit";
 import type { Game } from "../core/game";
 import { Kind, kinds } from "../career/ranked";
 /** 本遊戲在資料庫的唯一根節點，避免與同專案的其他遊戲衝突 */
@@ -43,6 +44,17 @@ export async function countHeroes(g: Game, l?: Link) {
   const { db } = l ?? (await limit(online())), u: Record<string, object> = {}, size = g.r.size;
   for (const [a, r] of Object.entries(heroRows(g))) for (const [k, v] of Object.entries(r)) u[`${size}${g.r.core ? "c" : "v"}/${a}/${k}`] = increment(v);
   if (Object.keys(u).length) await limit(update(ref(db, `${ROOT}/heroes/${SEASON}`), u));
+}
+/** 對戰記錄：每人 60 格輪流覆蓋。已結束的紀錄不能再改寫（見資料庫規則） */
+export async function putLogs(list: Rec[], l?: Link): Promise<Rec[]> {
+  const { db, uid } = l ?? (await limit(online())), ok: Rec[] = [];
+  for (const r of list) { const { up, ...d } = r; void up; await limit(set(ref(db, `${ROOT}/logs/${uid}/${r.n % LIMIT}`), { ts: r.t0, e: r.st === "live" ? 0 : 1, d: JSON.stringify(d) })); ok.push(r); }
+  return ok;
+}
+export async function readLogs(uid: string, l?: Link): Promise<Rec[]> {
+  const { db } = l ?? (await limit(online())), s = await limit(get(ref(db, `${ROOT}/logs/${uid}`))), out: Rec[] = [];
+  s.forEach((c) => { try { const r = JSON.parse(c.val().d) as Rec; if (Array.isArray(r.me) && Array.isArray(r.src) && Array.isArray(r.ps) && Array.isArray(r.legs) && Array.isArray(r.err) && Array.isArray(r.s)) out.push(r); } catch {} });
+  return out.sort((a, b) => b.t0 - a.t0);
 }
 /** 讀取排行榜。沒打過本季排位的玩家只有暱稱 */
 export async function ranking(l?: Link): Promise<{ uid: string; rows: Row[] }> {

@@ -8,8 +8,10 @@ export const blank = () => ({ g: 0, w: 0, l: 0, k: 0, d: 0, as: 0, dmg: 0, tk: 0
 export type Sum = ReturnType<typeof blank>;
 export type Record_ = { at: number; hero: number; win: number; mode: string; size: number; ai: number; s: number[]; k: number; d: number; as: number; dmg: number; sc: number; acc: number; grade: number; dr: number; online: boolean; /** 八階難度；舊紀錄沒有這一欄 */ lv?: number; /** 排位賽的敵隊平均積分 */ foe?: number };
 /** 一種排位的戰績。勝率只由這裡計算 */
-export type Ladder = { rating: number; peak: number; all: Sum; heroes: Record<string, Sum> };
-export const ladder = (): Ladder => ({ rating: START, peak: START, all: blank(), heroes: {} });
+export type Ladder = { rating: number; peak: number; all: Sum; heroes: Record<string, Sum>; /** 目前連勝 */ run: number };
+export const ladder = (): Ladder => ({ rating: START, peak: START, all: blank(), heroes: {}, run: 0 });
+/** 舊存檔沒有連勝數：全勝者直接取勝場，其餘由對戰紀錄往回數 */
+const runOf = (k: Kind, l: Ladder, log: Record_[]) => { if (l.all.g === l.all.w) return l.all.w; const m = log.filter((x) => x.mode?.startsWith("排位") && x.mode.includes(k === "core" ? "死鬥" : "奪寶")), n = m.findIndex((x) => x.win !== 1); return Math.min(l.all.w, n < 0 ? m.length : n); };
 /** 評分制度的版本。改動時舊的積分、能力值、英雄數據與對戰紀錄歸零，暱稱、等級與關卡星數保留 */
 export const EDITION = 2;
 export type Profile = { edition: number; name: string; rank: Record<Kind, Ladder>; xp: number; all: Sum; heroes: Record<string, Sum>; stages: number[]; log: Record_[]; ts: number };
@@ -17,7 +19,7 @@ export const fresh = (): Profile => ({ edition: EDITION, name: "", rank: { core:
 const KEY = "yhProfile";
 export function load(): Profile {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (v && typeof v === "object" && v.edition !== EDITION) { const p = { ...fresh(), name: clean(String(v.name ?? "")), xp: Number(v.xp) || 0, stages: Array.isArray(v.stages) ? v.stages : [] }; localStorage.setItem(KEY + "Backup", JSON.stringify(v)); save(p); return p; }
-    if (v && typeof v === "object") { const l = (k: Kind): Ladder => ({ ...ladder(), ...v.rank?.[k], all: { ...blank(), ...v.rank?.[k]?.all } }); return { ...fresh(), ...v, all: { ...blank(), ...v.all }, rank: { core: l("core"), loot: l("loot") } }; } } catch {}
+    if (v && typeof v === "object") { const l = (k: Kind): Ladder => { const x = { ...ladder(), ...v.rank?.[k], all: { ...blank(), ...v.rank?.[k]?.all } }; if (!Number.isInteger(v.rank?.[k]?.run)) x.run = runOf(k, x, Array.isArray(v.log) ? v.log : []); return x; }; return { ...fresh(), ...v, all: { ...blank(), ...v.all }, rank: { core: l("core"), loot: l("loot") } }; } } catch {}
   return fresh();
 }
 export function save(p: Profile) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} }
@@ -45,17 +47,17 @@ export function ability(s: Sum): number[] {
   return [f((s.dmg / m + (s.k / m) * 90) , 330), f(rate(s.hit, s.shot) * (1 + rate(s.head, Math.max(1, s.hit)) * 0.8), 0.33, 2), f(1 / (0.25 + s.d / m), 0.98, 1.8), f(s.sc / n, 700), f((s.stop * 1.4 + s.save + s.par * 0.5) / m, 0.62), f((s.as + s.heal / 160) / m, 0.75)];
 }
 export const overall = (a: number[]) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
-export type Outcome = { win: number; grade: number; dr: number; xp: number; mvp: boolean; before: number[]; after: number[]; up: boolean; /** 只有排位賽才有 */ rank?: { kind: Kind; rating: number; foe: number; odds: number } };
+export type Outcome = { win: number; grade: number; dr: number; xp: number; mvp: boolean; before: number[]; after: number[]; up: boolean; /** 只有排位賽才有 */ rank?: { kind: Kind; rating: number; foe: number; odds: number; run: number } };
 /** 結算一場：回傳變化量並寫入 profile。只有排位賽（r.std）會動到積分與勝率 */
 export function settle(pr: Profile, g: Game, id: number, o: { mode: string; online: boolean }): Outcome {
   const p = g.ps[id], d = g.scores[p.team] - g.scores[1 - p.team], win = d > 0 ? 1 : d < 0 ? 0 : 0.5, gr = grade(p, g), top = mvp(g).id === id, before = ability(pr.all), was = level(pr.xp).n;
-  const kind: Kind = g.r.core ? "core" : "loot", l = g.r.std ? pr.rank[kind] : undefined, mine = l?.rating ?? 0, foe = l ? foeElo(g.r.elo, p.team) : 0, dr = l ? delta(mine, foe, win, l.all.g) : 0, lv = l ? levelAt(foe) : g.r.ai;
+  const kind: Kind = g.r.core ? "core" : "loot", l = g.r.std ? pr.rank[kind] : undefined, mine = l?.rating ?? 0, foe = l ? foeElo(g.r.elo, p.team) : 0, run = l && win === 1 ? l.run + 1 : 0, dr = l ? delta(mine, foe, win, l.all.g, run) : 0, lv = l ? levelAt(foe) : g.r.ai;
   const xp = Math.round((60 + gr * 1.2 + (win === 1 ? 60 : win ? 25 : 0) + (top ? 25 : 0)) * (0.7 + 0.12 * lv) * Math.min(1.5, Math.max(0.3, p.st.time / 240)));
   const s = sumOf(p, win, g, top); pr.all = merge(pr.all, s); pr.heroes[p.a] = merge(pr.heroes[p.a] ?? blank(), s);
-  if (l) { l.all = merge(l.all, s); l.heroes[p.a] = merge(l.heroes[p.a] ?? blank(), s); l.rating = Math.max(100, Math.min(4900, l.rating + dr)); l.peak = Math.max(l.peak, l.rating); }
+  if (l) { l.all = merge(l.all, s); l.heroes[p.a] = merge(l.heroes[p.a] ?? blank(), s); l.rating = Math.max(100, Math.min(4900, l.rating + dr)); l.run = run; l.peak = Math.max(l.peak, l.rating); }
   pr.xp += xp; pr.ts = Date.now();
   pr.log.unshift({ at: pr.ts, hero: p.a, win, mode: o.mode, size: g.r.size, ai: g.r.ai, s: [g.scores[p.team], g.scores[1 - p.team]], k: s.k, d: s.d, as: s.as, dmg: s.dmg, sc: s.sc, acc: Math.round(100 * rate(s.hit, s.shot)), grade: gr, dr, online: o.online, lv, ...(l ? { foe: Math.round(foe) } : {}) }); pr.log = pr.log.slice(0, 30);
-  return { win, grade: gr, dr, xp, mvp: top, before, after: ability(pr.all), up: level(pr.xp).n > was, ...(l ? { rank: { kind, rating: l.rating, foe: Math.round(foe), odds: expected(mine, foe) } } : {}) };
+  return { win, grade: gr, dr, xp, mvp: top, before, after: ability(pr.all), up: level(pr.xp).n > was, ...(l ? { rank: { kind, rating: l.rating, foe: Math.round(foe), odds: expected(mine, foe), run } } : {}) };
 }
 /** 每場每名英雄的勝負，供全服勝率統計。同一英雄兩隊都有時勝負相抵。 */
 export function heroRows(g: Game) {
