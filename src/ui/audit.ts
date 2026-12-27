@@ -3,19 +3,20 @@ import { esc } from "../career/profile";
 import { agents } from "../config/agents";
 import { icon } from "./icons";
 import { clock, facts, kda, num, pct, sign } from "./report";
-type Man = { uid: string; name: string; recs: Rec[]; sum: Flag[]; bad: [Rec, Flag[]][]; score: number; fail?: string };
+type Man = { uid: string; name: string; rank: unknown; recs: Rec[]; sum: Flag[]; bad: [Rec, Flag[]][]; score: number; fail?: string };
 const weight: Record<Flag["k"], number> = { cheat: 10, quit: 4, skill: 3, tech: 1 };
 const chips = (l: Flag[]) => { const n = new Map<Flag["k"], number>(); for (const f of l) n.set(f.k, (n.get(f.k) ?? 0) + 1); return [...n].sort((a, b) => weight[b[0]] - weight[a[0]]).map(([k, c]) => `<em class="f-${k}">${flagName[k]}${c > 1 ? " " + c : ""}</em>`).join(""); };
 const when = (t: number) => new Date(t).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 /** 對戰監看：列出近期玩家，依異常程度排序；點開看每一場 */
-export async function auditPage(box: HTMLElement) {
+export async function auditPage(box: HTMLElement, done?: (men: Man[]) => void) {
   box.innerHTML = "<p>讀取中</p>"; const c = await import("../net/cloud"), link = await c.online(), { rows } = await c.ranking(link);
   const men: Man[] = await Promise.all(rows.filter((r) => r.ts).sort((a, b) => b.ts - a.ts).slice(0, 40).map(async (r) => {
     let recs: Rec[] = [], fail = ""; try { recs = await c.readLogs(r.uid, link); } catch (e) { fail = c.explain(e); }
-    const sum = review(recs, { core: r.core?.rating, loot: r.loot?.rating }), bad = recs.map((x): [Rec, Flag[]] => [x, inspect(x)]).filter((x) => x[1].length); return { uid: r.uid, name: r.name, recs, sum, bad, fail, score: [...sum, ...bad.flatMap((x) => x[1])].reduce((n, f) => n + weight[f.k], 0) };
+    const sum = review(recs, { core: r.core?.rating, loot: r.loot?.rating }), bad = recs.map((x): [Rec, Flag[]] => [x, inspect(x)]).filter((x) => x[1].length); return { uid: r.uid, name: r.name, rank: { core: r.core, loot: r.loot, ts: r.ts }, recs, sum, bad, fail, score: [...sum, ...bad.flatMap((x) => x[1])].reduce((n, f) => n + weight[f.k], 0) };
   }));
   if (!box.isConnected) return; if (men.length && men.every((m) => m.fail)) { box.innerHTML = `<p>${esc(men[0].fail!)}</p><p class="note">對戰紀錄需要新版資料庫規則。發佈前，每位玩家的紀錄會先留在自己的裝置，發佈後自動補傳。</p>`; return; }
   men.sort((a, b) => b.score - a.score || (b.recs[0]?.t0 ?? 0) - (a.recs[0]?.t0 ?? 0));
+  done?.(men);
   const list = () => {
     box.innerHTML = `<div class="pick"><button id="dump">下載全部數據</button><span>${men.filter((m) => m.recs.length).length} 人有紀錄，${men.filter((m) => m.score).length} 人需要查看</span></div><div class="men">${men.map((m, i) => { const d = m.recs.filter((r) => r.st === "done"); return `<button data-man="${i}" ${m.recs.length ? "" : "disabled"}><b>${esc(m.name)}</b><span>${m.recs.length ? `${m.recs.length} 場　排位勝率 ${pct(d.filter((r) => r.kind && r.win === 1).length, d.filter((r) => r.kind).length)}　最近 ${when(m.recs[0].t0)}` : "尚無紀錄"}</span><i>${chips([...m.sum, ...m.bad.flatMap((x) => x[1])])}</i></button>`; }).join("")}</div><p class="note">每人保留最近 ${LIMIT} 場。標記只代表需要查看，不等於作弊。</p>`;
     box.querySelectorAll<HTMLElement>("[data-man]").forEach((b) => (b.onclick = () => one(men[+b.dataset.man!]))); (box.querySelector("#dump") as HTMLElement).onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ game: GAME, at: Date.now(), players: men.map(({ uid, name, recs }) => ({ uid, name, recs })) })], { type: "application/json" })); a.download = `yinghao-logs-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
