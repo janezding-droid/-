@@ -37,13 +37,13 @@ test("舊版資料：評分與戰績歸零並留備份，暱稱、等級、關�
     p.rank.core.rating = 1048; p.rank.core.all.g = 1; save(p); expect(load()).toEqual(p); expect(JSON.parse(box.get("yhProfileBackup")!)).toEqual(old);
   } finally { vi.unstubAllGlobals(); }
 });
-test("八階 AI 積分 600 到 2000，排位兩隊平均都貼近真人積分且混搭不同階級", () => {
-  expect(levels).toHaveLength(8); expect(levels.map((_, i) => eloOf(i))).toEqual([600, 800, 1000, 1200, 1400, 1600, 1800, 2000]);
-  let mixed = 0; for (let elo = 600; elo <= 2000; elo += 50) for (let k = 0; k < 40; k++) {
-    const l = seatElo([elo, 0, 0, 0, 0, 0, 0, 0, 0, 0]); expect(l[0]).toBe(elo); for (const v of l.slice(1)) expect([600, 800, 1000, 1200, 1400, 1600, 1800, 2000]).toContain(v);
+test("十階 AI 積分 600 到 2400，排位兩隊平均都貼近真人積分且混搭不同階級", () => {
+  expect(levels).toHaveLength(10); expect(levels.map((_, i) => eloOf(i))).toEqual([600, 800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400]);
+  let mixed = 0; for (let elo = 600; elo <= 2400; elo += 50) for (let k = 0; k < 40; k++) {
+    const l = seatElo([elo, 0, 0, 0, 0, 0, 0, 0, 0, 0]); expect(l[0]).toBe(elo); for (const v of l.slice(1)) expect([600, 800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400]).toContain(v);
     expect(Math.abs(foeElo(l, 0) - elo)).toBeLessThanOrEqual(20.01); expect(Math.abs(foeElo(l, 1) - elo)).toBeLessThanOrEqual(20.01); if (new Set(l.slice(1)).size > 1) mixed++;
   }
-  expect(mixed).toBeGreaterThan(900); for (const v of mix(300, 5)) expect(v).toBe(600); for (const v of mix(4000, 5)) expect(v).toBe(2000);
+  expect(mixed).toBeGreaterThan(900); for (const v of mix(300, 5)) expect(v).toBe(600); for (const v of mix(4000, 5)) expect(v).toBe(2400);
   const two = seatElo([1500, 0, 900, 0, 0, 0, 0, 0, 0, 0]); expect(Math.abs(foeElo(two, 0) - 1200)).toBeLessThanOrEqual(20.01); expect(Math.abs(foeElo(two, 1) - 1200)).toBeLessThanOrEqual(20.01);
 });
 test("十五關皆可開局且星數判定有效", () => { for (const s of stages) { const r = stageRules(s), g = new Game({ ...r, duration: 3, rounds: 1, prep: 0.1, break: 0.1 }, [0]); expect(g.ps.length).toBe(1 + r.bots); while (g.phase !== "end") g.step(); expect(starsOf(s, g, 0).flags).toHaveLength(3); } }, 30000);

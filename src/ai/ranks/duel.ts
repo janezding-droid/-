@@ -198,17 +198,19 @@ const ability = [
   [54, 0.265, 1.04, 0.1463, 0.073, 14, 0.13, 291],
   [35, 0.435, 1.09, 0.0916, 0.103, 10, 0.26, 179],
   [24, 0.589, 1.2, 0.058, 0.136, 6, 0.43, 113],
-  [16, 0.734, 1.32, 0.035, 0.17, 4, 0.62, 67],
-  [8, 0.868, 1.47, 0.0183, 0.202, 3, 0.81, 36],
-  [3, 0.966, 1.56, 0.0059, 0.23, 2, 0.94, 18],
+  [13, 0.78, 1.37, 0.029, 0.181, 4, 0.68, 55],
+  [6, 0.92, 1.51, 0.012, 0.214, 3, 0.87, 27],
+  [2, 0.985, 1.58, 0.0045, 0.237, 2, 0.97, 15],
   [0, 1, 1.6, 0, 0.245, 1, 1, 12],
+  [0, 1, 1.6, 0, 0.255, 1, 1, 12],
+  [0, 1, 1.6, 0, 0.27, 1, 1, 12],
 ];
-export function duel(g: Game, p: P, i: Input, m: Mind, queue: Input[], k: number) {
+export function duel(g: Game, p: P, i: Input, m: Mind, queue: Input[], k: number, lag = 0.15) {
   m.gap = 99;
   if (g.phase !== "play" || p.t.blind > 0.3 || p.t.scout || p.t.channel) return;
   const [acquire, lead, height, error, turn, interval, defend, comboGap] = ability[k];
-  const pro = k >= 6,
-    top = k === 7;
+  const pro = k >= 5,
+    top = k >= 6;
   // 大師以上：剛被誰打到，即使對方在視野外也會轉身應戰。奪寶以交付為重，不分心
   const q = focus(g, p, m, pro, k >= 4 && g.r.core);
   if (pro) {
@@ -238,7 +240,7 @@ export function duel(g: Game, p: P, i: Input, m: Mind, queue: Input[], k: number
   const o = pro ? origin(p, queue, g) : { ...eye(p), y: p.y + 1.47 };
   const d = dist(o, q),
     fly = ranged ? Math.min(0.9, d / w.speed) : 0;
-  const target = forecast(m, q, (0.15 + fly) * lead);
+  const target = forecast(m, q, (lag + fly) * lead);
   const gravity = p.a === 3 ? 5.5 * fly * fly - 2.2 * fly : p.a === 12 ? 2 * fly * fly : 0;
   const point = {
     ...target,
@@ -246,7 +248,7 @@ export function duel(g: Game, p: P, i: Input, m: Mind, queue: Input[], k: number
       q.y +
       (p.a === 3 ? 1.02 : height) +
       gravity * lead +
-      (q.ground ? 0 : clamp(q.vy * (0.15 + fly) - 11 * (0.15 + fly) ** 2, -0.5, 0.95) * lead),
+      (q.ground ? 0 : clamp(q.vy * (lag + fly) - 11 * (lag + fly) ** 2, -0.5, 0.95) * lead),
   };
   const yaw = angle(o, point) + error * Math.sin(0.069 * g.tick + 1.8 * p.id),
     pitch = lift(o, point) + error * 0.56 * Math.cos(0.041 * g.tick + p.id);
@@ -420,7 +422,7 @@ export function duel(g: Game, p: P, i: Input, m: Mind, queue: Input[], k: number
     }
   }
   const ready = p.cd.A < 0.24 && p.t.lock < 0.23;
-  const safe = q.t.safe > 0.15 + fly || q.t.stance || (q.t.block > 0.14 + fly + swing.wind && swing.block);
+  const safe = q.t.safe > lag + fly || q.t.stance || (q.t.block > lag - 0.01 + fly + swing.wind && swing.block);
   if (safe || Math.abs(wrap(yaw - m.aim)) > 0.16 || reach > w.range + (ranged ? 0 : 0.35)) {
     i.act = undefined;
     return;

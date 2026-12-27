@@ -180,7 +180,7 @@ dialog.page { width: 100vw; height: 100dvh; max-width: none; max-height: none; m
 .page.ranked > .body { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; padding-bottom: 0; }
 .ladders button { padding: 16px 18px; } .ladders strong { font-size: clamp(34px, 7vh, 54px); font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; } .page .ladders span { display: block; font-size: 14px; }
 .odds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; } .odds div { background: #1d2430; padding: 10px 14px; } .odds dt { font-size: 13px; opacity: .8; } .odds dd { margin: 0; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
-.seg[aria-label="ai"] { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); } .stat tr.off { opacity: .6; } .stat .cap small { font-weight: 600; opacity: .8; }
+.seg[aria-label="ai"] { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); } .stat tr.off { opacity: .6; } .stat .cap small { font-weight: 600; opacity: .8; }
 @media (max-height: 480px) {
   .ladders button { padding: 8px 12px; } .ladders strong { font-size: 28px; } .page .ladders span { font-size: 12px; } .odds div { padding: 5px 10px; } .odds dd { font-size: 17px; } .odds dt { font-size: 12px; }
   .seg[aria-label="ai"] button { min-height: 34px; padding-block: 3px; font-size: 14px; }

@@ -8,15 +8,15 @@ import { gait, melee, spread, SPREAD } from "../config/agents";
 import { angle, empty } from "../core/model";
 import { sight } from "../core/world";
 const core = (size: number, seed: number, ai: number) => new Game({ ...rules, ...coreRules, ...formats.core4, ...coreSetup(size), size, bots: size * 2, ai, seed, prep: 9 }, [], 0);
-test("指令延遲不低於 0.15 秒，走位判斷不低於 0.2 秒", () => { expect(LAG).toBeGreaterThanOrEqual(0.15); expect(REACT).toBeGreaterThanOrEqual(0.2); for (const l of levels) expect(l.react).toBeGreaterThanOrEqual(REACT); });
-test("敵人現身後 0.15 秒內，AI 的移動、轉頭與出招和敵人沒出現時完全相同", () => {
-  for (const ai of [0, 2, 4, 6, 7]) for (const mode of ["奪寶", "核心"]) {
+test("1800 分以下指令延遲 0.15 秒、察覺 0.2 秒；2000 分起逐階縮短但不為零", () => { expect(LAG).toBeGreaterThanOrEqual(0.15); expect(REACT).toBeGreaterThanOrEqual(0.2); levels.forEach((l, i) => { if (i < 7) expect([l.lag, l.see]).toEqual([LAG, REACT]); else { expect(l.lag).toBeLessThan(levels[i - 1].lag); expect(l.see).toBeLessThan(levels[i - 1].see); expect(l.lag).toBeGreaterThanOrEqual(0.06); } expect(l.react).toBeGreaterThanOrEqual(l.see); }); });
+test("敵人現身後的反應時間內，AI 的移動、轉頭與出招和敵人沒出現時完全相同", () => {
+  for (const ai of [0, 2, 4, 6, 7, 8, 9]) for (const mode of ["奪寶", "核心"]) {
     const make = (show: boolean) => {
       const g = new Game({ ...rules, ...(mode === "核心" ? { ...coreRules, ...formats.core4 } : {}), size: 1, bots: 0, ai, seed: 5 }, [2, 9], 2); g.phase = "play"; g.time = 60; g.fx = []; const [p, q] = g.ps; p.bot = false; Object.assign(p, mode === "核心" ? { x: 0, y: 0, z: 26 } : { x: 0, y: 0, z: 44 }); Object.assign(q, { x: 40, y: 0, z: -40 }); const out: string[] = [];
       for (let i = 0; i < 90; i++) { g.tick++; if (show && i === 40) { Object.assign(q, { x: p.x + 5, y: p.y, z: p.z - 3 }); p.yaw = angle(p, q) + 0.6; } if (i === 40) p.yaw = angle(p, { x: p.x + 5, z: p.z - 3 }) + 0.6; const o = decide(g, p); if (i >= 40) out.push(JSON.stringify([o.x, o.z, o.yaw, o.pitch, o.act, o.jump])); }
       return out;
     };
-    const a = make(false), b = make(true); let k = 0; while (k < a.length && a[k] === b[k]) k++; expect(k, `難度 ${ai} ${mode}`).toBeGreaterThanOrEqual(9); expect(k, `難度 ${ai} ${mode} 仍會反應`).toBeLessThan(50);
+    const a = make(false), b = make(true); let k = 0; while (k < a.length && a[k] === b[k]) k++; expect(k, `難度 ${ai} ${mode}`).toBeGreaterThanOrEqual(Math.ceil(levels[ai].lag * 60)); expect(k, `難度 ${ai} ${mode} 仍會反應`).toBeLessThan(50);
   }
 });
 test("整場對戰中，AI 普攻前必定已連續看見敵人至少 0.15 秒", () => {

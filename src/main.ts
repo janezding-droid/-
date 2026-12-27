@@ -84,7 +84,7 @@ let stage = -1, tape = new Tape(0), show_: Highlights | undefined;
 type Custom = Pick<Rules, "rounds" | "duration" | "prep" | "respawn" | "gold" | "quick">;
 const own: Custom = { rounds: 3, duration: 120, prep: 8, respawn: 4, gold: 200, quick: true, ...(() => { try { return JSON.parse(localStorage.yhCustom ?? "{}"); } catch { return {}; } })() };
 /** 依賽制產生規則。只有排位賽（std）計入積分與勝率，其餘都是練習。 */
-/** 舊版三種難度對應到八階 */
+/** 舊版三種難度對應到現在的階級 */
 const OLD = [1, 3, 4];
 const setup: Setup = { mode: "core4", size: 5, ai: 2 };
 const tidy = (s: Setup): Setup => ({ mode: modeOf(s.mode).id, size: isRank(s.mode) ? RANK_SIZE : Math.max(s.mode === "classic" ? 3 : 1, Math.min(5, Math.round(+s.size) || 5)), ai: Math.max(0, Math.min(levels.length - 1, Math.round(+s.ai) || 0)) });
@@ -93,7 +93,7 @@ const noteOf = (s: Setup) => { const x = rulesOf(s); return x.core ? `${mapName[
 function apply(next: Partial<Setup> = {}) {
   Object.assign(setup, tidy({ ...setup, ...next })); Object.assign(r, rulesOf(setup)); localStorage.yhMode = JSON.stringify([setup.mode, setup.size, setup.ai, levels.length]); el("soloNote").textContent = setupText(setup); if (started) { scene(); void idle(); }
 }
-try { const [mode, size, ai, of] = JSON.parse(localStorage.yhMode ?? "[]"); if (mode) Object.assign(setup, tidy({ mode, size, ai: of === levels.length ? ai : OLD[ai] ?? 2 })); if (isRank(setup.mode)) setup.mode = "core4"; } catch {}
+try { const [mode, size, ai, of] = JSON.parse(localStorage.yhMode ?? "[]"); if (mode) Object.assign(setup, tidy({ mode, size, ai: of >= 8 ? ai : OLD[ai] ?? 2 })); if (isRank(setup.mode)) setup.mode = "core4"; } catch {}
 for (const [k, i] of [["ranked", "rank"], ["solo", "solo"], ["create", "create"], ["join", "join"], ["agents", "agents"], ["career", "career"], ["rank", "rank"], ["options", "gear"]]) el(k).insertAdjacentHTML("afterbegin", icon(i)); el("options").insertAdjacentHTML("beforeend", "<span>設定</span>");
 const card = () => { el("me").innerHTML = chip(profile, level(profile.xp).n); const k = kept(); el("ranked").classList.toggle("held", !!k); el("rankNote").textContent = k ? `未完成　${standing(k.game)}，點此繼續` : "5 對 5　依積分混搭隊友與對手"; };
 /** 未完成對戰的一行摘要 */

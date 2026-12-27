@@ -6,7 +6,7 @@ import { delta, expected, foeElo, Kind, START } from "./ranked";
 /** 生涯資料：全部是可累加的總和，能力值與等級皆由此推導，不另存。 */
 export const blank = () => ({ g: 0, w: 0, l: 0, k: 0, d: 0, as: 0, dmg: 0, tk: 0, heal: 0, sc: 0, shot: 0, hit: 0, head: 0, par: 0, stop: 0, loot: 0, save: 0, mvp: 0, best: 0, t: 0 });
 export type Sum = ReturnType<typeof blank>;
-export type Record_ = { at: number; hero: number; win: number; mode: string; size: number; ai: number; s: number[]; k: number; d: number; as: number; dmg: number; sc: number; acc: number; grade: number; dr: number; online: boolean; /** 八階難度；舊紀錄沒有這一欄 */ lv?: number; /** 排位賽的敵隊平均積分 */ foe?: number };
+export type Record_ = { at: number; hero: number; win: number; mode: string; size: number; ai: number; s: number[]; k: number; d: number; as: number; dmg: number; sc: number; acc: number; grade: number; dr: number; online: boolean; /** 十階難度；舊紀錄沒有這一欄 */ lv?: number; /** 排位賽的敵隊平均積分 */ foe?: number };
 /** 一種排位的戰績。勝率只由這裡計算 */
 export type Ladder = { rating: number; peak: number; all: Sum; heroes: Record<string, Sum>; /** 目前連勝 */ run: number };
 export const ladder = (): Ladder => ({ rating: START, peak: START, all: blank(), heroes: {}, run: 0 });
