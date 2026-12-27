@@ -1,21 +1,38 @@
 import type { Game } from "../core/game";
-import { gates, holds, siteOf, sites, tact, V } from "../config/maps";
+import { current, gates, holds, siteOf, sites, tact, V } from "../config/maps";
 import { angle, dist, dist3, P } from "../core/model";
+import { clear } from "../core/world";
 import { crowd } from "../core/mirage";
-import { trail, travel } from "./path";
+import { field, locate, nodes, trail, travel } from "./path";
 import { gait } from "../config/agents";
 import { policy } from "./brain";
 /** 核心死鬥的團隊決策：進攻集結後齊攻，防守分區架槍、依情報回防，安裝後攻守互換。 */
 export type Order = { goal: V; plan: string; face?: V; use?: boolean; hold?: boolean; post?: boolean; stop?: number; pace?: number; toss?: { k: "Q" | "E"; v: V } };
-type Memo = { leg: number; go: boolean; turn: boolean; rush: boolean; seen: Map<number, { v: V; t: number }>[]; spot: Map<number, number>; post: Map<number, V> };
+type Memo = { leg: number; go: boolean; turn: boolean; rush: boolean; seen: Map<number, { v: V; t: number }>[]; spot: Map<number, number>; post: Map<number, V>; lurk: Map<number, Nook> };
 const memos = new WeakMap<Game, Memo>();
 export function memo(g: Game) {
   let m = memos.get(g);
-  if (!m || m.leg !== g.leg) memos.set(g, (m = { leg: g.leg, go: false, turn: false, rush: g.rand() < 0.5, seen: [new Map(), new Map()], spot: new Map(), post: new Map() }));
+  if (!m || m.leg !== g.leg) memos.set(g, (m = { leg: g.leg, go: false, turn: false, rush: g.rand() < 0.5, seen: [new Map(), new Map()], spot: new Map(), post: new Map(), lurk: new Map() }));
   return m;
 }
 /** 隊友回報敵蹤 */
 export const report = (g: Game, team: number, q: P) => { memo(g).seen[team].set(q.id, { v: { x: q.x, y: q.y, z: q.z }, t: g.tick }); };
+/** 近戰守核心的位置：和核心同一層、就在敵人來路旁邊、遠處看不太到。來路由外圍各點實際走到核心的路線統計，沒人會經過的地方不會入選 */
+type Nook = { v: V; look: V; s: number };
+const nookCache = new Map<string, Nook[]>();
+export function nooks(c: V): Nook[] {
+  const at = locate(c), key = current + at, had = nookCache.get(key); if (had || at < 0) return had ?? [];
+  const f = field(at), ring: V[] = [], routes: V[][] = []; let turn = 0;
+  // 外圍取十四個方向，各找一個走路約二十公尺遠的地方
+  for (let a = 0; a < 14; a++) { let best: V | undefined, d = 1; for (let i = turn++ % 3; i < nodes.length; i += 3) { const n = nodes[i]; if (f[i] < 17 || f[i] > 25) continue; const w = Math.abs(Math.atan2(Math.sin(Math.atan2(n.z - c.z, n.x - c.x) - a * 0.449), Math.cos(Math.atan2(n.z - c.z, n.x - c.x) - a * 0.449))) + Math.abs(f[i] - 21) * 0.02; if (w < d) { d = w; best = n; } } if (best) { ring.push(best); routes.push(trail(best, c, 60)); } }
+  const l: Nook[] = [];
+  nodes.forEach((n, i) => {
+    if (Math.abs(n.y - c.y) > 1 || f[i] < 2.4 || f[i] > 9 || (Math.round(n.x) + Math.round(n.z)) % 2) return;
+    let pass = 0, look: V | undefined; for (const r of routes) { const k = r.findIndex((v) => dist3(v, n) < 2.6); if (k >= 0) { pass++; look ??= r[Math.max(0, k - 4)]; } } if (!pass) return;
+    const seen = ring.filter((v) => clear({ ...v, y: v.y + 1.5 }, { ...n, y: n.y + 1.1 })).length; l.push({ v: n, look: look!, s: pass / Math.max(1, routes.length) * 5 - (seen / Math.max(1, ring.length)) * 6 - Math.abs(f[i] - 5) * 0.12 });
+  });
+  l.sort((a, b) => b.s - a.s); const out: Nook[] = []; for (const n of l) if (out.length < 8 && out.every((o) => dist(o.v, n.v) > 2.6)) out.push(n); nookCache.set(key, out); return out;
+}
 /** 備戰：先在原地採買，再各自慢步走到閘門後方幾公尺的位置站定，不推擠空氣牆。 */
 export function muster(g: Game, p: P): Order {
   const m = memo(g), o = tactics(g, p, undefined), k = Math.floor(p.id / 2), wait = g.r.prep > 8 ? 1.2 + ((k * 7 + g.leg * 3) % 5) * 1.1 : 0; let v = m.post.get(p.id);
@@ -29,11 +46,20 @@ export function muster(g: Game, p: P): Order {
 }
 export function tactics(g: Game, p: P, foe: P | undefined): Order {
   const T = policy(g, p), { stage, plant: plantAt, smoke } = tact, c = g.core, m = memo(g), atk = p.team === g.attack, mates = g.ps.filter((q) => q.team === p.team), alive = mates.filter((q) => !q.dead), i = mates.indexOf(p), intel = [...m.seen[p.team].entries()].filter(([id, e]) => !g.ps[id]?.dead && g.tick - e.t < 420).map(([, e]) => e.v);
-  const spot = (tag: string, salt = 0, close = false) => { const l = holds.filter((h) => h.tag === tag), taken = alive.filter((q) => q !== p).map((q) => m.spot.get(q.id)); let k = m.spot.get(p.id); if (k === undefined || holds[k].tag !== tag) { const free = l.filter((h) => !taken.includes(holds.indexOf(h))), n = i * 5 + g.leg * 3 + salt, up = free.filter((h) => h.high), flat = free.filter((h) => !h.high), far = gait[p.a].speed > 0, want = far ? up : flat, h = (close && free.length ? free.reduce((a, b) => (travel(p, b) < travel(p, a) ? b : a)) : want.length && ((n * 7) % 10) / 10 < (atk ? T.high : Math.max(T.high, 0.9)) ? want[n % want.length] : free[n % free.length]) ?? l[0]; k = holds.indexOf(h); m.spot.set(p.id, k); } return holds[k]; };
+  const spot = (tag: string, salt = 0, close = false) => { const l = holds.filter((h) => h.tag === tag), taken = alive.filter((q) => q !== p).map((q) => m.spot.get(q.id)); let k = m.spot.get(p.id); if (k === undefined || holds[k].tag !== tag) { const free = l.filter((h) => !taken.includes(holds.indexOf(h))), n = i * 5 + g.leg * 3 + salt, up = free.filter((h) => h.high), flat = free.filter((h) => !h.high), far = gait[p.a].speed > 0, want = far ? up : flat, pool = !far && flat.length ? flat : free, h = (close && free.length ? free.reduce((a, b) => (travel(p, b) < travel(p, a) ? b : a)) : want.length && ((n * 7) % 10) / 10 < (atk ? T.high : Math.max(T.high, 0.9)) ? want[n % want.length] : pool[n % pool.length]) ?? l[0]; k = holds.indexOf(h); m.spot.set(p.id, k); } return holds[k]; };
   const hold = (h: (typeof holds)[number], plan: string): Order => ({ goal: h, plan, face: { x: h.lx, y: (h.ly ?? h.y + 1.45) - 1.45, z: h.lz }, hold: dist(p, h) < 1.2, post: dist(p, h) < 2.8 && Math.abs(p.y - h.y) < 1.2, stop: 0.5 });
+  // 敵方只剩一人：都過去收尾，近戰遠遠看見對方也不躲，不再守著空地。還沒有人纏住對方時，留離核心最近的一人看守。
+  // 人數較多時不套用：實測離開站位去幫忙會被各個擊破
+  if (g.phase === "play" && !(c.st === "carry" && c.by === p.id) && p.bar <= 0 && g.ps.filter((q) => !q.dead && q.team !== p.team).length === 1) {
+    const hits = [...m.seen[p.team].entries()].filter(([id, e]) => !g.ps[id]?.dead && g.tick - e.t < 150).map(([id, e]) => ({ v: e.v, busy: alive.some((q) => q !== p && dist(q, e.v) < 20 && (g.tick - (g.ps[id]?.assist[q.id] ?? -999) < 150 || g.tick - (q.assist[id] ?? -999) < 150)), d: travel(p, e.v) })).sort((a, b) => a.d - b.d);
+    const t = hits.find((h) => h.busy) ?? hits[0], first = c.st === "live" && alive.every((q) => q === p || travel(q, c) >= travel(p, c)), solve = !atk && c.st === "live" && first && !alive.some((q) => q !== p && q.bar > 0);
+    if (t && !solve && (t.busy || !first) && t.d < 60) return { goal: t.v, plan: "支援", stop: gait[p.a].speed ? 3 : 0.8, face: t.v };
+  }
   if (atk) {
     const s = c.st === "live" ? c.site : c.plan, tag = "ab"[s];
-    if (c.st === "live") { if (g.ps.some((q) => !q.dead && q.team !== p.team && q.bar > 0) && dist(p, c) > 3) return { goal: c, plan: "阻止拆除", face: c, stop: 2.5 }; const h = spot(tag); return { ...hold(h, "守住核心"), face: c }; }
+    if (c.st === "live") { if (g.ps.some((q) => !q.dead && q.team !== p.team && q.bar > 0) && dist(p, c) > 3) return { goal: c, plan: "阻止拆除", face: c, stop: 2.5 }; 
+      if (!gait[p.a].speed) { let n = m.lurk.get(p.id); if (!n) { const used = alive.filter((q) => q !== p).map((q) => m.lurk.get(q.id)); n = nooks(c).filter((o) => !used.includes(o)).sort((a, b) => b.s - travel(p, b.v) * 0.04 - (a.s - travel(p, a.v) * 0.04))[0]; if (n) m.lurk.set(p.id, n); } if (n) return { goal: n.v, plan: "守住核心", face: n.look, hold: dist(p, n.v) < 1.2, post: dist(p, n.v) < 2.8, stop: 0.5 }; }
+      const h = spot(tag); return { ...hold(h, "守住核心"), face: c }; }
     if (c.st === "drop") { const n = alive.reduce((a, q) => (travel(q, c) < travel(a, c) ? q : a)); if (n === p) return { goal: c, plan: "拾回核心", stop: 0.3 }; }
     const rank = alive.indexOf(p), post = stage[s][c.by === p.id ? 1 : (rank + (s ? 1 : 0)) % Math.min(5, Math.max(3, alive.length))], bots = alive.filter((q) => q.bot), ready = bots.filter((q) => g.time < g.r.duration - 6 && dist(q, stage[s][0]) < 12).length, human = alive.find((q) => !q.bot);
     if (!m.go && g.phase === "play" && (g.time < g.r.duration - 20 || ready >= Math.ceil(bots.length * T.push) || (human && siteOf(human) >= 0))) m.go = true;

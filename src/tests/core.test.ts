@@ -106,3 +106,15 @@ test("遠程特務的擊殺節奏相近，快射角不能以連點壓過衛亭",
 test("連點與按住的射速相同，冷卻無法繞過", () => {
   for (const a of agents) { const shots = [1, 7].map((every) => { const g = duel(a.id, 3); start(g); const p = g.ps[0]; toSite(g, 0); g.ps[1].x = -30; let n = 0, seq = g.seq; for (let i = 0; i < 300; i++) { g.time = 90; g.step({ 0: { ...empty(), act: i % every === 0 ? "A" : undefined } }); for (const e of g.events) if (e.seq > seq && e.kind === "swing" && e.id === 0) n++; seq = g.seq; } void p; return n; }); expect(shots[1], a.name).toBeLessThanOrEqual(shots[0]); }
 });
+import { nooks, report, tactics } from "../ai/tactics";
+import { gait as gaits } from "../config/agents";
+import { eloOf as eloAt } from "../config/ai";
+test("放好核心後近戰守地面要道；敵方剩一人被纏住時過去支援", () => {
+  for (const size of [3, 5]) for (const site of [0, 1]) {
+    const melee = gaits.map((w, a) => (w.speed ? -1 : a)).filter((a) => a >= 0), heroes = Array.from({ length: size * 2 }, (_, i) => melee[i % melee.length]);
+    const g = new Game({ ...rules, ...coreRules, ...coreSetup(size), size, bots: 0, elo: Array(size * 2).fill(eloAt(7)), seed: 5 + site }, heroes, 0); g.phase = "play"; const c = g.core, v = tact.plant[site][0], atk = g.ps.filter((p) => p.team === g.attack), foes = g.ps.filter((p) => p.team !== g.attack);
+    Object.assign(c, { ...v, st: "live", site, t: 40, by: atk[1].id }); atk.forEach((p, i) => Object.assign(p, { x: v.x + (i % 3) - 1, y: v.y, z: v.z + Math.floor(i / 3) })); expect(nooks(c).length).toBeGreaterThanOrEqual(3);
+    const spots = atk.map((p) => tactics(g, p, undefined)); for (const o of spots) { expect(o.plan).toBe("守住核心"); expect(Math.abs(o.goal.y - v.y)).toBeLessThan(1.05); } expect(new Set(spots.map((o) => `${o.goal.x},${o.goal.z}`)).size).toBe(Math.min(atk.length, spots.length));
+    foes.slice(1).forEach((p) => (p.dead = 9)); const last = foes[0], at = nooks(c)[0].look; Object.assign(last, { x: at.x, y: at.y, z: at.z }); report(g, g.attack, last); last.assist[atk[0].id] = g.tick; for (const p of atk.slice(1)) expect(tactics(g, p, undefined).plan).toBe("支援");
+  }
+});
