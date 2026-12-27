@@ -6,6 +6,7 @@ import type { Profile, Sum } from "../career/profile";
 import { ability, blank, clean, heroRows, overall } from "../career/profile";
 import { LIMIT, Rec } from "../career/audit";
 import type { Game } from "../core/game";
+import { BUILD } from "./version";
 import { Kind, kinds } from "../career/ranked";
 /** 本遊戲在資料庫的唯一根節點，避免與同專案的其他遊戲衝突 */
 export const ROOT = "yinghao";
@@ -17,11 +18,13 @@ export type Link = { db: Database; uid: string };
 export type Stand = { rating: number; all: Sum; fav: number; ab: number[]; ov: number };
 export type Row = { uid: string; name: string; ts: number } & Partial<Record<Kind, Stand>>;
 export type HeroRow = { g: number; w: number; k: number; d: number; s: number; m: number };
+/** 通行碼：告訴資料庫這台裝置用的是哪一版。規則只收門檻以上的版本，舊版分頁不能再上傳成績或開房 */
+export const admit = (l: Link) => limit(set(ref(l.db, `${ROOT}/pass/${l.uid}`), BUILD));
 let link: Promise<Link> | undefined;
 export function online(config?: object): Promise<Link> {
   return (link ??= (async () => {
-    const c = config ?? (await fetch("./firebase.json", { cache: "no-store" }).then((r) => r.json())); if (!c.databaseURL || !c.apiKey || !c.projectId) throw Error("多人設定載入失敗");
-    const app: FirebaseApp = getApps()[0] ?? initializeApp(c), u = await signInAnonymously(getAuth(app)); return { db: getDatabase(app), uid: u.user.uid };
+    const c = config ?? (await fetch("./cloud460.json", { cache: "no-store" }).then((r) => r.json())); if (!c.databaseURL || !c.apiKey || !c.projectId) throw Error("多人設定載入失敗");
+    const app: FirebaseApp = getApps()[0] ?? initializeApp(c), u = await signInAnonymously(getAuth(app)), l = { db: getDatabase(app), uid: u.user.uid }; await admit(l).catch(() => {}); return l;
   })().catch((e) => { link = undefined; throw e; }));
 }
 export const explain = (e: unknown) => { const s = String(e); return /admin-restricted|ADMIN_ONLY|operation-not-allowed|configuration-not-found/.test(s) ? "Firebase 尚未開放匿名登入。" : /permission.denied/i.test(s) ? "資料庫規則尚未更新，請加入 yinghao 規則。" : /network|fetch|timeout|逾時/i.test(s) ? "目前連不上伺服器。" : s.replace(/^Error: /, ""); };

@@ -14,7 +14,7 @@ import { steer } from "../core/skills";
 import { rules, Rules } from "../config/rules";
 import { useMap } from "../config/maps";
 import { move } from "../core/move";
-import { online, ROOT } from "./cloud";
+import { admit, online, ROOT } from "./cloud";
 import { clean } from "../career/profile";
 import { seatElo, START } from "../career/ranked";
 import { arrange, lineup, Member, Seats, Wish } from "./seats";
@@ -33,7 +33,7 @@ const fair = (v: unknown): Marks => { const l = Array.isArray(v) ? v : [], f = (
 const roll = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
 /** 建立（code 留空）或加入房間。進房後才選特務與隊伍。 */
 export async function connect(config: object, code: string, me: { name: string; rating: Marks; hero: number }, setup: Setup, hooks: Hooks, local?: { db: Database; uid: string }): Promise<Party> {
-  const { db, uid } = local ?? (await online(config)), host = !code, node = (s = "") => ref(db, `${ROOT}/rooms/${code}/${s}`), subs: (() => void)[] = [];
+  if (local) await admit(local); const { db, uid } = local ?? (await online(config)), host = !code, node = (s = "") => ref(db, `${ROOT}/rooms/${code}/${s}`), subs: (() => void)[] = [];
   if (host) {
     let got = false;
     for (let i = 0; i < 24 && !got; i++) { code = roll(); got = (await runTransaction(node("host"), (v) => (v === null ? uid : undefined))).committed; }

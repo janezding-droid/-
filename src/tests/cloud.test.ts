@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { initializeApp, deleteApp } from "firebase/app";
 import { connectDatabaseEmulator, getDatabase, goOffline, ref, set, get } from "firebase/database";
-import { countHeroes, heroes, publish, ranking, ROOT, SEASON } from "../net/cloud";
+import { admit, countHeroes, heroes, publish, ranking, ROOT, SEASON } from "../net/cloud";
 import { ability, blank, fresh, grade, heroRows, level, load, merge, save, settle } from "../career/profile";
 import { delta, foeElo, mix, seatElo } from "../career/ranked";
 import { eloOf, levels } from "../config/ai";
@@ -56,6 +56,9 @@ test.skipIf(!process.env.TEST_RTDB)("排名與英雄勝率：可讀寫，擋下�
   const mk = (uid: string) => { const app = initializeApp({ projectId: "demo-vault", databaseURL: "https://demo-vault.firebaseio.com" }, uid), db = getDatabase(app); connectDatabaseEmulator(db, "127.0.0.1", 9011, { mockUserToken: { sub: uid, user_id: uid } }); return { db, uid, app }; };
   const a = mk("career-a"), b = mk("career-b");
   try {
+    // 舊版沒有通行碼：讀寫都被拒；門檻以下的編號也不收
+    await expect(publish({ ...fresh(), name: "舊版" }, a)).rejects.toThrow(/permission/i); await expect(ranking(a)).rejects.toThrow(/permission/i); await expect(set(ref(a.db, `${ROOT}/pass/career-a`), 459)).rejects.toThrow(/permission/i); await expect(set(ref(a.db, `${ROOT}/pass/career-b`), 460)).rejects.toThrow(/permission/i); await expect(set(ref(a.db, `${ROOT}/rooms/9999/host`), "career-a")).rejects.toThrow(/permission/i);
+    await admit(a); await admit(b);
     const pa = { ...fresh(), name: "右鋭迷" }, pb = { ...fresh(), name: "<img>" }, g = play({ size: 3, bots: 5, std: true, elo: Array(6).fill(1000) }); pb.rank.loot.rating = 900; settle(pa, g, 0, { mode: "排位", online: false });
     await publish(pa, a); await publish(pb, b); await countHeroes(g, a); await countHeroes(g, b);
     const r = await ranking(b); const ra = r.rows.find((x) => x.uid === "career-a")!, rb = r.rows.find((x) => x.uid === "career-b")!; expect([ra.name, rb.name]).toEqual(["右鋭迷", "img"]); expect(ra.core).toBeUndefined(); expect(ra.loot).toMatchObject({ rating: pa.rank.loot.rating, all: { g: 1 } }); expect(rb.loot).toBeUndefined();
@@ -68,3 +71,8 @@ test.skipIf(!process.env.TEST_RTDB)("排名與英雄勝率：可讀寫，擋下�
     await no(set(ref(b.db, `${ROOT}/players/career-a/rating`), 1)); await no(set(ref(b.db, `${ROOT}/players/career-b/rating`), 4999)); await no(set(ref(b.db, `${ROOT}/heroes/${SEASON}/3v/0`), { g: 9999, w: 9999, k: 0, d: 0, s: 0, m: 0 })); await no(set(ref(b.db, `${ROOT}/heroes/${SEASON}/9v/0`), { g: 1, w: 1, k: 0, d: 0, s: 0, m: 0 })); await no(get(ref(b.db, "secret"))); await no(set(ref(b.db, `${ROOT}/x`), 1));
   } finally { for (const x of [a, b]) { goOffline(x.db); await deleteApp(x.app); } }
 }, 60000);
+import version from "../../public/version.json?raw";
+import dbRules from "../../database.rules.json?raw";
+import { BUILD } from "../net/version";
+import { GAME } from "../career/audit";
+test("版本編號、version.json、設定檔與資料庫門檻一致", () => { expect(JSON.parse(version).build).toBe(BUILD); expect(+GAME.replaceAll(".", "")).toBe(BUILD); expect(new Set(dbRules.match(/(?<=val\(\) >= )4\d\d\b/g))).toEqual(new Set([String(BUILD)])); });

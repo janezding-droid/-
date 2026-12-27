@@ -8,6 +8,7 @@ import { stages, stageRules, starsOf } from "./career/stages";
 import { bindTabs, clock, report } from "./ui/report";
 import { bindCareer, bindRank, careerHtml, rankHtml } from "./ui/career";
 import { foeElo, Kind, kindName, RANK_SIZE, seatElo } from "./career/ranked";
+import { BUILD, latest } from "./net/version";
 import { Lesson } from "./career/lesson";
 import { drawLesson, lessonDone } from "./ui/lesson";
 import * as audit from "./career/audit";
@@ -57,7 +58,7 @@ const scene = () => { if (lobby) { useMap(r.map); void view.field(r.map, 4).catc
 async function boot() {
   for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
   const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(2, street([hero])); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
-  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming(); judge(); offerLesson(); void post();
+  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming(); judge(); offerLesson(); void post(); void inspectVersion();
 }
 /** 第一次進入必須取名；多人房名牌與排名都會用到 */
 function naming() {
@@ -141,7 +142,17 @@ const hop = () => { if (!lesson || ended || modal || holding) return; lesson.nex
 addEventListener("keydown", (e) => { if (e.code === "KeyN" && !e.repeat) hop(); });
 function offerLesson() { if (localStorage.yhLesson || profile.all.g || modal) return; show("lesson", "第一次來？", '<p>花兩分鐘跟著做一遍，學會移動、攻擊、格擋、技能與安裝核心。</p><button id="teach" class="primary">開始新手導引</button><button id="later">先跳過</button>', false); el("teach").onclick = () => { unlock(); full(); runLesson(); }; el("later").onclick = () => { localStorage.yhLesson = "0"; close(); }; }
 function taught() { ended = true; ctl.active = false; ctl.reset(); drawLesson(lesson, () => {}); document.exitPointerLock?.(); play("bank", 1); show("taught", "導引完成", lessonDone + home, false); el("first").onclick = () => { apply({ mode: "core4", size: 5, ai: 0 }); begin(new Game({ ...rulesOf(setup), seed: Math.floor(Math.random() * 1e6) }, [hero])); }; }
+/** 強制更新：網站有新版時，大廳立刻重新整理；對戰中等這場打完。過期的頁面不能開排位 */
+let newest = 0; const old = () => newest > BUILD;
+function renew() {
+  let n = 0; try { const s = JSON.parse(sessionStorage.yhRenew ?? "null"); n = s?.b === newest ? s.n : 0; sessionStorage.yhRenew = JSON.stringify({ b: newest, n: n + 1 }); } catch {}
+  if (n < 3) { const u = new URL(location.href); u.searchParams.set("v", `${newest}.${n}`); location.replace(u.href); return; }
+  show("renew", "有新版本", '<p>新版正在部署，請稍候再重新整理。舊版不能開始排位，成績也不會上榜。</p><button id="reload" class="primary">重新整理</button>', false); el("reload").onclick = () => { try { sessionStorage.removeItem("yhRenew"); } catch {} renew(); };
+}
+async function inspectVersion() { const v = await latest(); if (v > newest) newest = v; if (old() && lobby && !holding && !party && modal !== "renew") renew(); }
+setInterval(() => void inspectVersion(), 60000); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void inspectVersion(); });
 function runRanked() {
+  if (old()) return renew();
   if (!human()) { pulse.fake++; return; } const x = rulesOf({ mode: "rank" + kind, size: RANK_SIZE, ai: 2 }), me = profile.rank[kind].rating; begin(new Game({ ...x, seed: Math.floor(Math.random() * 1e6), elo: seatElo([me, ...Array(RANK_SIZE * 2 - 1).fill(0)]) }, [hero])); }
 /** 單機排位進行中：定時、換階段、切到背景與關閉分頁時存進度 */
 const store = () => { if (!lobby && !ended && !room && g.r.std) keep(g, tag); };
@@ -179,7 +190,7 @@ function intel(a = hero, back: () => void = close) {
 }
 /** 房間：進房後才選特務、換隊、準備 */
 let party: Party | undefined, more = false, state_: State | undefined;
-const gate = async () => { const { connect } = await import("./net/room"), config = await fetch("./firebase.json", { cache: "no-store" }).then((x) => x.json()); if (!config.databaseURL || !config.apiKey || !config.projectId) throw Error("多人房設定載入失敗"); return (code: string) => connect(config, code, { name: profile.name, rating: [profile.rank.core.rating, profile.rank.loot.rating], hero }, { ...setup }, { change: roomPage, begin: (n) => begin(n.game, n), closed: (why) => { party = undefined; if (!lobby && (ended || g.phase === "end")) return; if (!ended) { voided = true; if (!lobby) { unmark(); audit.cancel(tag); if (g.r.std) why += "。這場排位不計"; } } lobby ? show("closed", "房間已關閉", `<p>${why}</p>`) : show("closed", "連線中斷", `<p>${why}</p>${home}`, false); } }); };
+const gate = async () => { const { connect } = await import("./net/room"), config = await fetch("./cloud460.json", { cache: "no-store" }).then((x) => x.json()); if (!config.databaseURL || !config.apiKey || !config.projectId) throw Error("多人房設定載入失敗"); return (code: string) => connect(config, code, { name: profile.name, rating: [profile.rank.core.rating, profile.rank.loot.rating], hero }, { ...setup }, { change: roomPage, begin: (n) => begin(n.game, n), closed: (why) => { party = undefined; if (!lobby && (ended || g.phase === "end")) return; if (!ended) { voided = true; if (!lobby) { unmark(); audit.cancel(tag); if (g.r.std) why += "。這場排位不計"; } } lobby ? show("closed", "房間已關閉", `<p>${why}</p>`) : show("closed", "連線中斷", `<p>${why}</p>${home}`, false); } }); };
 /** 連線中按返回或逾時就作廢，晚到的房間會自動離開 */
 let ticket = 0;
 const enter = async (code: string) => { more = false; const me = ++ticket, go = (async () => { const p = await (await gate())(code); if (me !== ticket) { await p.leave(); return; } party = p; if (state_ && state_.code === p.code) roomPage(state_); })(); go.catch(() => {}); await Promise.race([go, new Promise<never>((_, no) => setTimeout(() => { if (me === ticket && !party) { ticket++; no(Error("連線逾時，請確認網路後再試")); } }, 25000))]); };
@@ -279,7 +290,8 @@ function finish() {
   save(profile); audit.end(tag, g, id, o, false, { fps: pulse.t ? pulse.n / pulse.t : 0, err: pulse.err, input: [pulse.hand, pulse.fake, navigator.webdriver ? 1 : 0], at: trace.top() }); if (room) unmark(); else drop();
   show("end", `${s ? s.name + "　" : ""}${d === 0 ? "平手" : d > 0 ? "勝利" : "落敗"}`, `${report(g, id, o, profile, s)}<div class="foot">${room ? "" : `<button class="primary" id="again">${s && !next ? "再試一次" : s ? "下一關" : "再來一場"}</button>`}${tape.clips.length ? `<button id="watch">高光重播與下載（${tape.clips.length}）</button>` : ""}${home}</div>`, false); panel.classList.add("large"); bindTabs(panel);
   if (tape.clips.length) el("watch").onclick = () => { unlock(); panel.close(); el("hud").hidden = true; show_ = new Highlights(view, tape.clips, g.r, () => { show_ = undefined; el("hud").hidden = false; panel.showModal(); }); };
-  if (!room) el("again").onclick = () => (s ? runStage(next ? stage + 1 : stage) : g.r.std ? runRanked() : begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])));
+  if (old()) { const b = document.getElementById("again"); if (b) b.textContent = "更新到新版"; }
+  if (!room) el("again").onclick = () => (old() ? renew() : s ? runStage(next ? stage + 1 : stage) : g.r.std ? runRanked() : begin(new Game({ ...r, seed: Math.floor(Math.random() * 1e6) }, [hero])));
   void sync(!room || room.host);
 }
 /** 視角跟隨：連斬期間鏡頭由招式決定；操控靈鷹結束後，視線回到身體原本的方向 */

@@ -9,7 +9,7 @@ import { seatElo } from "../career/ranked";
 import { coreRules, coreSetup, formats } from "../config/core";
 import { rules, sprint } from "../config/rules";
 import { Game } from "../core/game";
-import { putLogs, readLogs, ROOT } from "../net/cloud";
+import { admit, putLogs, readLogs, ROOT } from "../net/cloud";
 let box: Map<string, string>;
 beforeEach(() => { box = new Map(); vi.stubGlobal("localStorage", { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v), removeItem: (k: string) => void box.delete(k) }); });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -41,7 +41,7 @@ test.skipIf(!process.env.TEST_RTDB)("RTDB 對戰記錄：進行中可補結果�
   const mk = (uid: string) => { const app = initializeApp({ projectId: "demo-vault", databaseURL: "https://demo-vault.firebaseio.com" }, uid), db = getDatabase(app); connectDatabaseEmulator(db, "127.0.0.1", 9011, { mockUserToken: { sub: uid, user_id: uid } }); return { db, uid, app }; };
   const a = mk("log-a"), b = mk("log-b"), no = (p: Promise<unknown>) => expect(p).rejects.toThrow(/permission/i);
   try {
-    const pr = fresh(), g = make(true, 3), n = audit.begin(g, 0, info(pr)); audit.sent(await putLogs(audit.pending(), a)); expect((await readLogs("log-a", b))[0].st).toBe("live");
+    await admit(a); await admit(b); const pr = fresh(), g = make(true, 3), n = audit.begin(g, 0, info(pr)); audit.sent(await putLogs(audit.pending(), a)); expect((await readLogs("log-a", b))[0].st).toBe("live");
     audit.end(n, g, 0, settle(pr, concede(g), 0, { mode: "排位", online: false }), true); await putLogs(audit.pending(), a); const r = (await readLogs("log-a", b))[0]; expect(r).toMatchObject({ st: "quit", n });
     await no(putLogs([{ ...r, win: 1 }], a)); await no(remove(ref(a.db, `${ROOT}/logs/log-a/${n}`))); await no(set(ref(b.db, `${ROOT}/logs/log-a/9`), { ts: 5, e: 1, d: "x" })); await no(set(ref(a.db, `${ROOT}/logs/log-a/60`), { ts: 5, e: 1, d: "x" })); await no(set(ref(a.db, `${ROOT}/logs/log-a/7`), { ts: 5, e: 1, d: "x".repeat(5001) }));
     await putLogs([{ ...r, n: n + audit.LIMIT, t0: r.t0 + 1 }], a); expect(await readLogs("log-a", b)).toHaveLength(1);
