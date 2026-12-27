@@ -1,6 +1,7 @@
 import { Flag, flagName, GAME, inspect, LIMIT, marathon, overlap, Rec, review } from "../career/audit";
 import { esc } from "../career/profile";
 import { agents } from "../config/agents";
+import { isUnlisted } from "../config/unlisted";
 import { icon } from "./icons";
 import { clock, facts, kda, num, pct, sign } from "./report";
 type Man = { uid: string; name: string; rank: unknown; recs: Rec[]; sum: Flag[]; bad: [Rec, Flag[]][]; score: number; fail?: string };
@@ -21,7 +22,7 @@ export async function auditPage(box: HTMLElement, done?: (men: Man[]) => void) {
   men.sort((a, b) => b.score - a.score || (b.recs[0]?.t0 ?? 0) - (a.recs[0]?.t0 ?? 0));
   done?.(men);
   const list = () => {
-    box.innerHTML = `<div class="pick"><button id="dump">下載全部數據</button><span>${men.filter((m) => m.recs.length).length} 人有紀錄，${men.filter((m) => m.score).length} 人需要查看</span></div><div class="men">${men.map((m, i) => { const d = m.recs.filter((r) => r.st === "done"); return `<button data-man="${i}" ${m.recs.length ? "" : "disabled"}><b>${esc(m.name)}</b><span>${m.recs.length ? `${m.recs.length} 場　排位勝率 ${pct(d.filter((r) => r.kind && r.win === 1).length, d.filter((r) => r.kind).length)}　最近 ${when(m.recs[0].t0)}` : "尚無紀錄"}</span><i>${chips([...m.sum, ...m.bad.flatMap((x) => x[1])])}</i></button>`; }).join("")}</div><p class="note">每人保留最近 ${LIMIT} 場。標記只代表需要查看，不等於作弊。</p>`;
+    box.innerHTML = `<div class="pick"><button id="dump">下載全部數據</button><span>${men.filter((m) => m.recs.length).length} 人有紀錄，${men.filter((m) => m.score).length} 人需要查看</span></div><div class="men">${men.map((m, i) => { const d = m.recs.filter((r) => r.st === "done"); return `<button data-man="${i}" ${m.recs.length ? "" : "disabled"}><b>${esc(m.name)}</b><span>${isUnlisted(m.uid) ? "不列入排行榜　" : ""}${m.recs.length ? `${m.recs.length} 場　排位勝率 ${pct(d.filter((r) => r.kind && r.win === 1).length, d.filter((r) => r.kind).length)}　最近 ${when(m.recs[0].t0)}` : "尚無紀錄"}</span><i>${chips([...m.sum, ...m.bad.flatMap((x) => x[1])])}</i></button>`; }).join("")}</div><p class="note">每人保留最近 ${LIMIT} 場。標記只代表需要查看，不等於作弊。</p>`;
     box.querySelectorAll<HTMLElement>("[data-man]").forEach((b) => (b.onclick = () => one(men[+b.dataset.man!]))); (box.querySelector("#dump") as HTMLElement).onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ game: GAME, at: Date.now(), players: men.map(({ uid, name, recs }) => ({ uid, name, recs })) })], { type: "application/json" })); a.download = `yinghao-logs-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   };
   const one = (m: Man) => {

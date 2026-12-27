@@ -1,5 +1,6 @@
 import { agents } from "../config/agents";
 import { levels } from "../config/ai";
+import { isUnlisted, listed } from "../config/unlisted";
 import base from "../config/balance.json";
 import { ability, axes, blank, clean, esc, level, overall, Profile, rate, save, Sum, tier, tiers } from "../career/profile";
 import { Kind, kindName, kinds } from "../career/ranked";
@@ -51,11 +52,12 @@ export function bindRank(root: HTMLElement, p: Profile) {
       src.onchange = () => { const v = src.value; el("mt").innerHTML = heroTable(v.startsWith("me") ? own(v.slice(2) as Kind) : v === "ai" ? (base.heroes as unknown as Record<string, HeroRow>) : v === "core" || v === "loot" ? sum(Object.entries(all).filter(([k]) => k.endsWith(v === "core" ? "c" : "v")).map(([, x]) => x)) : {}); el("mn").textContent = v === "ai" ? "開發時以隨機陣容核心死鬥（要塞 5 對 5、工坊 3 對 3）模擬，用來調整數值。" : bad && !v.startsWith("me") ? "目前讀不到全服資料，可改看我的英雄或平衡基準。" : "滿 30 場才判定強弱。只統計排位賽。"; }; if (bad) src.value = "ai"; src.onchange(new Event("change")); }
   };
   /** 上半部是打過本季排位的玩家，後面列出只有暱稱、尚未排位的玩家 */
-  function ranks(id: string, kind: Kind, uid: string, rows: Row[]) {
+  function ranks(id: string, kind: Kind, uid: string, all: Row[]) {
+    const rows = listed(all);
     const box = el(id), on = rows.filter((r) => r[kind]).map((r) => ({ ...r, s: r[kind]! })), off = rows.filter((r) => !r[kind]).sort((a, b) => b.ts - a.ts);
     box.innerHTML = `<div class="pick"><select aria-label="排序方式">${Object.entries(sorts).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join("")}</select><span></span></div><div></div>`;
     const s = box.querySelector("select")!, self = box.querySelector("span")!, table = box.lastElementChild!; s.onchange = () => {
-      const [head, f, t] = sorts[s.value], l = [...on].sort((a, b) => f(b.s) - f(a.s) || b.s.rating - a.s.rating), i = l.findIndex((r) => r.uid === uid); self.textContent = i >= 0 ? `你目前第 ${i + 1} 名` : p.name ? `完成一場${kindName[kind]}排位後上榜` : "填寫暱稱即可加入排名";
+      const [head, f, t] = sorts[s.value], l = [...on].sort((a, b) => f(b.s) - f(a.s) || b.s.rating - a.s.rating), i = l.findIndex((r) => r.uid === uid); self.textContent = i >= 0 ? `你目前第 ${i + 1} 名` : isUnlisted(uid) ? "此帳號不列入排行榜，積分與戰績照常計算" : p.name ? `完成一場${kindName[kind]}排位後上榜` : "填寫暱稱即可加入排名";
       table.innerHTML = rows.length ? `<div class="wide"><table class="stat"><tr class="cap"><th>名次</th>${s.value === "rating" ? "" : `<td>${head}</td>`}<td>積分</td><td>勝率</td><td>場次</td><td>KDA</td><td>綜合</td>${axes.map((a) => `<td>${a}</td>`).join("")}<td>常用</td></tr>${l.map((r, n) => `<tr class="${r.uid === uid ? "me" : ""} ${n < 3 ? "top" + (n + 1) : ""}"><th><b class="pos">${n + 1}</b>${esc(r.name)}<small>${tier(r.s.rating)}</small></th>${s.value === "rating" ? "" : `<td><b>${t(r.s)}</b></td>`}<td><b>${num(r.s.rating)}</b></td><td>${pct(r.s.all.w, r.s.all.g)}</td><td>${r.s.all.g}</td><td>${kda(r.s.all.k, r.s.all.as, r.s.all.d)}</td><td>${r.s.ov}</td>${axes.map((_, k) => `<td>${r.s.ab[k] ?? "—"}</td>`).join("")}<td>${agents[r.s.fav].name}</td></tr>`).join("")}${off.map((r) => `<tr class="off ${r.uid === uid ? "me" : ""}"><th><b class="pos">—</b>${esc(r.name)}<small>尚未排位</small></th>${"<td>—</td>".repeat(12 + (s.value === "rating" ? 0 : 1))}</tr>`).join("")}</table></div>` : "<p>還沒有人上榜，打一場排位成為第一位。</p>";
     }; s.onchange(new Event("change"));
   }
