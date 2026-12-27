@@ -47,3 +47,12 @@ test.skipIf(!process.env.TEST_RTDB)("RTDB 對戰記錄：進行中可補結果�
     await putLogs([{ ...r, n: n + audit.LIMIT, t0: r.t0 + 1 }], a); expect(await readLogs("log-a", b)).toHaveLength(1);
   } finally { for (const x of [a, b]) { goOffline(x.db); await deleteApp(x.app); } }
 }, 30000);
+test("固定間隔連打會標出來，真人節奏不會", () => {
+  const pr = fresh(), g = make(true, 1); audit.begin(g, 0, info(pr), 1000); const base = audit.logs()[0]; let t = 1e6;
+  const run = (gap: (i: number) => number) => { t = 1e6; return Array.from({ length: 12 }, (_, i) => { const r = { ...base, n: i, t0: t, t1: t + 25e4, st: "done" as const, win: i % 2 }; t += 25e4 + gap(i) * 1000; return r; }); };
+  expect(audit.marathon(run((i) => 5.4 + (i % 3) * 0.2))).toMatchObject({ n: 12 }); expect(audit.marathon(run((i) => 3 + ((i * 7) % 9)))).toBeUndefined(); expect(audit.marathon(run((i) => (i % 4 === 3 ? 60 : 5.4)))).toBeUndefined();
+  expect(audit.overlap(run(() => 5), run(() => 5))).toBeGreaterThan(45); expect(audit.inspect({ ...base, st: "done", win: 0.5, dr: 0, sim: 100, t1: 2e5, s: [0, 0], input: [5, 3, 0] }).filter((f) => f.k === "auto")).toHaveLength(2);
+});
+test("站位記錄：依命中排序，承傷含護甲", () => {
+  const g = make(true, 4), t = new audit.Trace(), p = g.ps[0]; g.phase = "play"; Object.assign(p, { x: 1, z: 1 }); t.add(g, 0); p.st.hit = 5; p.st.soak = 80; p.st.taken = 20; t.add(g, 0); Object.assign(p, { x: 20, z: 1 }); t.add(g, 0); expect(t.top()).toEqual([[3, 3, 1, 5, 100], [21, 3, 1, 0, 0]]);
+});
