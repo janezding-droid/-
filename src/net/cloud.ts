@@ -1,6 +1,6 @@
 import { initializeApp, getApps, FirebaseApp } from "firebase/app";
-import { getAuth, signInAnonymously } from "firebase/auth";
-import { Database, get, getDatabase, increment, limitToLast, orderByChild, query, ref, set, update } from "firebase/database";
+import { Auth, connectAuthEmulator, getAuth, signInAnonymously } from "firebase/auth";
+import { connectDatabaseEmulator, Database, get, getDatabase, increment, limitToLast, orderByChild, query, ref, set, update } from "firebase/database";
 import { agents } from "../config/agents";
 import type { Profile, Sum } from "../career/profile";
 import { ability, blank, clean, heroRows, overall } from "../career/profile";
@@ -20,15 +20,21 @@ export type Row = { uid: string; name: string; ts: number } & Partial<Record<Kin
 export type HeroRow = { g: number; w: number; k: number; d: number; s: number; m: number };
 /** 通行碼：告訴資料庫這台裝置用的是哪一版。規則只收門檻以上的版本，舊版分頁不能再上傳成績或開房 */
 export const admit = (l: Link) => limit(set(ref(l.db, `${ROOT}/pass/${l.uid}`), BUILD));
-let link: Promise<Link> | undefined;
+let link: Promise<Link> | undefined, auth: Auth | undefined;
+export const session = () => auth;
+/** 換了身分之後重新建立連線資訊 */
+export async function swap(now = true) { link = undefined; if (now) await online(); }
 export function online(config?: object): Promise<Link> {
   return (link ??= (async () => {
     const c = config ?? (await fetch("./cloud460.json", { cache: "no-store" }).then((r) => r.json())); if (!c.databaseURL || !c.apiKey || !c.projectId) throw Error("多人設定載入失敗");
-    const app: FirebaseApp = getApps()[0] ?? initializeApp(c), u = await signInAnonymously(getAuth(app)), l = { db: getDatabase(app), uid: u.user.uid }; await admit(l).catch(() => {}); return l;
+    const app: FirebaseApp = getApps()[0] ?? initializeApp(c), db = getDatabase(app); auth = getAuth(app);
+    const emu = import.meta.env.DEV ? (globalThis as any).__emu : undefined; if (emu && !emu.on) { emu.on = true; connectAuthEmulator(auth, emu.auth, { disableWarnings: true }); connectDatabaseEmulator(db, "127.0.0.1", emu.db); }
+    // 已經登入（含 Google）就沿用，只有全新的裝置才建立匿名身分；直接呼叫匿名登入會把 Google 帳號登出
+    await auth.authStateReady(); const user = auth.currentUser ?? (await signInAnonymously(auth)).user, l = { db, uid: user.uid }; await admit(l).catch(() => {}); return l;
   })().catch((e) => { link = undefined; throw e; }));
 }
 export const explain = (e: unknown) => { const s = String(e); return /admin-restricted|ADMIN_ONLY|operation-not-allowed|configuration-not-found/.test(s) ? "Firebase 尚未開放匿名登入。" : /permission.denied/i.test(s) ? "資料庫規則尚未更新，請加入 yinghao 規則。" : /network|fetch|timeout|逾時/i.test(s) ? "目前連不上伺服器。" : s.replace(/^Error: /, ""); };
-const limit = <T>(p: Promise<T>, ms = 9000) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(Error("連線逾時")), ms))]);
+export const limit = <T>(p: Promise<T>, ms = 9000) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(Error("連線逾時")), ms))]);
 /** 兩種排位的戰績以字首 c／l 併入 all，鍵名與數值都符合既有的資料庫規則，不必改規則 */
 const pack = (p: Profile) => {
   const out: Record<string, number> = { sn: BOARD };
@@ -42,6 +48,8 @@ const unpack = (v: Record<string, unknown> | undefined, k: Kind): Stand | undefi
 };
 export const card = (p: Profile) => { const ab = ability(p.all); return { name: clean(p.name) || "無名特務", rating: Math.min(4900, Math.max(...kinds.map((k) => p.rank[k].rating))), xp: p.xp, ov: overall(ab), ab, fav: favorite(p.heroes), all: pack(p), ts: p.ts || Date.now() }; };
 export async function publish(p: Profile, l?: Link) { const { db, uid } = l ?? (await limit(online())); await limit(set(ref(db, `${ROOT}/players/${uid}`), card(p))); }
+/** 換身分後帶著自己的積分上榜。規則限制單次最多上升 1000，所以先寫到上限再寫實際值 */
+export async function carry(p: Profile, l: Link) { const at = ref(l.db, `${ROOT}/players/${l.uid}`), top = (Number((await limit(get(at))).val()?.rating) || 1000) + 1000, c = card(p); if (c.rating > top) await limit(set(at, { ...c, rating: top })); await limit(set(at, c)); }
 /** 全服英雄勝率（只計排位）：每場由房主或單機玩家累加一次 */
 export async function countHeroes(g: Game, l?: Link) {
   const { db } = l ?? (await limit(online())), u: Record<string, object> = {}, size = g.r.size;
@@ -51,7 +59,9 @@ export async function countHeroes(g: Game, l?: Link) {
 /** 對戰記錄：每人 60 格輪流覆蓋。已結束的紀錄不能再改寫（見資料庫規則） */
 export async function putLogs(list: Rec[], l?: Link): Promise<Rec[]> {
   const { db, uid } = l ?? (await limit(online())), ok: Rec[] = [];
-  for (const r of list) { const { up, ...d } = r; void up; await limit(set(ref(db, `${ROOT}/logs/${uid}/${r.n % LIMIT}`), { ts: r.t0, e: r.st === "live" ? 0 : 1, d: JSON.stringify(d) })); ok.push(r); }
+  for (const r of list) { const { up, ...d } = r, at = ref(db, `${ROOT}/logs/${uid}/${r.n % LIMIT}`); void up;
+    // 綁定帳號後兩台裝置共用同一組格子：這格若已是更新的一場，就略過這筆，不卡住後面的
+    try { await limit(set(at, { ts: r.t0, e: r.st === "live" ? 0 : 1, d: JSON.stringify(d) })); } catch (e) { const now = (await limit(get(at))).val(); if (!(now?.ts > r.t0 || (now?.ts === r.t0 && now?.e === 1))) throw e; } ok.push(r); }
   return ok;
 }
 export async function readLogs(uid: string, l?: Link): Promise<Rec[]> {

@@ -139,6 +139,25 @@
           ".write": "auth != null && auth.uid === $uid && newData.exists()",
           ".validate": "newData.isNumber() && newData.val() >= 460 && newData.val() <= 100000 && newData.val() >= (data.exists() ? data.val() : 0)"
         }
+      },
+      "saves": {
+        "$uid": {
+          ".read": "auth != null && root.child('yinghao/pass').child(auth.uid).val() >= 460 && auth.uid === $uid",
+          ".write": "auth != null && root.child('yinghao/pass').child(auth.uid).val() >= 460 && auth.uid === $uid && newData.exists()",
+          ".validate": "newData.hasChildren(['rev','ts','d'])",
+          "rev": {
+            ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() + 1 : 1)"
+          },
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 86400000"
+          },
+          "d": {
+            ".validate": "newData.isString() && newData.val().length <= 60000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
       }
     }
   }

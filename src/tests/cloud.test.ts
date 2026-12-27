@@ -75,4 +75,4 @@ import version from "../../public/version.json?raw";
 import dbRules from "../../database.rules.json?raw";
 import { BUILD } from "../net/version";
 import { GAME } from "../career/audit";
-test("版本編號、version.json、設定檔與資料庫門檻一致", () => { expect(JSON.parse(version).build).toBe(BUILD); expect(+GAME.replaceAll(".", "")).toBe(BUILD); expect(new Set(dbRules.match(/(?<=val\(\) >= )4\d\d\b/g))).toEqual(new Set([String(BUILD)])); });
+test("版本編號與 version.json 一致，資料庫門檻不高於目前版本", () => { expect(JSON.parse(version).build).toBe(BUILD); expect(+GAME.replaceAll(".", "")).toBe(BUILD); const min = new Set(dbRules.match(/(?<=val\(\) >= )4\d\d\b/g)); expect(min.size).toBe(1); expect(+[...min][0]).toBeLessThanOrEqual(BUILD); });

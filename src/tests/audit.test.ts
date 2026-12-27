@@ -43,7 +43,7 @@ test.skipIf(!process.env.TEST_RTDB)("RTDB 對戰記錄：進行中可補結果�
   try {
     await admit(a); await admit(b); const pr = fresh(), g = make(true, 3), n = audit.begin(g, 0, info(pr)); audit.sent(await putLogs(audit.pending(), a)); expect((await readLogs("log-a", b))[0].st).toBe("live");
     audit.end(n, g, 0, settle(pr, concede(g), 0, { mode: "排位", online: false }), true); await putLogs(audit.pending(), a); const r = (await readLogs("log-a", b))[0]; expect(r).toMatchObject({ st: "quit", n });
-    await no(putLogs([{ ...r, win: 1 }], a)); await no(remove(ref(a.db, `${ROOT}/logs/log-a/${n}`))); await no(set(ref(b.db, `${ROOT}/logs/log-a/9`), { ts: 5, e: 1, d: "x" })); await no(set(ref(a.db, `${ROOT}/logs/log-a/60`), { ts: 5, e: 1, d: "x" })); await no(set(ref(a.db, `${ROOT}/logs/log-a/7`), { ts: 5, e: 1, d: "x".repeat(5001) }));
+    await no(set(ref(a.db, `${ROOT}/logs/log-a/${n}`), { ts: r.t0, e: 1, d: "x" })); await putLogs([{ ...r, win: 1 }], a); expect((await readLogs("log-a", b))[0]).toEqual(r); await no(remove(ref(a.db, `${ROOT}/logs/log-a/${n}`))); await no(set(ref(b.db, `${ROOT}/logs/log-a/9`), { ts: 5, e: 1, d: "x" })); await no(set(ref(a.db, `${ROOT}/logs/log-a/60`), { ts: 5, e: 1, d: "x" })); await no(set(ref(a.db, `${ROOT}/logs/log-a/7`), { ts: 5, e: 1, d: "x".repeat(5001) }));
     await putLogs([{ ...r, n: n + audit.LIMIT, t0: r.t0 + 1 }], a); expect(await readLogs("log-a", b)).toHaveLength(1);
   } finally { for (const x of [a, b]) { goOffline(x.db); await deleteApp(x.app); } }
 }, 30000);

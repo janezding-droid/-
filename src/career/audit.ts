@@ -4,7 +4,7 @@ import type { Outcome, Profile } from "./profile";
 /** 對戰記錄：每位玩家最近 60 場的完整數據，存在本機並上傳，供平衡、除錯與抓異常使用。
  *  排位在開打時先寫一筆「進行中」，打完才補上結果，所以中途消失的場次也看得到。
  *  只記遊戲內數據、幀率、載入時間與程式錯誤，不記任何裝置識別資料。 */
-export const LIMIT = 60, GAME = "4.6.0";
+export const LIMIT = 60, GAME = "4.7.0";
 export type Rec = {
   n: number; /** 開打與結束的時間 */ t0: number; t1: number; v: string; st: "live" | "done" | "quit";
   kind: "" | Kind; mode: string; core: number; size: number; map: string; seat: number; on: "solo" | "host" | "guest"; hero: number;
@@ -17,6 +17,8 @@ const KEY = "yhLogs"; type Store = { n: number; list: Rec[] };
 const open = (): Store => { try { const s = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (s && Array.isArray(s.list) && Number.isInteger(s.n)) return s; } catch {} return { n: 0, list: [] }; };
 const put = (s: Store) => { for (let keep = LIMIT; keep >= 5; keep = keep >> 1) try { s.list = s.list.slice(-keep); localStorage.setItem(KEY, JSON.stringify(s)); return; } catch {} };
 export const logs = () => open().list;
+/** 帳號在別台裝置也有紀錄時，把編號接在後面，避免互相覆蓋 */
+export const align = (max: number) => { const s = open(); if (max > s.n) { s.n = max; put(s); } };
 const int = Math.round;
 function measure(r: Rec, g: Game, id: number) {
   const p = g.ps[id], s = p.st;

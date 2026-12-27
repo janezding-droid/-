@@ -18,11 +18,19 @@ export type Profile = { edition: number; name: string; rank: Record<Kind, Ladder
 export const fresh = (): Profile => ({ edition: EDITION, name: "", rank: { core: ladder(), loot: ladder() }, xp: 0, all: blank(), heroes: {}, stages: [], log: [], ts: 0 });
 const KEY = "yhProfile";
 export function load(): Profile {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (v && typeof v === "object" && v.edition !== EDITION) { const p = { ...fresh(), name: clean(String(v.name ?? "")), xp: Number(v.xp) || 0, stages: Array.isArray(v.stages) ? v.stages : [] }; localStorage.setItem(KEY + "Backup", JSON.stringify(v)); save(p); return p; }
-    if (v && typeof v === "object") { const l = (k: Kind): Ladder => { const x = { ...ladder(), ...v.rank?.[k], all: { ...blank(), ...v.rank?.[k]?.all } }; if (!Number.isInteger(v.rank?.[k]?.run)) x.run = runOf(k, x, Array.isArray(v.log) ? v.log : []); return x; }; return { ...fresh(), ...v, all: { ...blank(), ...v.all }, rank: { core: l("core"), loot: l("loot") } }; } } catch {}
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (v && typeof v === "object" && v.edition === EDITION) return revive(v); if (v && typeof v === "object" && v.edition !== EDITION) { const p = { ...fresh(), name: clean(String(v.name ?? "")), xp: Number(v.xp) || 0, stages: Array.isArray(v.stages) ? v.stages : [] }; localStorage.setItem(KEY + "Backup", JSON.stringify(v)); save(p); return p; } } catch {}
   return fresh();
 }
-export function save(p: Profile) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} }
+/** 由存檔內容還原，補齊後來新增的欄位。舊制度或看不懂的內容視為全新 */
+export function revive(raw: unknown): Profile {
+  try { const v = raw as any;
+    if (v && typeof v === "object" && v.edition === EDITION) { const l = (k: Kind): Ladder => { const x = { ...ladder(), ...v.rank?.[k], all: { ...blank(), ...v.rank?.[k]?.all } }; if (!Number.isInteger(v.rank?.[k]?.run)) x.run = runOf(k, x, Array.isArray(v.log) ? v.log : []); return x; }; return { ...fresh(), ...v, all: { ...blank(), ...v.all }, rank: { core: l("core"), loot: l("loot") } }; } } catch {}
+  return fresh();
+}
+/** 存到這台裝置，並記下「有還沒上傳到雲端的變動」。local 為真時只寫入，用於套用雲端進度 */
+export function save(p: Profile, local = false) { try { localStorage.setItem(KEY, JSON.stringify(p)); if (!local) localStorage.setItem("yhDirty", "1"); } catch {} }
+/** 換掉這台的進度前，先留一份備份 */
+export function swapIn(p: Profile, next: Profile) { try { localStorage.setItem(KEY + "Kept", JSON.stringify(p)); } catch {} for (const k of Object.keys(p)) delete (p as any)[k]; Object.assign(p, next); save(p, true); }
 export const level = (xp: number) => { let n = 1, need = 300; while (xp >= need && n < 100) { xp -= need; n++; need = 300 + (n - 1) * 60; } return { n, xp, need }; };
 export const tiers = [["青銅", 0], ["白銀", 900], ["黃金", 1100], ["白金", 1300], ["鑽石", 1500], ["星耀", 1750], ["城主", 2000]] as const;
 export const tier = (r: number) => [...tiers].reverse().find((t) => r >= t[1])![0];
