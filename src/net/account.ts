@@ -5,10 +5,10 @@ import { align } from "../career/audit";
 import { carry, Link, limit, online, readLogs, ROOT, session, swap } from "./cloud";
 /** Google 帳號綁定與雲端存檔。
  *  每台裝置原本就有匿名身分；綁定是把 Google 掛到這個身分上，編號不變，榜單與紀錄都留著。
- *  Google 帳號若已在別台綁過，就改用那個身分，並由玩家決定留哪一份進度。
+ *  Google 帳號若已在別台綁過，就改用那個身分，並以帳號裡的進度蓋過這台（舊的留一份備份在本機）。
  *  存檔帶有遞增的 rev，規則只收「上一版 + 1」，兩台裝置不會互相蓋掉而不自知。 */
 export type Copy = { rev: number; ts: number; profile: Profile };
-const META = "yhSync", DIRTY = "yhDirty"; type Meta = { uid: string; rev: number };
+const META = "yhSync", DIRTY = "yhDirty", TAKE = "yhTake"; type Meta = { uid: string; rev: number };
 const meta = (): Meta | undefined => { try { const m = JSON.parse(localStorage.getItem(META) ?? "null"); return m && typeof m.uid === "string" && Number.isInteger(m.rev) ? m : undefined; } catch { return undefined; } };
 const mark = (m: Meta, dirty = false) => { localStorage.setItem(META, JSON.stringify(m)); if (dirty) localStorage.setItem(DIRTY, "1"); else localStorage.removeItem(DIRTY); };
 export const dirty = () => localStorage.getItem(DIRTY) === "1";
@@ -24,10 +24,10 @@ export async function bind(): Promise<{ switched: boolean }> {
     const pass = GoogleAuthProvider.credentialFromError(e as never); if (!pass) throw e;
     // 這台原本的匿名身分不再使用，先把它在榜上的那一列收掉，免得同一人出現兩次
     const old = await online(); await limit(remove(ref(old.db, `${ROOT}/players/${old.uid}`))).catch(() => {});
-    await signInWithCredential(auth, pass); await swap(); await online().then((l) => readLogs(l.uid, l)).then((r) => align(Math.max(0, ...r.map((x) => x.n)))).catch(() => {}); return { switched: true };
+    await signInWithCredential(auth, pass); localStorage.setItem(TAKE, "1"); await swap(); await online().then((l) => readLogs(l.uid, l)).then((r) => align(Math.max(0, ...r.map((x) => x.n)))).catch(() => {}); return { switched: true };
   }
 }
-export async function leave() { const a = session(); if (a) await signOut(a); swap(false); localStorage.removeItem(META); localStorage.removeItem(DIRTY); }
+export async function leave() { const a = session(); if (a) await signOut(a); swap(false); localStorage.removeItem(META); localStorage.removeItem(DIRTY); localStorage.removeItem(TAKE); }
 export async function pull(l: Link): Promise<Copy | undefined> { const v = (await limit(get(ref(l.db, `${ROOT}/saves/${l.uid}`)))).val(); if (!v || !Number.isInteger(v.rev)) return undefined; return { rev: v.rev, ts: Number(v.ts) || 0, profile: revive(JSON.parse(v.d)) }; }
 /** 上傳一份。rev 不連續時規則會拒收，代表別台裝置剛存過 */
 export async function push(l: Link, p: Profile, rev: number) { localStorage.removeItem(DIRTY); try { await limit(set(ref(l.db, `${ROOT}/saves/${l.uid}`), { rev, ts: Date.now(), d: JSON.stringify(p) })); mark({ uid: l.uid, rev }, dirty()); } catch (e) { localStorage.setItem(DIRTY, "1"); throw e; } }
@@ -39,9 +39,9 @@ export function plan(remote: number | undefined, base: number | undefined, chang
 export const blankProfile = (p: Profile) => !p.all.g && !p.xp && !p.stages.some(Boolean);
 /** 對照雲端與這台的進度。adopt 與 choose 由畫面層處理；busy 時只上傳、不換掉手上的進度 */
 export async function mirror(p: Profile, o: { free: () => boolean; adopt: (c: Copy) => void; choose: (c: Copy) => Promise<"cloud" | "here"> }): Promise<string> {
-  const w = await who(); if (!w.google) return ""; const l = await online(), m = meta(), c = await pull(l), base = m?.uid === l.uid ? m.rev : undefined, act = plan(c?.rev, base, dirty() || base === undefined, blankProfile(p));
-  if (act === "none") return "已同步"; if (act === "push") { await push(l, p, (c?.rev ?? 0) + 1); return "已同步"; }
-  if (!o.free()) return "別台裝置有較新的進度，回到大廳後處理"; if (act === "adopt" || (await o.choose(c!)) === "cloud") { o.adopt(c!); mark({ uid: l.uid, rev: c!.rev }); return "已載入雲端進度"; }
+  const w = await who(); if (!w.google) return ""; const l = await online(), m = meta(), c = await pull(l), base = m?.uid === l.uid ? m.rev : undefined, take = localStorage.getItem(TAKE) === "1", act = take && c ? "adopt" : plan(c?.rev, base, dirty() || base === undefined, blankProfile(p));
+  if (act === "none") return "已同步"; if (act === "push") { await push(l, p, (c?.rev ?? 0) + 1); localStorage.removeItem(TAKE); return "已同步"; }
+  if (!o.free()) return "別台裝置有較新的進度，回到大廳後處理"; if (act === "adopt" || (await o.choose(c!)) === "cloud") { o.adopt(c!); mark({ uid: l.uid, rev: c!.rev }); localStorage.removeItem(TAKE); return "已載入雲端進度"; }
   try { localStorage.setItem("yhCloudKept", JSON.stringify(c)); } catch {} await push(l, p, c!.rev + 1); if (p.name) await carry(p, l).catch(() => {}); return "已同步";
 }
 export const why = (e: unknown) => {

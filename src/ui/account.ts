@@ -26,12 +26,19 @@ async function logout() {
   if ((await h.ask("登出這台裝置？", "<p>進度已存在你的 Google 帳號，之後登入就會回來。這台會變回全新狀態。</p><button id=\"yes\" class=\"primary\">登出</button><button id=\"no\">取消</button>", ["yes", "no"])) !== "yes") { h.changed(); return; }
   try { await leave(); } catch (e) { note = why(e); h.changed(); return; } localStorage.removeItem("yhGoogle"); swapIn(h.profile, fresh()); location.reload();
 }
+/** 首頁的綁定按鈕：沒綁定的裝置都看得到，有沒有紀錄都能按。先備妥登入元件，按下時才開得了視窗 */
+export async function front(b: HTMLButtonElement, say: HTMLElement) {
+  const base = "換手機、電腦都能接著玩。新帳號會帶走這台的紀錄，已有進度的帳號會蓋過這台"; b.hidden = bound(); if (b.hidden) return; b.disabled = true; say.textContent = base;
+  try { me = await who(); } catch (e) { b.disabled = false; say.textContent = why(e) + "按此重試"; b.onclick = () => void front(b, say); return; }
+  if (me.google) { localStorage.yhGoogle = "1"; b.hidden = true; void sync(); return; } b.disabled = false;
+  b.onclick = async () => { b.disabled = true; say.textContent = "等待登入"; const r = await login(); b.disabled = false; if (!r.ok) { say.textContent = r.text; return; } b.hidden = true; const got = r.text === "已載入雲端進度"; h.changed(); await h.ask("已綁定 Google", `<p>${got ? "已載入帳號裡的進度，這台原本的進度已被取代。" : r.text === "已同步" ? "這台的紀錄已存進帳號。" : esc(r.text)}</p><p>其他裝置用同一個 Google 登入就能接著玩。</p><button id="fine" class="primary">知道了</button>`, ["fine"]); };
+}
 /** 生涯頁的帳號列 */
 export async function mount() { draw(); try { me = await who(); if (me.google) localStorage.yhGoogle = "1"; } catch (e) { note = why(e); me = undefined; draw(true); return; } draw(); if (me.google) void sync(); }
 function draw(failed = false) {
   const box = document.getElementById("acct"); if (!box) return;
   if (!me) { box.innerHTML = `<span>${failed ? esc(note) : "帳號讀取中"}</span>${failed ? '<button id="again2">重試</button>' : ""}`; const b = document.getElementById("again2"); if (b) b.onclick = () => void mount(); return; }
-  if (!me.google) { box.innerHTML = `<div><b>進度只存在這台裝置</b><span role="status">${esc(note || "綁定 Google 後，換手機或電腦都能接著玩。")}</span></div><button id="glink" class="primary">綁定 Google 帳號</button>`; const b = document.getElementById("glink") as HTMLButtonElement; b.onclick = async () => { b.disabled = true; b.textContent = "等待登入"; const p = login(), r = await p; note = r.text; draw(); }; return; }
+  if (!me.google) { box.innerHTML = `<div><b>進度只存在這台裝置</b><span role="status">${esc(note || "新帳號會帶走這台的紀錄，已有進度的帳號會蓋過這台。")}</span></div><button id="glink" class="primary">綁定 Google 帳號</button>`; const b = document.getElementById("glink") as HTMLButtonElement; b.onclick = async () => { b.disabled = true; b.textContent = "等待登入"; const p = login(), r = await p; note = r.text; draw(); }; return; }
   box.innerHTML = `<div><b>已綁定 Google</b><span>${esc(me.email)}</span><span role="status">${esc(busy ? "同步中" : note)}</span></div><button id="gsync">立即同步</button><button id="gout">登出</button>`;
   document.getElementById("gsync")!.onclick = () => { void sync(); draw(); }; document.getElementById("gout")!.onclick = () => void logout();
 }

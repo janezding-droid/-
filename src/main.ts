@@ -58,14 +58,14 @@ const scene = () => { if (lobby) { useMap(r.map); void view.field(r.map, 4).catc
 async function boot() {
   for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
   const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(2, street([hero])); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
-  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming(); judge(); offerLesson(); void post(); void inspectVersion(); cloudSave();
+  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming(); judge(); offerLesson(); void post(); void inspectVersion(); cloudSave(); tieFront();
 }
 /** 第一次進入必須取名；多人房名牌與排名都會用到 */
 function naming() {
   show("naming", "輸入暱稱", `<p>多人房與排名會顯示這個名字，之後可在生涯頁修改。每場對戰數據會隨暱稱上傳，用於排名、平衡與抓錯。</p><form id="who"><label>暱稱<input id="alias" maxlength="12" autocomplete="nickname" enterkeyhint="done" placeholder="1 至 12 個字"></label><p id="warn" role="alert"></p><button class="primary">確定</button><button type="button" id="gdoor">已有進度，用 Google 登入</button></form>`, false);
   const box = el("alias") as HTMLInputElement; if (!touch) box.focus();
   el("who").onsubmit = (e) => { e.preventDefault(); const n = clean(box.value); if (!n) { el("warn").textContent = "請輸入暱稱。"; box.focus(); return; } profile.name = n; save(profile); card(); close(); offerLesson(); cloudSave(); };
-  void account().then((a) => { const b = document.getElementById("gdoor") as HTMLButtonElement | null; if (b) void a.door(b, el("warn"), () => { if (modal === "naming") close(); card(); offerLesson(); }); }).catch(() => {});
+  void account().then((a) => { const b = document.getElementById("gdoor") as HTMLButtonElement | null; if (b) void a.door(b, el("warn"), () => { if (modal === "naming") close(); card(); el("tie").hidden = tied(); offerLesson(); }); }).catch(() => {});
 }
 /** 顯示卡被系統收回（手機切換程式或記憶體不足）時說明狀況，恢復後重新整理場景 */
 world.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; el("boot").hidden = false; el("boot").style.opacity = "1"; el("goal").textContent = "顯示卡暫停"; el("steps").innerHTML = ""; el("loading").textContent = "系統收回了顯示記憶體。若五秒內沒有恢復，請重新載入，並在設定改用「流暢」畫質。"; const b = el("retry") as HTMLButtonElement; b.hidden = false; b.textContent = "重新載入"; b.onclick = () => location.reload(); });
@@ -213,13 +213,14 @@ el("join").onclick = () => { unlock(); typed = ""; joinPage(); };
 addEventListener("keydown", (e) => { if (modal !== "join") return; if (/^\d$/.test(e.key)) type(e.key); else if (e.key === "Backspace") type("退格"); });
 addEventListener("paste", (e) => { if (modal !== "join") return; const m = e.clipboardData?.getData("text").match(/\d{4}/); if (m) { typed = m[0].slice(0, 3); type(m[0][3]); } });
 el("agents").onclick = el("swap").onclick = () => intel(); el("solo").onclick = () => { unlock(); if (isRank(setup.mode)) apply({ mode: "core4" }); soloPage(); }; el("ranked").onclick = () => { unlock(); rankedPage(); };
-function career(on = 0) { page("career", "生涯", careerHtml(profile, on), () => { close(); card(); }); bindCareer(panel, profile, runStage, cloudSave); void account().then((a) => a.mount()); }
+function career(on = 0) { page("career", "生涯", careerHtml(profile, on), () => { close(); card(); el("tie").hidden = tied(); }); bindCareer(panel, profile, runStage, cloudSave); void account().then((a) => a.mount()); }
 /** 帳號與雲端存檔：綁過 Google 的裝置在進大廳、打完、回到分頁時同步 */
 let ready_: Promise<typeof import("./ui/account")> | undefined;
 const account = () => (ready_ ??= import("./ui/account").then((a) => { a.setup({
-  profile, free: () => lobby && !holding && !party && ["", "career", "naming"].includes(modal), changed: () => { card(); if (modal === "career" || modal === "ask") { close(); career(); } },
+  profile, free: () => lobby && !holding && !party && ["", "career", "naming"].includes(modal), changed: () => { card(); el("tie").hidden = tied(); if (modal === "career" || modal === "ask") { close(); career(); } },
   ask: (title, body, ids) => new Promise((ok) => { const was = modal; show("ask", title, body, false); for (const i of ids) el(i).onclick = () => { close(); if (was === "career") career(); else if (was === "naming" && !profile.name && i !== "cloud") naming(); ok(i); }; }),
 }); return a; }).catch((e) => { ready_ = undefined; throw e; }));
+const tieFront = () => void account().then((a) => a.front(el("tie") as HTMLButtonElement, el("tieNote"))).catch(() => {});
 const tied = () => { try { return localStorage.yhGoogle === "1"; } catch { return false; } }, cloudSave = () => { if (tied()) void account().then((a) => a.sync()).catch(() => {}); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && started && lobby) cloudSave(); });
 el("career").onclick = el("me").onclick = () => career(); el("rank").onclick = () => { page("rank", "排行榜", rankHtml(profile)); bindRank(panel, profile); };
