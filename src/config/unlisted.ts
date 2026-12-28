@@ -5,6 +5,7 @@ export const unlisted: Record<string, string> = {
   Jtyf0Sj0ZXPcuI8MmEfqLzpzYQ03: "God",
   M7a44USpi4exLSSX5jtX9uOlErw2: "I AM ATOMIC",
   "4mWXravKw2SCyWIxIrwI1xgPc7b2": "煙雨劍歌醉紅塵",
+  TMkug5Hf1Rfz75Ejhc05Ml618Dw1: "陳定渝",
   J2BMCCynP6VFRJIeKu6BNnFoN193: "一念狙天道・弒神",
 };
 export const isUnlisted = (uid: string) => Object.prototype.hasOwnProperty.call(unlisted, uid);
