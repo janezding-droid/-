@@ -1,1 +1,0 @@
-const e=481;async function o(){try{const t=await fetch(`./version.json?${Date.now()}`,{cache:"no-store"}).then(n=>n.ok?n.json():null);return Number.isFinite(t==null?void 0:t.build)?t.build:0}catch{return 0}}export{e as B,o as l};
