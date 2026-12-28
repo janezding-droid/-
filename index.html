@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <meta name="theme-color" content="#11151c" />
     <title>特戰英灝</title>
-    <script type="module" crossorigin src="./assets/index-B2TimzOV.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/audit-D4oboDco.js">
-    <link rel="modulepreload" crossorigin href="./assets/version-DAoyt6dr.js">
-    <link rel="stylesheet" crossorigin href="./assets/audit-CNL2WKp7.css">
+    <script type="module" crossorigin src="./assets/index-B6dbCfQH.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/audit-DnCyNNmk.js">
+    <link rel="modulepreload" crossorigin href="./assets/version-fvCESuep.js">
+    <link rel="stylesheet" crossorigin href="./assets/audit-BgOyoeSM.css">
   </head>
   <body>
     <canvas id="world"></canvas><canvas id="overlay"></canvas>
@@ -19,6 +19,7 @@
         <button id="tie" hidden><b>綁定 Google 帳號</b><span id="tieNote" role="status"></span></button>
         <button id="ranked" class="go"><b>排位賽</b><span id="rankNote"></span></button>
         <button id="solo" class="duo solo"><b>單機練習</b><span id="soloNote"></span></button>
+        <button id="range" class="duo solo"><b>練習場</b><span>接技、打靶、測傷害、人機對練</span></button>
         <button id="create" class="duo"><b>創立房間</b><span>邀朋友一起打，空位由 AI 補上</span></button>
         <button id="join" class="duo"><b>加入房間</b><span>輸入四位數房號</span></button>
         <button id="agents" class="tri"><b>特務</b></button><button id="career" class="tri"><b>生涯</b></button><button id="rank" class="tri"><b>排行榜</b></button>
@@ -26,7 +27,7 @@
       <aside id="plate"><div id="title"></div><div id="fetching" role="status"></div><div class="row"><button id="swap">更換特務</button><button id="preview">觀看大招</button></div></aside>
     </main>
     <div id="hud" hidden>
-      <div id="score"></div><div id="notice"></div><div id="status"></div><div id="recap"></div><div id="spect" hidden></div><div id="lesson" hidden></div><div id="feed"></div><div id="perf"></div>
+      <div id="score"></div><div id="notice"></div><div id="status"></div><div id="recap"></div><div id="spect" hidden></div><div id="lesson" hidden></div><div id="meter" hidden></div><div id="drill" hidden></div><div id="feed"></div><div id="perf"></div>
       <div id="draft" hidden></div><div id="health"></div><div id="guide"></div>
       <div id="help">點擊畫面開始操作</div>
       <div id="controls">
@@ -34,7 +35,7 @@
         <button data-k="A" aria-label="普攻"></button><button data-k="J" aria-label="跳躍"></button><button data-k="D" aria-label="閃避"></button><button data-k="B" aria-label="格擋"></button>
         <button data-k="Q" aria-label="技能 Q"></button><button data-k="E" aria-label="技能 E"></button><button data-k="R" aria-label="大招 R"></button><button data-k="F" aria-label="拾取"></button>
       </div>
-      <div id="tools"><button id="go">開戰</button><button id="intel">技能</button><button id="board">戰況</button><button id="menu" aria-label="選單">選單</button></div>
+      <div id="tools"><button id="tune2">練習設定</button><button id="again2">重置</button><button id="go">開戰</button><button id="intel">技能</button><button id="board">戰況</button><button id="menu" aria-label="選單">選單</button></div>
     </div>
     <div id="banner" hidden></div>
     <div id="reel" hidden></div>
