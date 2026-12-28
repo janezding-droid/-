@@ -53,7 +53,7 @@ export function overlay(c: CanvasRenderingContext2D, view: View, g: Game, me: P,
     const k = Math.max(0.7, Math.min(1, 16 / d)), W = 58 * k * s, col = ally ? "#46f0d2" : "#ff4a5e"; text(v.x, v.y - 9 * k, agents[q.a].name + (q.bleed ? " ·" + q.bleed : ""), q.bag ? hue.loot : "#fff", 12.5 * k, 800); c.fillStyle = "#0a0d12b0"; c.fillRect(v.x - W / 2 - 1, v.y - 1, W + 2, 6 * k); c.fillStyle = col; c.fillRect(v.x - W / 2, v.y, (W * q.hp) / q.max, 4 * k); if (q.shield) { c.fillStyle = "#dff"; c.fillRect(v.x - W / 2, v.y, Math.min(W, (W * q.shield) / q.max), 1.6 * k); }
   }
   // 目標標記
-  if (g.r.core && !view.clean) coreMarks(c, g, p, me, proj, text, w, h);
+  if (g.r.core && !g.r.range && !view.clean) coreMarks(c, g, p, me, proj, text, w, h);
   if (!me.dead && !g.r.core) {
     const o = objective(g, p), v = proj(o.v.x, o.v.y + 1.9, o.v.z), m = Math.round(dist3(p, o.v)), dy = o.v.y - p.y, note = dy > 2 ? " ▲" : dy < -2 ? " ▼" : "";
     if (m > 3) { const pad = 46, inside = v.front && v.x > pad && v.x < w - pad && v.y > 70 && v.y < h - 90; let x = v.x, y = v.y; if (!inside) { const a = wrap(angle(p, o.v) - view.yaw); x = Math.abs(a) > 2.7 ? mid : a > 0 ? w - pad : pad; y = Math.abs(a) > 2.7 ? h * 0.72 : cy - Math.cos(a) * h * 0.12; c.save(); c.translate(x, y - 20); c.rotate(a); c.fillStyle = o.color; c.beginPath(); c.moveTo(0, -8); c.lineTo(6, 6); c.lineTo(-6, 6); c.fill(); c.restore(); } else { c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.strokeStyle = o.color; c.lineWidth = 2; c.strokeRect(-5, -5, 10, 10); c.restore(); } text(x, y + 16, m + "m" + note, o.color, 12, 800); }
@@ -64,7 +64,7 @@ export function overlay(c: CanvasRenderingContext2D, view: View, g: Game, me: P,
   if (fb.medal.t > 0) medal(c, fb.medal, mid, h - (small ? 96 : 150), s * (small ? 0.8 : 1.05), agents[me.a].color);
   if (fb.title.t > 0 && !view.clean) { const u = 1.25 - fb.title.t, a = Math.min(1, u * 9) * Math.min(1, fb.title.t * 3), y = h * 0.29, x = mid + (1 - Math.min(1, u * 7)) * 60; c.globalAlpha = a; c.save(); c.translate(x, y); c.transform(1, 0, -0.14, 1, 0, 0); c.fillStyle = fb.title.color; const W = Math.min(w * 0.7, 460 * s) * Math.min(1, u * 5); c.globalAlpha = a * 0.85; c.fillRect(-W / 2, 25 * s, W, 3); c.globalAlpha = a; c.font = `900 ${46 * s}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui`; c.lineWidth = 7; c.strokeStyle = "#0a0d12d0"; c.strokeText(fb.title.text, 0, 0); c.fillStyle = "#fff"; c.fillText(fb.title.text, 0, 0); c.restore(); c.globalAlpha = 1; }
   if (view.reel) { if (g.core.st === "live") { const m = fuseText(g.core.t); text(mid, small ? 34 : 46, m, "#ff4a5e", small ? 30 : 40, 900); } return; }
-  minimap(c, view, g, me, p, small);
+  if (!g.r.range) minimap(c, view, g, me, p, small);
 }
 /** 中下方擊殺徽記：盾形弩徽，外圍五格依本回合擊殺數點亮；爆頭加上十字準星；第五殺展開光翼 */
 function medal(c: CanvasRenderingContext2D, m: { n: number; t: number; head: boolean; c: string }, x: number, y: number, s: number, tone: string) {

@@ -10,6 +10,8 @@ export const rules = {
   extra: 250, maxMods: 6,
   block: 0.5, blockCD: 2.8, counter: 1, dodge: 0.2, dodgeSpeed: 17, dodgeCD: 3.2,
   chargePerDamage: 0.025, seed: 1663, snapshotHz: 12, goal: 0, recoverDrops: true,
+  /** 練習場：沒有回合勝負與時間 */
+  range: false,
   core: false, map: "arena" as "arena" | "forge" | "citadel", swap: 3, win: 4, plant: 3.5, defuse: 6, fuse: 38, power: 0.667, vital: 1, mend: 1,
   gravity: 21, jump: 7.4, sprint: 1.18, combat: 2.4, head: 1.4,
 };

@@ -11,6 +11,8 @@ import { foeElo, Kind, kindName, RANK_SIZE, seatElo } from "./career/ranked";
 import { BUILD, latest } from "./net/version";
 import { Lesson } from "./career/lesson";
 import { drawLesson, lessonDone } from "./ui/lesson";
+import { Range, tidy as tidyRange } from "./career/range";
+import { drawRange, mark as record, rangeHtml } from "./ui/range";
 import * as audit from "./career/audit";
 import { concede, deserted, drop, keep, kept, mark, unmark } from "./career/pause";
 import { chip, isCore, isRank, rankedHtml, heldHtml, joinHtml, modeOf, rail, recent, remember, roomHtml, seg, setRole, setupText, sheet, soloHtml } from "./ui/lobby";
@@ -56,9 +58,9 @@ async function idle() {
 /** 大廳背景使用選定賽制的場地，下載一次兩邊都用得到 */
 const scene = () => { if (lobby) { useMap(r.map); void view.field(r.map, 4).catch(() => {}); } };
 async function boot() {
-  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
+  for (const k of ["ranked", "solo", "range", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = true;
   const list = wants(r.map, [hero], hero); await loading(view.manager.depot, "準備大廳", list, async (tell) => { tell("建立場地", 0.1); await view.field(r.map, 0); await view.manager.loadProps(2, street([hero])); await view.stagePrep([{ id: 0, a: hero }], hero, tell); });
-  for (const k of ["ranked", "solo", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming(); judge(); offerLesson(); void post(); void inspectVersion(); cloudSave(); tieFront();
+  for (const k of ["ranked", "solo", "range", "create", "join", "preview"]) (el(k) as HTMLButtonElement).disabled = false; hideLoading(); void idle(); if (!profile.name) naming(); judge(); offerLesson(); void post(); void inspectVersion(); cloudSave(); tieFront();
 }
 /** 第一次進入必須取名；多人房名牌與排名都會用到 */
 function naming() {
@@ -94,7 +96,7 @@ function apply(next: Partial<Setup> = {}) {
   Object.assign(setup, tidy({ ...setup, ...next })); Object.assign(r, rulesOf(setup)); localStorage.yhMode = JSON.stringify([setup.mode, setup.size, setup.ai, levels.length]); el("soloNote").textContent = setupText(setup); if (started) { scene(); void idle(); }
 }
 try { const [mode, size, ai, of] = JSON.parse(localStorage.yhMode ?? "[]"); if (mode) Object.assign(setup, tidy({ mode, size, ai: of >= 8 ? ai : OLD[ai] ?? 2 })); if (isRank(setup.mode)) setup.mode = "core4"; } catch {}
-for (const [k, i] of [["ranked", "rank"], ["solo", "solo"], ["create", "create"], ["join", "join"], ["agents", "agents"], ["career", "career"], ["rank", "rank"], ["options", "gear"]]) el(k).insertAdjacentHTML("afterbegin", icon(i)); el("options").insertAdjacentHTML("beforeend", "<span>設定</span>");
+for (const [k, i] of [["ranked", "rank"], ["solo", "solo"], ["range", "range"], ["create", "create"], ["join", "join"], ["agents", "agents"], ["career", "career"], ["rank", "rank"], ["options", "gear"]]) el(k).insertAdjacentHTML("afterbegin", icon(i)); el("options").insertAdjacentHTML("beforeend", "<span>設定</span>");
 const card = () => { el("me").innerHTML = chip(profile, level(profile.xp).n); const k = kept(); el("ranked").classList.toggle("held", !!k); el("rankNote").textContent = k ? `未完成　${standing(k.game)}，點此繼續` : "5 對 5　依積分混搭隊友與對手"; };
 /** 未完成對戰的一行摘要 */
 const standing = (x: Game) => `${x.r.core ? "核心死鬥" : "奪寶"}　${x.scores[x.ps[0].team]}：${x.scores[1 - x.ps[0].team]}`;
@@ -139,6 +141,19 @@ function heldPage(x: Game, at: number, n: number) {
 /** 新手導引：單人場地，標靶不會真的打你。看過、跳過都記在這台裝置，之後可從單機練習或設定重看 */
 let lesson: Lesson | undefined;
 function runLesson() { localStorage.yhLesson = "1"; const x = new Game({ ...rulesOf({ mode: "core4", size: 1, ai: 0 }), seed: Math.floor(Math.random() * 1e6) }, [hero, 0], 2); lesson = new Lesson(x); void begin(x); }
+/** 練習場：大廳與場內共用同一頁設定。只換模式時原地重新佈置，換特務才重新載入 */
+let range: Range | undefined, drillSet = tidyRange((() => { try { return JSON.parse(localStorage.yhRange ?? "{}"); } catch { return {}; } })());
+function rangePage() {
+  const live = !lobby && !!range, s = drillSet, set = (n: Partial<typeof s>) => { drillSet = tidyRange({ ...s, ...n }); localStorage.yhRange = JSON.stringify(drillSet); rangePage(); };
+  const go = () => { unlock(); if (live && range!.me.a === hero && range!.g.ps[1].a === drillSet.dummy) { range!.s = drillSet; range!.setup(); close(); aimHome(); view.prev.clear(); return; } if (!live) full(); range = Range.make(hero, drillSet, Math.floor(Math.random() * 1e6)); void begin(range.g); };
+  page("range solo", live ? "練習設定" : "練習場", rangeHtml(s, hero) + `<footer>${live ? home : ""}<button id="launch" class="primary">${live ? "套用並繼續" : "開始練習"}</button></footer>`, close);
+  on("drill", (v) => set({ mode: v as typeof s.mode })); for (const [k, f] of [["route", "route"], ["far", "far"], ["num", s.mode === "duel" ? "foes" : "n"], ["pace", "pace"], ["ai", "ai"], ["armor", "armor"], ["weapon", "weapon"]] as const) on(k, (v) => set({ [f]: +v }));
+  panel.querySelectorAll<HTMLInputElement>("[data-flag]").forEach((b) => (b.onchange = () => set({ [b.dataset.flag!]: b.checked }))); (el("rdummy") as HTMLSelectElement).onchange = (e) => set({ dummy: +(e.target as HTMLSelectElement).value });
+  (el("rhero") as HTMLSelectElement).onchange = (e) => { const v = +(e.target as HTMLSelectElement).value; if (live) { hero = v; localStorage.yhHero = v; remember(v); } else choose(v); rangePage(); }; el("launch").onclick = go;
+}
+el("range").onclick = () => { unlock(); rangePage(); }; el("tune2").onclick = () => { if (range && !ended && !holding) rangePage(); };
+const redo = () => { if (range && !ended && !modal && !holding) { range.setup(); aimHome(); view.prev.clear(); play("ui", 0.6); } }; el("again2").onclick = redo; if (!touch) { el("tune2").textContent += "　T"; el("again2").textContent += "　G"; }
+addEventListener("keydown", (e) => { if (e.repeat || !range || lobby) return; if (e.code === "KeyG") redo(); else if (e.code === "KeyT") { if (modal === "range solo") close(); else if (!modal) rangePage(); } });
 const hop = () => { if (!lesson || ended || modal || holding) return; lesson.next(); play("ui", 0.6); if (lesson.over) taught(); };
 addEventListener("keydown", (e) => { if (e.code === "KeyN" && !e.repeat) hop(); });
 function offerLesson() { if (localStorage.yhLesson || profile.all.g || modal) return; show("lesson", "第一次來？", '<p>花兩分鐘跟著做一遍，學會移動、攻擊、格擋、技能與安裝核心。</p><button id="teach" class="primary">開始新手導引</button><button id="later">先跳過</button>', false); el("teach").onclick = () => { unlock(); full(); runLesson(); }; el("later").onclick = () => { localStorage.yhLesson = "0"; close(); }; }
@@ -259,18 +274,18 @@ document.addEventListener("pointerlockchange", () => { if (!document.pointerLock
 addEventListener("keydown", (e) => { const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].indexOf(e.code); if (!lobby && g.r.core && shopping(g, g.ps[id])) { if (n >= 0) { ctl.buy = n; play("buy"); return; } if (e.code === "Digit6") { quickBuy.forEach((i) => (ctl.buy = i)); play("buy"); return; } } if (n >= 0 && !lobby && g.phase === "prep" && g.ps[id].offer[n] >= 0) { ctl.buy = n; play("pick"); } });
 el("go").onclick = () => { if (!room && g.phase === "prep") g.time = Math.min(g.time, g.r.core ? 1 : 0); };
 async function begin(game: Game, net?: Room, at = -1, back = false) {
-  const own = game.ps[net?.id ?? 0].a; holding = true; voided = false; judge(true); const from = performance.now(); if (!back) tag = 0; if (lesson?.g !== game) { lesson = undefined; drawLesson(undefined, () => {}); } trace.reset(); pulse.n = pulse.t = pulse.hand = pulse.fake = 0; pulse.err = []; preload++; if (panel.open) panel.close(); useMap(game.r.map);
+  const own = game.ps[net?.id ?? 0].a; holding = true; voided = false; judge(true); const from = performance.now(); if (!back) tag = 0; if (lesson?.g !== game) { lesson = undefined; drawLesson(undefined, () => {}); } if (range?.g !== game) { range = undefined; drawRange(undefined); } trace.reset(); pulse.n = pulse.t = pulse.hand = pulse.fake = 0; pulse.err = []; preload++; if (panel.open) panel.close(); useMap(game.r.map);
   stage = at; endAt = 0; watch = -1; down = 0; director.reset(); direct(0); tape = new Tape(net?.id ?? 0, touch ? 3 : 2, touch ? 4 : 6);
   view.preview = 0; g = game; room = net; phase = ""; ended = false; acc = 0; view.fb.reset(); view.fb.seq = g.seq; view.prev.clear(); el("go").dataset.solo = net ? "" : "yes"; id = net?.id ?? 0; lobby = false; document.body.classList.add("playing");
   el("lobby").hidden = true; el("hud").hidden = false; modal = ""; if (panel.open) panel.close(); ctl.active = false; ctl.reset(); aimHome(); document.exitPointerLock?.(); store();
   if (back) { const p = g.ps[id]; if (g.phase !== "end") phase = g.phase; ctl.yaw = p.yaw; ctl.pitch = p.pitch; }
   // 全部就緒才開始計時；多人房的房主也會等自己載完再推進
-  await loading(view.manager.depot, `${mapName[game.r.map]}　${game.r.size} 對 ${game.r.size}${game.r.elo.length ? `　敵隊平均 ${Math.round(foeElo(game.r.elo, game.ps[net?.id ?? 0].team))}` : ""}`, wants(game.r.map, game.ps.map((p) => p.a), own), async (tell) => { tell("建立場地", 0.05); await view.field(game.r.map, 0); await view.manager.loadProps(0, street(game.ps.map((p) => p.a))); await view.stagePrep(game.ps, own, tell); });
+  await loading(view.manager.depot, game.r.range ? "練習場" : `${mapName[game.r.map]}　${game.r.size} 對 ${game.r.size}${game.r.elo.length ? `　敵隊平均 ${Math.round(foeElo(game.r.elo, game.ps[net?.id ?? 0].team))}` : ""}`, wants(game.r.map, game.ps.map((p) => p.a), own), async (tell) => { tell("建立場地", 0.05); await view.field(game.r.map, 0); await view.manager.loadProps(0, street(game.ps.map((p) => p.a))); await view.stagePrep(game.ps, own, tell); });
   // 先在載入畫面後方畫一次完整畫面，掀開時場地與角色已全部就位
   try { view.draw(g, id, ctl, 0.0001, false, 0); } catch (e) { console.warn(e); }
   await room?.gather((a, b) => { el("boot").hidden = false; el("boot").style.opacity = "1"; el("goal").textContent = "等待其他玩家載入"; el("steps").innerHTML = ""; el("pct").textContent = `${a}／${b}`; el("loading").textContent = "全員就緒後開始採買，最多等 45 秒"; });
   acc = 0; last = performance.now(); holding = false;
-  if (!back && !lesson) { tag = audit.begin(g, id, { on: net ? (net.host ? "host" : "guest") : "solo", mode: stages[at] ? "關卡 " + stages[at].name : `${g.r.std ? "排位 " : ""}${g.r.core ? `核心死鬥 ${g.r.win} 勝` : "奪寶"}`, touch, load: (performance.now() - from) / 1000, pr: profile }); store(); }
+  if (!back && !lesson && !range) { tag = audit.begin(g, id, { on: net ? (net.host ? "host" : "guest") : "solo", mode: stages[at] ? "關卡 " + stages[at].name : `${g.r.std ? "排位 " : ""}${g.r.core ? `核心死鬥 ${g.r.win} 勝` : "奪寶"}`, touch, load: (performance.now() - from) / 1000, pr: profile }); store(); }
   vow(); if (g.r.std) void post(); hideLoading(); view.thrift.rest(2.5); ctl.active = true; ctl.reset(); lock();
   if (back && g.phase !== "end") { show("resume", "對戰已還原", `<p>${standing(g)}，第 ${g.leg + 1} 回合。準備好再繼續。</p><button id="go2" class="primary">繼續對戰</button>`, false); el("go2").onclick = () => { unlock(); close(); }; }
 }
@@ -342,14 +357,14 @@ function frame(now: number) {
     // 單機擊倒與完美彈反的短暫慢動作；連線不改變模擬時間
     // 多人房不能因為自己掉幀就拖慢所有人，允許一次補算較多步
     const most = room ? 30 : 8; acc += (room ? Math.min(0.5, raw) : dt) * (!room && view.fb.slow > 0 ? 0.32 : 1); const h = 1 / g.r.hz; let n = 0;
-    while (acc >= h && g.phase !== "end" && n++ < most) { view.snap(g); follow(); const i = ctl.read(g, id); if (room) room.step(i); else g.step({ 0: i, ...lesson?.before() }); if (lesson?.after(i)) { play("ready", 1); if (lesson.over) { taught(); break; } } tape.push(g); acc -= h; if (g.tick % 30 === 0) trace.add(g, id); if (g.tick % 300 === 0) store(); }
+    while (acc >= h && g.phase !== "end" && n++ < most) { view.snap(g); follow(); const i = ctl.read(g, id); if (room) room.step(i); else g.step({ 0: i, ...lesson?.before(), ...range?.before() }); if (range) { const t = range.trial.over; range.after(i); if (range.fair && range.best) record(range.me.a, "combo", range.best); if (range.trial.over && !t) { const top = record(range.me.a, "react", range.trial.score); play(top ? "bank" : "ready", 1); } } if (lesson?.after(i)) { play("ready", 1); if (lesson.over) { taught(); break; } } if (!range) tape.push(g); acc -= h; if (g.tick % 30 === 0 && !range) trace.add(g, id); if (g.tick % 300 === 0) store(); }
     if (n >= most) acc = 0; follow(); if (modal === "Tab" && g.tick % 15 === 0) panel.innerHTML = board(g, id);
     const real = Math.min(0.5, raw); direct(real); if (raw < 2) { pulse.n++; pulse.t += raw; }
     if (phase !== g.phase) { phase = g.phase; store(); if (phase === "prep") { aimHome(); ctl.reset(); view.fb.shocks = []; } if (phase === "end") endAt = director.tail + real; }
     if (endAt && !director.shots.length && (endAt -= real) <= 0) { endAt = 0; direct(0); finish(); }
     if (g.phase === "play" || (g.r.core && g.phase === "prep")) steps(dt);
   }
-  if (!lobby) { if (now - painted >= view.cut.hud || phase !== shownPhase) { painted = now; shownPhase = phase; hud(g, id, ctl, watch); if (lesson && !ended) drawLesson(lesson, hop); } } else if (frames % 8 === 0) { const j = view.manager.depot.jobs.get("agents/" + hero), n = el("fetching"); n.textContent = !j || j.state === "done" ? "" : j.state === "fail" || j.state === "retry" ? `${agents[hero].name}：${j.why}，自動重試中` : `載入${agents[hero].name}模型 ${Math.round((100 * j.got) / j.size)}%`; }
+  if (!lobby) { if (now - painted >= view.cut.hud || phase !== shownPhase) { painted = now; shownPhase = phase; hud(g, id, ctl, watch); if (lesson && !ended) drawLesson(lesson, hop); if (range && !ended) drawRange(range); } } else if (frames % 8 === 0) { const j = view.manager.depot.jobs.get("agents/" + hero), n = el("fetching"); n.textContent = !j || j.state === "done" ? "" : j.state === "fail" || j.state === "retry" ? `${agents[hero].name}：${j.why}，自動重試中` : `載入${agents[hero].name}模型 ${Math.round((100 * j.got) / j.size)}%`; }
   if (lost || (holding && !lobby)) return;
   const step = held && !lobby ? 0.0001 : dt, seen = spectate(step); if (seen < 0) view.draw(g, id, ctl, step, lobby, Math.min(1, acc * g.r.hz));
   else { const ready = view.manager.depot.jobs.get(`agents/${g.ps[seen].a}_fp`)?.state === "done"; view.shot = ready ? "fp" : "tp"; view.draw(g, seen, lens, step, false, Math.min(1, acc * g.r.hz)); view.shot = "fp"; }

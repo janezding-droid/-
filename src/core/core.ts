@@ -68,6 +68,7 @@ function finish(g: Game, team: number, why: string) {
   g.phase = g.scores[team] >= r.win ? "end" : "break"; g.time = r.break; for (const p of g.ps) { p.bar = 0; if (g.phase === "end" && !p.dead) { p.vx = p.vy = p.vz = 0; p.t.dodge = 0; p.y = Math.min(p.y, floorAt(p.x, p.z, p.y, g.fx)); p.ground = true; } } g.emit("over", g.ps[0]);
 }
 export function tickCore(g: Game, dt: number) {
+  if (g.r.range) return;
   const c = g.core, atk = g.ps.filter((p) => p.team === g.attack && !p.dead), def = g.ps.filter((p) => p.team !== g.attack && !p.dead);
   if (c.st === "carry") { const p = g.ps[c.by]; if (p.dead) { Object.assign(c, { st: "drop", x: p.x, y: p.y, z: p.z, by: -1 }); g.emit("drop", p); } else { c.x = p.x; c.y = p.y; c.z = p.z; } }
   if (c.st === "live") {

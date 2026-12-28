@@ -1,4 +1,4 @@
-# 特戰英灝 v4.8.2
+# 特戰英灝 v4.9.0
 
 瀏覽器第一人稱特務競技遊戲（原名英昊城奪寶）。三十名特務，兩種玩法：核心死鬥與寶物攻防。電腦用鍵鼠，手機與平板用橫向觸控。單機不需要帳號或外部服務。
 
@@ -127,6 +127,8 @@ npm run build
 ## Firebase
 
 Web 設定在 public/cloud460.json。專案需開啟 Anonymous 登入，並把 database.rules.json 的 `yinghao` 節點合併到 Realtime Database 規則，保留其他節點。v4.0 新增十七名特務（編號 13 到 29），**必須先發布規則再更新網站**，否則選新特務無法連線與上傳。新規則相容舊版，先發布不影響線上遊戲。本遊戲只使用 `yinghao` 之下的 rooms、players、heroes。房主斷線會關房，沒有房主遷移。與 v1.2 無法互連。
+
+v4.9.0 起有練習場：接技、固定靶、移動靶、多靶、反應靶、格擋與人機對練，數值與核心死鬥相同，不計入戰績。接技的建議路線存在 `src/config/combos.json`，由 `tools/combos.ts` 模擬產生；改動特務數值後要重跑，`src/tests/range.test.ts` 會檢查是否一致。
 
 v4.7.0 起可綁定 Google 帳號跨裝置同步。Firebase 需在 Authentication 開啟 Google 登入，把網站網域加入授權網域，並發布含 `saves` 的規則。存檔在 `yinghao/saves/$uid`，只有本人能讀寫，`rev` 每次加一，兩台裝置同時改動時由玩家選擇保留哪一份。
 
